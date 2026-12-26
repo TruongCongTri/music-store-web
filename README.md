@@ -462,7 +462,10 @@ what is left of it; repeat goes round nothing, everything, this track (a track r
 to its end, never when it is skipped). **Next** takes the queue first; **Back**, past a track's first three
 seconds, is to its start, and before that to the track before. For Spotify's tracks the order is Spotify's own:
 the page asks for it and shows it (`docs/api.md`, "Playing"). For the demo shelf it is kept in the page
-(`lib/player/sequence.ts`), where the queue can also be taken from and cleared, which Spotify's cannot.
+(`lib/player/sequence.ts`). The queue is the page's for both: Spotify's can be added to but never taken from, so
+Spotify is given the queue's first track only, and the next when that comes on. A track taken out after Spotify
+has it is passed over, unheard and unshown, when it comes on. Taking the disc out (the plate's cross, or
+**Eject**) drops the queue, and what Spotify has of it is passed over in the same way.
 **Add to queue** is on a shelf's panel (the release in front), at the head of a tracklist (the whole release)
 and on each of its rows (that track); with nothing on, it plays. A word at the foot of the screen says what
 was added. The two kinds of track each have a queue of their own, and a word says so when one is offered to
@@ -482,9 +485,12 @@ the arrow keys), and what a player has on its face: shuffle, back, play, next, r
 the queue, the sound (mute, and on a wide screen how loud; a phone has buttons of its own for that), the
 release's page, and **Eject**, which takes the disc out and puts the player away. The queue is the sheet's
 other pane, beside the player on a wide screen and in its place on a phone: what is on, what was queued, then
-the rest of what is being played from. A row goes straight to its track: any row on the demo shelf, and with
-Spotify a row of the release being played from (Spotify can be asked for one of those again, but not sent to
-a place in its queue). On the demo shelf a queued track also has a cross, and **Clear** empties the queue. In
+the rest of what is being played from. Tracks queued together (an album's) stand under its name, numbered; a
+cross takes out one track, or the album's all at once, and **Clear** empties the queue. With Spotify, a track
+queued in another of the visitor's Spotify apps is listed as Spotify will play it, and can be taken out too; a
+track the page didn't ask for is shown as itself ("Playing from Spotify", with its album). A row goes straight to
+its track: any row on the demo shelf, and with Spotify a row of the release being played from (Spotify can be
+asked for one of those again, but not sent to a place in its queue). In
 the sheet the player leans to a pointer over it, and a drag turns it round a little. **Hide** or Escape shuts
 the sheet. What went wrong is said in the
 sheet with what to do about it: log in, play again, or open in Spotify (not Premium, Spotify not yet letting the
@@ -1144,6 +1150,37 @@ session has ended. Log in again to keep listening." with **Log in to listen**, b
 address made, Spotify not asked), and **Open in Spotify** (9 checks); the player's walk after a page sits idle (50
 checks) passed again, asking the pretend Spotify only for the visitor. The development server took the change
 without an error. The typecheck, the lint and the build passed. Not run: Spotify itself.
+
+**The queue kept by the page, for Spotify too** (27 December 2026). The owner asked that the queue could be
+emptied, and an album or one track taken out of it, and that what the page shows of it never differ from what
+Spotify plays. Spotify's Web API adds to its queue, a track a request, and reads it, but can't take from it,
+empty it or reorder it (its reference and its developer forum, read on 26 December 2026). So the page keeps the
+queue and gives Spotify its first track only, the next when that comes on; a track taken out once Spotify has
+it is passed over when it comes on, with the sound off (`docs/api.md`, "Playing"). The same reading of Spotify's
+list now shows a track queued in another of the visitor's apps as queued rather than as the album's, a track the
+page didn't ask for as itself, the album's own rest after a new record is played, and none of the repeats
+Spotify pads a short list with. A browser walk drove the page against a stand-in for Spotify's player that keeps
+a queue as Spotify's does (a track a request, played first, never taken from, a short list padded, and in one
+case emptied by a play), the site's own play and queue routes answering through the pretend Spotify on the
+server. At 390×844 with touch, at 1440×900 and with reduced motion, its 59 checks passed in each: an album
+queued stood under its name, numbered, with a cross for it and for each track, and Spotify was given one track
+at a time; a track taken out before Spotify had it was never sent, and one taken out after was passed over, the
+sound off before it came on or within the moment it did, its name never on the plate; the album taken out
+whole, a song taken out alone and **Clear**; a track queued in another app listed first, as Spotify plays it,
+and taken out; a track from elsewhere named as itself, "Playing from Spotify", with no page; another record
+played with the queue kept, and its first given again when the play emptied Spotify's queue; **Next** and
+**Back** past a track taken out; the plate's cross dropping the queue; and the demo shelf's queue, with its
+groups, crosses, **Clear** and rows that play. The page's console had only the warning expected, when the play
+emptied Spotify's queue. On the same build, the walks from before passed again: the player after a page sits
+idle (50 checks at three sizes), a login that lapses (9), the signed-out shelf (29 at two sizes, the preload
+that refuses anything bound for Spotify noting no request) and the sign-in (27 for the header's account, 15
+for a signed-in visitor, the pretend Spotify asked only for the visitor). The typecheck, the lint and the build
+(282 pages, that preload loaded 18 times over and noting no request) passed. Not run: Spotify
+itself. Only it can show whether a play empties its queue (the page copes with both), whether its player says
+so when its queue changes (the stand-in does; the sheet, open, reads the list itself), how its **Back** treats
+a track passed over, and how much of one is heard when it comes on unannounced over a real connection. Were
+Spotify's list to leave out a queued track it holds, twice in a row, the page would give it again, and it
+would play twice.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

@@ -3822,10 +3822,15 @@ button.queue-row_main::before {
   line-height: 1.25;
 }
 .queue-row_artists,
-.queue-row_time {
+.queue-row_time,
+.queue-row_no {
   font-size: 0.875rem;
   color: var(--sheet-soft);
   transition: color var(--duration-fast) linear;
+}
+/* An album queued whole stands under its name, its tracks by their place on the disc where their covers would be. */
+.queue-row_no {
+  text-align: center;
 }
 .queue-row[aria-current="true"] .queue-row_title {
   color: var(--color-white);
@@ -3854,7 +3859,7 @@ button.queue-row_main:active {
 button.queue-row_main:active::before {
   transform: none;
 }
-button.queue-row_main:active :is(.queue-row_artists, .queue-row_time) {
+button.queue-row_main:active :is(.queue-row_artists, .queue-row_time, .queue-row_no) {
   color: rgb(0 0 0 / 0.6);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -3864,7 +3869,7 @@ button.queue-row_main:active :is(.queue-row_artists, .queue-row_time) {
   button.queue-row_main:hover::before {
     transform: none;
   }
-  button.queue-row_main:hover :is(.queue-row_artists, .queue-row_time) {
+  button.queue-row_main:hover :is(.queue-row_artists, .queue-row_time, .queue-row_no) {
     color: rgb(0 0 0 / 0.6);
   }
   .queue-row_remove:is(:hover, :focus-visible) {

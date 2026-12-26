@@ -20,6 +20,10 @@ export interface UpNext {
   /** A small picture of its cover; empty when there is none. */
   cover: string;
   durationMs: number;
+  /** Queued by one press with others of its release (an album's tracks): that press, and what was queued. */
+  group?: { key: string; title: string; artists: string };
+  /** Its place on its disc, where the release it was queued from is known. */
+  number?: number;
 }
 
 /** The order of play, as an engine that keeps it itself (Spotify's) says it stands. */
@@ -44,7 +48,7 @@ export interface EngineSnapshot {
   /** The track that is playing, as the engine names it. */
   uri: string | null;
   /** What the engine itself knows of the track (Spotify's player may go on to tracks the shelf doesn't carry). */
-  meta?: { title: string; artists: string; cover: string | null };
+  meta?: { title: string; artists: string; cover: string | null; album: string };
   /** Said by an engine that keeps the order of play itself; the player keeps it for the other (./sequence.ts). */
   order?: EngineOrder;
 }

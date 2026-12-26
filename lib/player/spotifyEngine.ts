@@ -25,6 +25,8 @@ import { PlayerFailure, type Engine, type EngineEvents, type EngineOrder, type P
  * goes on, back, shuffles, repeats and queues by its own rules. Its player is told to go on or back directly;
  * shuffle, repeat and the queue are asked of Spotify through this site's routes (PUT /api/player/shuffle and
  * /repeat, POST and GET /api/player/queue), and what its player then says of itself is what the page shows.
+ * Spotify can add to its queue but never take from it, so the page keeps the visitor's queue and hands Spotify
+ * one track of it at a time (lib/player/store.ts).
  */
 
 /** The device's name in the visitor's Spotify apps. */
@@ -40,7 +42,7 @@ interface SdkTrack {
   name: string;
   duration_ms: number;
   artists: { name: string }[];
-  album: { images: { url: string }[] };
+  album: { name?: string; images: { url: string }[] };
   /** The track that was asked for, when Spotify plays another pressing of it in its place. */
   linked_from?: { uri: string | null } | null;
 }
@@ -343,7 +345,9 @@ export class SpotifyEngine implements Engine {
       at: performance.now(),
       durationMs: state.duration,
       uri: track?.linked_from?.uri ?? track?.uri ?? null,
-      meta: track ? { title: track.name, artists: track.artists.map((a) => a.name).join(", "), cover: picture(track.album.images[0]?.url) || null } : undefined,
+      meta: track
+        ? { title: track.name, artists: track.artists.map((a) => a.name).join(", "), cover: picture(track.album.images[0]?.url) || null, album: typeof track.album.name === "string" ? track.album.name : "" }
+        : undefined,
       order: orderFrom(state),
     });
     // Played out, Spotify leaves the last track paused at its start.
@@ -444,6 +448,11 @@ export class SpotifyEngine implements Engine {
   setVolume(volume: number) {
     this.volume = volume;
     void this.player?.setVolume(volume).catch(() => undefined);
+  }
+
+  /** Silent for a moment (a track taken out of the queue is being passed over), and back to the volume set. */
+  hush(on: boolean) {
+    void this.player?.setVolume(on ? 0 : this.volume).catch(() => undefined);
   }
 
   stop() {

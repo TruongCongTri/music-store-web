@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { useLenis } from "@/components/home/SmoothScroll";
 import { useShop } from "@/components/home/store";
 import { PageLink } from "@/components/transitions/PageLink";
@@ -182,11 +182,12 @@ function Notice({ p, signIn, path }: { p: PlayerState; signIn: boolean; path: st
 /**
  * A track in the list of what is on and what is to come. With `onPlay` a press goes straight to it; with
  * `onRemove` a cross takes it out of the queue. `on`: it is the one that is playing (`"paused"`: and holds still).
+ * `numbered`: it stands under its album, so its place on the disc stands for its cover.
  */
-function Listed({ item, on, onPlay, onRemove }: { item: UpNext; on?: boolean | "paused"; onPlay?: () => void; onRemove?: () => void }) {
+function Listed({ item, on, onPlay, onRemove, numbered }: { item: UpNext; on?: boolean | "paused"; onPlay?: () => void; onRemove?: () => void; numbered?: boolean }) {
   const face = (
     <>
-      <Cd className="queue-row_cd" cover={item.cover} />
+      {numbered && item.number !== undefined ? <span className="queue-row_no tabular">{item.number}</span> : <Cd className="queue-row_cd" cover={item.cover} />}
       <span className="queue-row_text">
         <span className="queue-row_title">{item.title}</span>
         <span className="queue-row_artists">{item.artists}</span>
@@ -220,18 +221,33 @@ function Listed({ item, on, onPlay, onRemove }: { item: UpNext; on?: boolean | "
   );
 }
 
+/** The queue in runs: tracks one press queued, one after another (an album's), stand together. */
+function runsOf(queue: readonly UpNext[]): { key: string; group: UpNext["group"]; items: UpNext[] }[] {
+  const runs: { key: string; group: UpNext["group"]; items: UpNext[] }[] = [];
+  for (const item of queue) {
+    const last = runs.at(-1);
+    if (last?.group && item.group?.key === last.group.key) last.items.push(item);
+    else runs.push({ key: `${item.group?.key ?? "one"}:${item.key}`, group: item.group, items: [item] });
+  }
+  return runs;
+}
+
 /**
  * What is to come: what was queued, which plays first, then the rest of what the player plays from. It is drawn
- * again only when one of those changes, not with every second of the track.
+ * again only when one of those changes, not with every second of the track. Anything queued can be taken out: a
+ * track, an album's tracks together under its name, or all of it.
  */
-const Upcoming = memo(function Upcoming({ queue, upNext, context, editable, repeat }: Pick<PlayerState, "queue" | "upNext" | "context" | "editable" | "repeat">) {
+const Upcoming = memo(function Upcoming({ queue, upNext, context, direct, repeat }: Pick<PlayerState, "queue" | "upNext" | "context" | "direct" | "repeat">) {
   // Spotify can be asked again for a track of what it plays from, and for nothing else in its list.
-  const reachable = (item: UpNext) => editable || (context !== null && context.tracks.some((t) => t.uri === item.uri));
+  const reachable = (item: UpNext) => direct || (context !== null && context.tracks.some((t) => t.uri === item.uri));
+  const row = (item: UpNext, numbered = false) => (
+    <Listed key={item.key} item={item} numbered={numbered} onPlay={direct ? () => player.playListed(item.key) : undefined} onRemove={() => player.removeQueued(item.key)} />
+  );
   return (
     <>
       <div className="sheet_list-head">
         <h3 className="eyebrow">Next in queue</h3>
-        {editable && queue.length ? (
+        {queue.length ? (
           <button type="button" className="sheet_list-clear eyebrow" onClick={player.clearQueue}>
             Clear
           </button>
@@ -239,9 +255,32 @@ const Upcoming = memo(function Upcoming({ queue, upNext, context, editable, repe
       </div>
       {queue.length ? (
         <ol>
-          {queue.map((item) => (
-            <Listed key={item.key} item={item} onPlay={editable ? () => player.playListed(item.key) : undefined} onRemove={editable ? () => player.removeQueued(item.key) : undefined} />
-          ))}
+          {runsOf(queue).map(({ key, group, items }) =>
+            group && items.length > 1 ? (
+              <li key={key} className="queue-group">
+                <div className="queue-row">
+                  <div className="queue-row_main">
+                    <Cd className="queue-row_cd" cover={items[0].cover} />
+                    <span className="queue-row_text">
+                      <span className="queue-row_title">{group.title}</span>
+                      <span className="queue-row_artists">
+                        {group.artists ? `${group.artists} · ` : ""}
+                        {items.length} tracks
+                      </span>
+                    </span>
+                  </div>
+                  <button type="button" className="queue-row_remove" onClick={() => player.removeQueued(group.key)} aria-label={`Take ${group.title} out of the queue`}>
+                    <CloseIcon />
+                  </button>
+                </div>
+                <ol className="queue-group_tracks" aria-label={group.title}>
+                  {items.map((item) => row(item, true))}
+                </ol>
+              </li>
+            ) : (
+              <Fragment key={key}>{items.map((item) => row(item))}</Fragment>
+            ),
+          )}
         </ol>
       ) : (
         <p className="sheet_list-empty">Nothing queued. Add a song or an album from its page, and it plays after this track.</p>
@@ -274,8 +313,9 @@ const REPEAT_SAYS = { off: "Repeat: off", all: "Repeat: everything", one: "Repea
  * the sound, the release's page, and Eject, which takes the disc out and puts the player away.
  *
  * The queue is the sheet's other pane: what is on, what was queued (it plays first), and the rest of what the
- * player plays from. On a wide screen it stands beside the player; on a narrow one the two change places. A row
- * goes straight to its track; the demo shelf's queue can be taken from and cleared, Spotify's only added to.
+ * player plays from. On a wide screen it stands beside the player; on a narrow one the two change places. What was
+ * queued can be taken out, a track or an album at a time, or cleared. A row of the demo shelf's goes straight to
+ * its track; of Spotify's, only a track of what it plays from does.
  *
  * It opens from the plate of what is playing (components/player/DockPlayer.tsx); Hide or Escape shuts it.
  */
@@ -302,8 +342,11 @@ export function PlayerSheet() {
   const page = release && shop.find(release.kind, release.id) ? release.href : null;
   const queued = p.queue.length;
   const fromQueue = release !== null && context !== null && release !== context;
-  const from = p.leaving ? "Disc out" : !context ? "Player" : fromQueue ? "Playing from the queue" : `Playing from the ${context.kind}`;
-  const through = p.engine === "demo" ? "Demo synth" : p.engine === "spotify" ? "Spotify" : null;
+  // A track this page didn't ask for (queued in another of the visitor's Spotify apps, or Spotify's own choice) is
+  // named as itself, with its album.
+  const from = p.leaving ? "Disc out" : !context ? "Player" : p.elsewhere ? "Playing from Spotify" : fromQueue ? "Playing from the queue" : `Playing from the ${context.kind}`;
+  const through = p.elsewhere ? null : p.engine === "demo" ? "Demo synth" : p.engine === "spotify" ? "Spotify" : null;
+  const fromTitle = p.elsewhere && release ? release.album?.title || release.title : fromQueue ? release.title : (context?.title ?? shown.title);
 
   // Up come the strips, then the frame and the controls; down they go the other way.
   useGSAP(
@@ -366,7 +409,7 @@ export function PlayerSheet() {
               {from}
               {through ? ` · ${through}` : ""}
             </span>
-            <span>{fromQueue ? release.title : (context?.title ?? shown.title)}</span>
+            <span>{fromTitle}</span>
           </p>
           <button type="button" className="sheet_close" ref={close} onClick={player.closeSheet} data-hover>
             <HoverText>Hide</HoverText>
@@ -428,7 +471,7 @@ export function PlayerSheet() {
                 <p className="sheet_list-empty">Nothing.</p>
               )}
 
-              <Upcoming queue={p.queue} upNext={p.upNext} context={context} editable={p.editable} repeat={p.repeat} />
+              <Upcoming queue={p.queue} upNext={p.upNext} context={context} direct={p.direct} repeat={p.repeat} />
             </div>
           </section>
         </div>

@@ -15,15 +15,70 @@ export interface Step {
   index: number;
 }
 
-/** A queued track: `key` is its own, since a track may be queued twice. */
+/**
+ * A track in a list of what is to come: `key` is its own, since a track may be queued twice. A queued one has the
+ * `group` of the press that queued it (an album's tracks, queued together, are one group).
+ */
 export interface Slot extends Step {
   key: string;
+  group?: string;
 }
 
 /** As many of a list as the player's sheet is given to draw. */
-const LISTED = 60;
+export const LISTED = 60;
 
 let serial = 0;
+
+/**
+ * What the visitor queued, in order: it plays before the rest of what was asked for. Each press's tracks stay
+ * together as a group, which can be taken out whole. The synthesiser's order keeps one (below); so does the player
+ * for Spotify's tracks, which it hands to Spotify one at a time (lib/player/store.ts).
+ */
+export class Queued {
+  private slots: Slot[] = [];
+
+  get list(): readonly Slot[] {
+    return this.slots;
+  }
+
+  /** Adds tracks of a release at the end, as one press's; says what was added. */
+  add(release: Release, indices: readonly number[]): Slot[] {
+    const group = `g${++serial}`;
+    const added = indices.map((index) => ({ key: `q${++serial}`, group, release, index }));
+    this.slots = [...this.slots, ...added];
+    return added;
+  }
+
+  /** Takes out a track, or all of a press's tracks (`key` is then the press's); says what was taken out. */
+  remove(key: string): Slot[] {
+    const gone = this.slots.filter((s) => s.key === key || s.group === key);
+    if (gone.length) this.slots = this.slots.filter((s) => !gone.includes(s));
+    return gone;
+  }
+
+  /** Takes everything out; says what was. */
+  clear(): Slot[] {
+    const gone = this.slots;
+    this.slots = [];
+    return gone;
+  }
+
+  /** The first, which comes on: it leaves the queue. */
+  shift(): Slot | undefined {
+    const [first, ...rest] = this.slots;
+    this.slots = rest;
+    return first;
+  }
+
+  /** Goes straight to a queued track: it, and what was queued ahead of it, leave the queue. */
+  take(key: string): Slot | null {
+    const at = this.slots.findIndex((s) => s.key === key);
+    if (at < 0) return null;
+    const slot = this.slots[at];
+    this.slots = this.slots.slice(at + 1);
+    return slot;
+  }
+}
 
 function shuffled<T>(list: readonly T[]): T[] {
   const out = [...list];
@@ -44,7 +99,7 @@ export class Sequence {
   private context: Release | null = null;
   private order: number[] = [];
   private at = 0;
-  private queued: Slot[] = [];
+  private readonly queued = new Queued();
   /** The queued track that is on, while one is: the context waits where it was. */
   private aside: Slot | null = null;
 
@@ -73,13 +128,13 @@ export class Sequence {
     this.context = null;
     this.order = [];
     this.at = 0;
-    this.queued = [];
+    this.queued.clear();
     this.aside = null;
   }
 
   /** True when "next" has somewhere to go. */
   get canAdvance(): boolean {
-    if (this.queued.length) return true;
+    if (this.queued.list.length) return true;
     return this.context !== null && (this.at + 1 < this.order.length || (this.repeat === "all" && this.order.length > 0));
   }
 
@@ -126,26 +181,24 @@ export class Sequence {
     this.at = Math.max(0, this.order.indexOf(now));
   }
 
-  /** Adds tracks of a release to the end of the queue. */
+  /** Adds tracks of a release to the end of the queue, as one press's. */
   enqueue(release: Release, indices: readonly number[]) {
-    for (const index of indices) this.queued.push({ key: `q${++serial}`, release, index });
+    this.queued.add(release, indices);
   }
 
+  /** Takes a track out of the queue, or all of a press's tracks. */
   remove(key: string) {
-    this.queued = this.queued.filter((s) => s.key !== key);
+    this.queued.remove(key);
   }
 
   clear() {
-    this.queued = [];
+    this.queued.clear();
   }
 
   /** Goes straight to a queued track: what was queued ahead of it is passed over, as Spotify passes over it. */
   take(key: string): Step | null {
-    const at = this.queued.findIndex((s) => s.key === key);
-    if (at < 0) return null;
-    const slot = this.queued[at];
-    this.queued = this.queued.slice(at + 1);
-    this.aside = slot;
+    const slot = this.queued.take(key);
+    if (slot) this.aside = slot;
     return slot;
   }
 
@@ -160,7 +213,7 @@ export class Sequence {
 
   /** What the visitor queued, in order. */
   get queue(): readonly Slot[] {
-    return this.queued;
+    return this.queued.list;
   }
 
   /** The rest of the context, in the order it will play (keyed by each track's place in its release). */
