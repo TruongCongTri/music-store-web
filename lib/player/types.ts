@@ -1,0 +1,106 @@
+import type { Release } from "@/lib/music/types";
+
+/**
+ * What plays the music. `spotify`: Spotify's Web Playback SDK, which makes this browser tab one of the
+ * visitor's Spotify devices (a Premium account's). `demo`: a small synthesiser, for the stand-in catalogue the
+ * site ships with, so that everything can be tried with no account at all.
+ */
+export type EngineId = "demo" | "spotify";
+
+/** What happens when what was asked for runs out: nothing, it starts again (`all`), or the track that is on plays again (`one`). */
+export type RepeatMode = "off" | "all" | "one";
+
+/** A track that is to come, as the player lists it. */
+export interface UpNext {
+  /** Its own in the list: a track may be queued twice. */
+  key: string;
+  uri: string;
+  title: string;
+  artists: string;
+  /** A small picture of its cover; empty when there is none. */
+  cover: string;
+  durationMs: number;
+}
+
+/** The order of play, as an engine that keeps it itself (Spotify's) says it stands. */
+export interface EngineOrder {
+  shuffle: boolean;
+  repeat: RepeatMode;
+  /** There is something for "next" to go to. */
+  canNext: boolean;
+  /** The tracks its player says come next: a couple at most, where the whole queue has to be asked for. */
+  next: UpNext[];
+}
+
+/** What an engine says about itself, whenever it changes. */
+export interface EngineSnapshot {
+  playing: boolean;
+  /** Waiting on the network or the device before there is sound. */
+  loading: boolean;
+  positionMs: number;
+  /** `performance.now()` when `positionMs` was true: the clock runs on from there while playing. */
+  at: number;
+  durationMs: number;
+  /** The track that is playing, as the engine names it. */
+  uri: string | null;
+  /** What the engine itself knows of the track (Spotify's player may go on to tracks the shelf doesn't carry). */
+  meta?: { title: string; artists: string; cover: string | null };
+  /** Said by an engine that keeps the order of play itself; the player keeps it for the other (./sequence.ts). */
+  order?: EngineOrder;
+}
+
+export type PlayerErrorCode =
+  /** No Spotify session: the visitor has to connect first. */
+  | "SIGNED_OUT"
+  /** Spotify only plays in a browser for Premium accounts. */
+  | "PREMIUM_REQUIRED"
+  /** This browser can't run Spotify's player (no encrypted media, or the script was blocked). */
+  | "UNSUPPORTED"
+  | "NO_DEVICE"
+  | "RATE_LIMITED"
+  /** The browser refused to start sound without another tap (iOS after a transfer). */
+  | "BLOCKED"
+  /** Spotify has said it won't play this (`Release.restricted`, a track's `playable`): nothing was asked of it. */
+  | "UNAVAILABLE"
+  | "FAILED";
+
+export interface PlayerError {
+  code: PlayerErrorCode;
+  message: string;
+}
+
+/** An engine's failure, carrying what to tell the visitor. */
+export class PlayerFailure extends Error {
+  constructor(readonly error: PlayerError) {
+    super(error.message);
+    this.name = "PlayerFailure";
+  }
+}
+
+export interface EngineEvents {
+  onState(snapshot: EngineSnapshot): void;
+  /** What it was given has played to its end. */
+  onEnded(): void;
+  onError(error: PlayerError): void;
+}
+
+/** What to play: a release, the track of it to start at (from 0), and where in that track. */
+export interface PlayOrder {
+  release: Release;
+  index: number;
+  positionMs: number;
+}
+
+export interface Engine {
+  readonly id: EngineId;
+  /** Called inside the tap that asks for sound: browsers let audio start only from a gesture. */
+  unlock(): void;
+  play(order: PlayOrder): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  seek(positionMs: number): Promise<void>;
+  /** 0 to 1. */
+  setVolume(volume: number): void;
+  /** Falls silent: another engine is taking over. */
+  stop(): void;
+}

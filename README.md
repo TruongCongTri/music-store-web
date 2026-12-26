@@ -1,36 +1,1109 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# my collection — web
 
-## Getting Started
+A record shop you spin with your thumb. Albums and songs stand on a 3D shelf as compact discs, each printed with
+its cover; a tap sends the disc in front flying to its own page, and the music plays here through the visitor's
+Spotify account. What plays is put into a CD player, in 3D too: its lid opens, the disc goes in, and it comes
+out again when the music is stopped. Built for phones first, and it runs on a desktop too.
 
-First, run the development server:
+The interaction model (a row of discs that drags, steps with the wheel and snaps; a header with an Index that
+grows out of it; loops drawn by hand round the disc under the pointer; a first load whose count goes round the
+first disc as it rises, and is pushed off the screen by it; pages that cross by moving the same disc; a page's
+head that ends in a living edge over a picture and writes itself in line by line; a name standing on the rules
+drawn across that picture; the next release's title coming out from the middle to both sides as its page ends;
+buttons that tilt and shudder), the lengths of a release's page and the sizes of the type follow
+[a24.raviklaassens.com](https://a24.raviklaassens.com/).
+The name, the words and the code are this project's own; the demo shelf lists real records and shows their
+sleeves, which are not (see "The demo shelf"), and the CD player is a likeness of one of FiiO's (see "The
+player"). Its folders follow the sibling project `bookstore-web`.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev     # http://localhost:3000 (logging in with Spotify: open http://127.0.0.1:3000 instead, see below)
+npm run build   # prerenders both shelves and every release's page
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+It runs with no settings at all: until a Spotify app is configured, a stand-in inside the app
+(`lib/mock-api`) serves the records of Ryuichi Sakamoto and Yellow Magic Orchestra (197 albums, 65 songs, 46
+artists) in their own sleeves, and a small synthesiser in the browser plays them. Everything on the site can
+be tried that way; the recordings themselves come with a Spotify app.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Connecting Spotify
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The recordings, and Spotify's own covers and pictures of the artists, come with a Spotify app of your own. It
+turns on two things, together or one without the other: **visitors log in with Spotify** (their library on
+the shelves, the music playing here), and **the shop's own shelf is read from Spotify** (what a visitor who
+hasn't logged in browses).
 
-## Learn More
+The app is made in Spotify's dashboard (the steps as Spotify's guides give them on 25 December 2026):
 
-To learn more about Next.js, take a look at the following resources:
+1. Sign in at <https://developer.spotify.com/dashboard> with the Spotify account that is to own the app. It
+   needs Spotify Premium: Spotify asks that of an app's owner, and its player asks it of every account that
+   plays here.
+2. Press **Create app**. Give it a name and a description, and add this **Redirect URI**:
+   `http://127.0.0.1:3000/api/auth/callback`. If the form asks which APIs the app uses, tick **Web API** and
+   **Web Playback SDK**. Accept the Developer Terms of Service and the Design Guidelines, and **Save**.
+   - Spotify refuses `http://localhost`: a loopback address is written as the IP, with its port, and the
+     dashboard answers "This redirect URI is not secure" to `localhost` or to an address without its port. For a
+     sign-in like this one (PKCE), Spotify's guide says any port of a registered loopback address is accepted,
+     so the address above also does for `npm run dev` on another port; registering the exact address you use is
+     the sure way.
+   - In production, register the site's `https://…/api/auth/callback` as well (the app's settings take
+     several).
+3. On the app's page (its **Settings**), copy the **Client ID**, and press **View client secret** for the
+   **Client Secret**. The secret is a password: it goes in `.env.local` and nowhere else (git ignores `.env*`
+   files but `.env.example`; nothing with `NEXT_PUBLIC_` in front, nothing the browser is sent). If it is ever
+   seen, **Rotate client secret** there makes a new one, and the old one stops working.
+4. Under **User Management**, add the Spotify accounts that are to log in. A new app is on the Personal tier,
+   which lets in its owner and five more (see below).
+5. Copy `.env.example` to `.env.local` (that name: Next.js reads no other) and set `SPOTIFY_CLIENT_ID`. For the shop's own shelf, set
+   `SPOTIFY_CLIENT_SECRET` and a shelf as well; this one is the demo shelf's two artists as Spotify has them:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   ```sh
+   SPOTIFY_SHELF_ARTISTS=1tcgfoMTT1szjUeaikxRjA,2JIf5JxI3ypOSfrfNIIMQE   # Ryuichi Sakamoto, Yellow Magic Orchestra
+   SPOTIFY_MARKET=JP                                                      # the visitors' country (US when unset)
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   Restart `npm run dev` (or build again: the pages are prerendered with these settings).
+6. Open `http://127.0.0.1:3000` and press **Log in**, at the right end of the header (on a phone, in the dock's
+   top row). With the shop's shelf read from Spotify, every record's **Log in to listen** does the same.
 
-## Deploy on Vercel
+**Logging in to listen.** A record Spotify plays is played here once the visitor has logged in. Until then its
+buttons say so: **Log in to listen** stands where **Play** and the round queue button are on the shelf, **Play
+album** or **Play song** in a release's head and **Listen** on the artist's picture, and the tracklist has no
+**Add to queue**. It goes to
+Spotify's sign-in and back to that record's page, where the same buttons play. While the page is still asking
+whether the visitor is logged in, the buttons stay as they are; pressed then, or from a row of a tracklist or a
+card of the highlights, the player's sheet opens on the same offer. A record of the demo shelf plays without
+logging in: the synthesiser needs no account. The header says who is logged in, with **Log out** beside it.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Setting | What it turns on |
+| --- | --- |
+| `SPOTIFY_CLIENT_ID` | Visitors can log in. A logged-in visitor's saved albums and songs become the two shelves; "Recently played" and "Continue listening" come from their account. |
+| `SPOTIFY_CLIENT_SECRET` + a shelf (the three below) | The shop's own shelf, for visitors who haven't logged in, is read from Spotify instead of the stand-in. Its records ask them to log in to listen. |
+| `SPOTIFY_SHELF_ARTISTS` | Artists by id, comma-separated: everything Spotify lists as theirs. Albums, compilations and EPs go on the albums' shelf; a single (three tracks at most) goes on the songs' shelf, as the song on its first side. |
+| `SPOTIFY_SHELF_ALBUMS`, `SPOTIFY_SHELF_TRACKS` | Albums and songs one by one, by id. They stand first, before the artists' records. |
+| `SPOTIFY_MARKET` | The country the shop's shelf is read for (two letters; `US` when unset): what an artist has out, and what plays, differs from one country to another. |
+| `NEXT_PUBLIC_SITE_URL` | The site's public address: canonical links, the sitemap, and where the sign-in comes back to. |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+What to know before trying it:
+
+- **Playing in the browser needs Spotify Premium.** It is Spotify's Web Playback SDK, which turns the tab into
+  one of the account's devices. A free account still sees its library on the shelves; pressing play explains,
+  and every release has an "Open in Spotify" link.
+- **Until the app's owner has Premium, Spotify refuses the app everything.** It hands out the app's token, then
+  answers every request with 403 and "Active premium subscription required for the owner of the app". The site
+  then serves the demo shelf and the server's log quotes Spotify's line; a visitor who logs in meanwhile is
+  logged out again, as an account Spotify refuses is (next). Spotify says that once the owner subscribes, it can
+  take a few hours before it answers; here it took about two.
+- **A new Spotify app is on the Personal tier** (what Spotify called development mode until December 2026): it
+  signs in its owner and up to five more accounts, listed under its "User Management". Anyone else needs the
+  Business tier, which Spotify grants to registered businesses that apply. One developer account can make up to
+  25 apps. Spotify's guides don't say what an account that isn't listed gets; whatever account Spotify then
+  refuses (403) when its library is read is logged out here at once, and the page says that only accounts the
+  shop's owner has added can log in for now (`SPOTIFY_ACCOUNT_REFUSED`, `docs/api.md`).
+- Spotify's terms don't allow commercial use of this without their written approval.
+- **A shelf of whole artists is hundreds of records, and Spotify counts every one.** An artist's list comes ten
+  records to a request; the records are then read twenty to a request (one by one for an app Spotify doesn't
+  answer that way), and each record counts against a day's quota, which a Personal-tier app shares with every
+  other app of its owner's. A reading of two artists' 163 records counts some 170 items (`docs/api.md` has the
+  counts). **So what Spotify says of the shelf is kept for a day**, in the server's cache and on disk
+  (`.next/cache/spotify`, which a build leaves in place): a build, a server started or a development server
+  restarted reads it from there, and asks Spotify again only for what is older than a day (an hour for what is
+  listed by id). The cache is one for every instance of the server (`use cache: remote`): on Vercel its Runtime
+  Cache, which the short-lived instances there share, and under `next start` the server's memory. See
+  "Deploying". A build also draws its pages in one process, so that what it does read it reads once (a build
+  in seven processes spent the day's quota). To have the whole shelf read again, delete `.next/cache/spotify`.
+- **When Spotify can't be asked, what it said last stands in.** Without an answer, with the quota spent or with
+  any other 429 or 5xx, the answers kept on disk are served for as long as they may be kept (a week for whole
+  artists' records, a day for what is listed by id), and the log says so once. With none kept, or for any other
+  refusal (a wrong secret, an owner without Premium), the demo shelf is served and the server's log says why.
+  With the quota spent, Spotify asks to be left alone for about a day (`Retry-After`), and the site asks it
+  nothing more of that kind until then.
+- **Signed in, the demo's records are still the synthesiser's.** A visitor's saved albums and liked songs take
+  the place of the shop's shelf of the same kind; where they have none, the shop's shelf stays, and when that is
+  the demo shelf a synthesiser plays its records, not Spotify. The first one a signed-in visitor plays says so,
+  and the page's foot says the shelf is a demo. Spotify plays what comes from Spotify: the shop's shelf once it
+  has been read, and the visitor's own library.
+- The sign-in is the authorization-code flow with PKCE. Tokens stay in `httpOnly` cookies; the browser is only
+  ever handed a short-lived access token, because Spotify's player asks for one there. `docs/api.md` has every
+  call.
+- **A release's page says what Spotify's API says of it**: beside the cover, title, artists, date, type and
+  label, an album's every track (a box of several discs is read to its end, disc by disc), each track's
+  advisory mark and whether it plays in the shop's country, the record's copyright lines (© and ℗) and its
+  barcode, and for a song its place on its album and its recording code (ISRC). See "A release's page". What
+  Spotify's own pages show and its API doesn't give is not there: how often something was played, an artist's
+  followers, monthly listeners and genres, credits, lyrics (`docs/api.md` lists what was read, and when).
+
+The shelf read from Spotify has been built only against a pretend Spotify made from its reference (see
+"Checks"). Spotify itself answered the same reads on 25 December 2026, but the one build tried spent the day's
+quota before it was done.
+
+## Deploying
+
+The site is one Next.js app: no database, and no service but Spotify. Wherever it runs:
+
+1. **Its address.** Set `NEXT_PUBLIC_SITE_URL` to the public address (`https://…`, no slash at the end) before
+   building: the pages' canonical links, the sitemap and the sign-in's way back are written with it. On Vercel
+   the production domain is used when it is unset; anywhere else `next build` warns that the pages would say
+   `http://127.0.0.1:3000`.
+2. **Spotify's side.** In the app's settings, add `<address>/api/auth/callback` to the Redirect URIs (https, and
+   exactly that), and add every account that is to log in under User Management (the owner and five more on
+   the Personal tier). Visitors log in at that address: a preview deployment's sign-in comes back to it, not to
+   the preview.
+3. **The settings** of `.env.example`, in the host's environment, for the build and the server alike:
+   `SPOTIFY_CLIENT_ID`, and for the shop's own shelf `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_SHELF_ARTISTS` (or
+   `…_ALBUMS`, `…_TRACKS`) and `SPOTIFY_MARKET`. `SPOTIFY_API_TIMEOUT_MS`, if set, is a number of milliseconds.
+4. **Node.js 20.9 or later**, which Next.js 16.5 asks for.
+
+**On Vercel** nothing more is needed. The build prerenders every page and reads the shop's shelf once for them
+(Vercel keeps `.next/cache` from one build to the next, so a build within the day finds Spotify's answers
+there). At run time its disk takes nothing; the shelf is kept in Vercel's Runtime Cache, which the instances
+in a region share (`use cache: remote`), so a page made again reads it from there and Spotify is asked again
+once a day (hourly for what is listed by id), by one instance for all. Next.js keys that cache by the build, so
+a deployment starts with it empty, and a Personal-tier app's quota is a day's, shared with its owner's other
+apps: should it be spent, or Spotify be down, when a deployment first makes its pages again (a day after it
+went up; an hour, for a shelf listed by id), they are made with the demo shelf until Spotify answers. So don't
+deploy many times a day. A visitor who isn't logged in can't make the app read more: with its own token the
+site reads only the shop's shelf and the artists its records credit, kept as above. An artist from a visitor's
+own library is read with that visitor's login, and only their browser keeps it.
+
+**On a server of your own** (`npm run build`, then `npm run start` behind an https proxy) one long-running
+process keeps the shelf in memory and Spotify's answers on disk (`.next/cache/spotify`, which must be writable),
+and those stand in while Spotify can't be asked: the sturdier choice against the quota. Set
+`NEXT_PUBLIC_SITE_URL`, or have the proxy pass on the address the visitor used (`X-Forwarded-Host` and
+`X-Forwarded-Proto`), since the sign-in reads it from there.
+
+Every answer carries `X-Content-Type-Options: nosniff`, a `Referrer-Policy` and a refusal to be shown in another
+site's frame (`next.config.ts`); `Strict-Transport-Security` is left to the host (Vercel sends it, but not for
+a preview at a branch's own domain). There is no Content Security Policy: Spotify's player loads its own
+scripts and frame, and a policy that kept them out would stop the music without a word on the page.
+
+## The demo shelf
+
+What the stand-in serves is a snapshot of two discographies, Ryuichi Sakamoto's and Yellow Magic Orchestra's
+(`lib/mock-api/catalogue.json`, read on 24 December 2026):
+
+- **The albums' shelf**: 197 records with 3,116 tracks, from 1975 to 2026. 144 albums (studio records,
+  collaborations, concerts, soundtracks, records of remixes), 43 compilations and 10 EPs; 150 are Sakamoto's
+  and 47 the band's.
+- **The songs' shelf**: 65 songs, one to a single (two where a single leads with both sides). 33 of them are a
+  track of an album on the other shelf: the song's page names that album, and the album's list plays the same
+  song. The other 32 stand alone. Every other song is found as a track on its album's page.
+- **46 artists**: the two, and whoever a record is credited to beside them (Alva Noto, David Sylvian, Fennesz,
+  Jaques and Paula Morelenbaum…). The shop's artist is named first.
+
+**What is real**: the titles, the release dates (to the day where it is known; 23 albums and 34 songs only to
+the year), the labels, the tracks in their order and their lengths, the discs they are on (33 records have
+more than one, up to the ten of *Ryuichi Sakamoto Collection*), and the sleeves: 174 of the 197 albums and
+53 of the 65 songs wear their own (see "The sleeves" below). **What it doesn't know, it doesn't say**: a
+record's copyright lines and barcode, a recording's code and a track's advisory mark come with Spotify, and a
+release's page has no row for them until then. **What is not real**: the synthesiser plays a tune made
+from a track's id, not the recording; the day a record was "added", which the **Recent** order and "Recently
+added" go by, is made up from its id (a day in the three years before 20 December 2026); and a record whose
+sleeve wasn't to be had wears a cover drawn from its id (`lib/mock-api/art.ts`). There is no picture of any
+artist: where one would stand on a release's page, the record's sleeve does. The recordings, the missing
+sleeves and the artists' pictures come with a Spotify app (above).
+
+**The sleeves.** `public/covers` holds a scan of each record's front cover from the
+[Cover Art Archive](https://coverartarchive.org/), found through the record's entry on MusicBrainz and fetched
+once, on 24 December 2026; the site itself calls neither. There are 203 of them, each as a WebP of 640 px at
+most and a smaller one of 320 px for the lists (406 files, 9.4 MB), and `lib/mock-api/covers.json` lists them
+with their sizes. A song wears its single's sleeve (29 do) or, failing that, the sleeve of the album it is a
+track of (24). Where the scan of a record's own edition was small or cut off, a better one of another edition
+was taken, and two singles' scans that were far from square were cut to one. Eight are still under 360 px
+across; a release's page, which shows the sleeve large, shows those out of focus. For 23 albums and 12 songs
+there was none to be had: the archive holds no cover for 22 of those albums (compilations and concert records,
+mostly) nor for those songs, and of *L-R Trax* only a narrow strip. They wear the drawn cover. The artwork
+belongs to the labels and artists who published it, not to this project: settle that before putting a site
+with these files in front of the public.
+
+**Where it comes from.** The lists of records are those of English Wikipedia's two discography pages (titles,
+dates, labels), each record paired with its entry on [MusicBrainz](https://musicbrainz.org/), which gives the
+tracks and their lengths; almost forty more records, which those lists don't have or file differently, were
+taken from MusicBrainz (concerts, compilations, the three *Yae no Sakura* soundtracks, records of remixes). One
+edition stands for a record: an official one with the usual number of tracks, the earliest of those, a CD
+before another medium. Titles are in Latin script where any edition gives them so; 199 track titles on 15
+records (those soundtracks and the collections of music for advertising and television, mostly) are known only
+in Japanese and stay that way.
+
+**What is not on it.** About thirty entries of those lists:
+
+- records MusicBrainz has nothing for under either name: *Chanconette Tedesche*, the *Playing the Piano*
+  selection from the USA and Korea, *Tengai Makyō: Ziria*, *Tokyo Decadence*, *Seven Samurai 20XX*, *Dawn of
+  Mana*, *Indigo*, *Women Without Men*, *Dhobi Ghat*, *Your Face*, *Love After Love*, and the singles *Ieta*,
+  *Freeflow*, *The Unfinished* and *Good Morning, Good Night*;
+- records it has only as a video, or without the tracks' lengths: *Sweet Revenge Tour 94*, *Playing the Piano
+  /05*, *Insen Live*, *Playback 2022*;
+- records that are somebody else's, or several people's: *Paraiso*, *Daijōbu, My Friend*, *To the Moon and
+  Back*, and the singles *Computer Obaachan*, *Neo-Plant* and *A Word I Give*;
+- two soundtracks of which one theme is his (*Poppoya*; *After Yang*, whose theme is among the songs), two
+  boxes of records that are here one by one (*Complete Güt Box*, *EUYMO*), and one single that is on no album
+  here (*Front Line*).
+
+An album comes with its first fifty tracks, the way Spotify sends an album with one page of its tracks, and
+the rest are asked for fifty at a time. Four boxes have more than fifty (*Ryuichi Sakamoto Collection*, 125;
+*L-R Trax*, 93; *Techno Bible*, 69; *YMO 1979 Trans Atlantic Tour Live Anthology*, 65): their pages list every
+track, disc by disc, and give the runtime of the whole.
+
+## Stack
+
+- **Next.js 16.5** (App Router, Cache Components). The shop's shelf is read on the server in `"use cache"`
+  functions with a `cacheLife` profile and tags; both shelves and every release's page are prerendered.
+- **Three.js** — the discs (`components/three`) and the CD player they are played in, on a stage of its own. A
+  disc's printed face is its cover on a half-metal ground under a clear lacquer: the picture stays, a white
+  greys to silver, and the face catches the light as it tilts, with a fine grain, two broad rings rougher than
+  the rest and a scratch or two. Its data side is a dark metal mirror under a thin film, green turning to plum
+  with the angle it is seen at, with rings too fine to count. Both mirror a studio of the disc's own, the same
+  all the way round: slate walls, a ring of light overhead and two long strips, one above the eye and one below.
+  The grain, the scratches, the rings and the studio are drawn on the graphics card as a stage is made
+  (`discSurface.ts`), not downloaded, and the scratches fall in new places on each visit.
+- **GSAP** (ScrollTrigger, SplitText, CustomEase) — text reveals, the header, the player's sheet, the flights.
+- **Lenis** — smooth scrolling, driven by GSAP's ticker so the scroll, ScrollTrigger and the 3D stage agree.
+- **Tailwind CSS 4** for tokens; the components' styles are plain CSS in `app/globals.css`. Fonts: Fraunces
+  (display) and Geist, both with Vietnamese coverage.
+- **Spotify Web API + Web Playback SDK**, behind this site's own routes.
+
+## The pages
+
+| Address | What |
+| --- | --- |
+| `/` | The albums' shelf, then the highlights. |
+| `/songs` | The songs' shelf (singles and saved tracks), then the highlights. |
+| `/album/<name>`, `/song/<name>` | A release: its disc, credits, the singer's or band's picture, the tracklist, and the next release waiting at the end. |
+
+All four are one persistent experience (`components/home/Experience.tsx`, mounted by `app/(store)/layout.tsx`).
+The 3D stage, the header and the player stay while the address changes, which is what lets a disc fly from the
+shelf to its page. The route files add only metadata and structured data.
+
+**The page's scrollbar is its own** (`components/home/PageScrollbar.tsx`), drawn as the Index's is: a grey track
+at the right with a black thumb on it, square at the ends, 0.375em wide over the middle half of a wide screen,
+and 0.5em wide on a short track in the middle of a narrow one. It sits nearer the edge than the Index's, in the
+page's margin, clear of its text and rules. The thumb is the window's share of the page (a fifth at the least)
+and follows it, smoothly scrolled or not; it can be dragged, and a press on the track brings it there. The
+browser's own is not shown and takes no room, so holding the page still (the first load, the sheet, the Index)
+moves nothing sideways. It is not there before the first load has played, while the page holds still or crosses
+to another, or when the page does not scroll. On a screen without a pointer that hovers it shows only while the
+page moves, and for 0.9 s after, as a phone's own would.
+
+**A release's address is its name** (`lib/music/slug.ts`): `/album/solid-state-survivor`, `/song/tong-poo`.
+On the demo shelf the name is the record's id without the prefix that says what it is. On a shelf read from
+Spotify it is made of the title: lower case, Latin letters without their accents, a hyphen for each run of
+anything that is neither a letter nor a digit, other scripts as they are written (`/album/千のナイフ`), 64
+characters at most. Two records of one title are told apart by their years (`…-1979`), and where that doesn't
+do, or a title leaves nothing to go by, each goes by its Spotify id. A release from a visitor's own library
+goes by its id too: the server never sees a library, so it has no shelf to name it on. An address made of an
+id still opens its release (`/album/demo-al-solid-state-survivor`, from before the names), and the browser
+then puts the name in the address bar; the canonical link and the sitemap give only the name.
+
+### The header
+
+The shop's name, its two shelves, the Index and the Spotify account (`components/home/Nav.tsx`, `NavIndex.tsx`,
+`NavAccount.tsx`).
+
+- **On a wide screen** (992px and up) it stands at the head of the page, in the middle, with nothing behind it;
+  over a dark part of the page its text turns light. **Up to 991px** it is a dock at the foot of the screen, a
+  plate of a set width in two rows: the shop's name and the account, then the two shelves and the Index.
+- **The account** says who is listening: the demo shelf (no Spotify app), "Checking…" while the page asks,
+  "Not logged in" with **Log in**, or the visitor's name with **Log out**. Its words have a set width (a long
+  name ends in an ellipsis) and its button one size, and the button's room is kept while the page asks, so
+  nothing in the header moves when the answer comes. On a wide
+  screen it is the row's last item, as clear as the rest of the header, and the header's plate drops behind it
+  as it does behind the Index: while the pointer rests on it, while a key is on its button, and while the Index
+  is open, beside whose plate it then hangs. The name and the shelves stay in the middle whatever it says.
+- **A dot** sits under the shelf the page is on and travels to the other one. On a release's page neither link
+  is marked.
+- **The Index** opens by resting the pointer on it (wide screens, fine pointers) or by a press; Escape, a press
+  anywhere else, or leaving it shuts it (it stays open while its field is being typed in). A plate grows out of
+  the header (downward on a wide screen, upward out of the dock), the page behind dims and holds still, and the
+  label rolls from "Index" to the shelf's count: of a narrowed shelf, how many records are left on it. A press
+  on the dimmed page shuts the Index as it is let go, and goes no further: the disc under the dim doesn't open. The
+  word and the count stand in the one place, as wide as the wider of them, so nothing beside the label moves.
+  Inside, from the top: a field that finds a title or a singer, with **Filter** beside it; the orders; the
+  shelf in the current one (a row brings its disc to the front, or opens it from a release's page), with a
+  thumb to drag beside the list. The next two parts say what they do.
+- **While a page loads** (the first load, and every crossing) the links slide out through their masks, and a
+  word with a spinner stands in for them: Cueing, Spinning, Flipping… The links keep their room unseen and the
+  word stands over it (where the links start on a wide screen, over the dock's two shelves), so the shop's name
+  and the account don't move, and neither does the dock's plate. It stays at least 1.6 s, then the links slide
+  back.
+- **What is playing** has a plate of its own: on the dock (it steps aside while the Index is open), or alone
+  at the foot of a wide screen. The shelf's foot (the hint, the queue button and **Play**) keeps its line
+  whether or not something plays: on the dock it always stands clear of where the plate comes up, and on a wide
+  screen the plate, in the middle, never reaches it.
+
+### Shelves and their order
+
+- **Two categories**: Albums and Songs, switched from the header.
+- **Whose shelf.** A logged-in visitor's own library, when it holds something; otherwise the shop's shelf. The
+  shelf's label says which ("your library", "demo shelf").
+- **Five orders** (`lib/music/sort.ts`), chosen in the Index and kept between visits (`localStorage`). Asking
+  for the order the shelf is already in turns it round, and an arrow beside its name says which way it runs.
+
+  | Order | Starts | Headings in the Index | On the right of a row |
+  | --- | --- | --- | --- |
+  | **Date** | newest release first | the years | its year |
+  | **Recent** | last added first | none | the day it was added |
+  | **Singers** | A to Z | each singer, then each of their partnerships | its year |
+  | **Title** | A to Z | the letters, with `0–9` before them and `Other` after | its year |
+  | **Length** | longest first | none | how long it runs |
+
+  - **Singers** files a record under the one of its artists the shelf holds most of, whoever the sleeve names
+    first (`lib/music/credits.ts`): "Alva Noto, Ryuichi Sakamoto" stands with the rest of Sakamoto's. A
+    singer's own records come first, then what they made with others, one partnership after another, each
+    under a heading of its own ("Ryuichi Sakamoto + Alva Noto") and each newest first.
+  - **Title** passes over what stands before a title's first letter or figure, and over a leading *The*, *A*
+    or *An*: "/04" is filed with the figures, "The End of Asia" under E. A letter with an accent is filed as
+    the letter; a title in another script, or one that is all signs, under `Other`.
+  - **Length** puts a record whose length isn't known last, whichever way it runs.
+  - **Recent** is offered only where the records say when they were added (a visitor's library; the demo
+    shelf, whose days are invented), and **Length** only where some length is known. The shelf the shop reads
+    from Spotify with its own token carries no such day, and is offered the other four.
+  - **A shelf's own order**, until the visitor has chosen one, and where a shelf can't be put in the one they
+    chose: last added first for their own library, newest release first for the shop's.
+- **A heading brings its records round.** On a shelf, a press on a year, a letter or a singer in the Index
+  brings the first record under it to the front, as a press on a row brings that row's.
+
+### Narrowing a shelf
+
+**Filter**, in the Index, opens what the shelf can be asked (`lib/music/filter.ts`): chips at the head of the
+list, each with the number of records it stands for.
+
+| Question | Albums | Songs |
+| --- | --- | --- |
+| **Type** | Albums, Compilations, EPs & singles | On an album, Stands alone |
+| **Era** | the decades its records came out in | the same |
+| **Who** | the singers it holds most of alone (six at most, each with two records at least), and **With others** | the same |
+| **With** | once **With others** is picked: who with (eight at most, each on two records at least) | the same |
+
+- **Answers to one question widen it, and the questions narrow each other**: the 1980s or the 1990s, and
+  Yellow Magic Orchestra's. A chip's number is what it would show with the other questions answered as they
+  are.
+- **A shelf is never narrowed to nothing.** A chip that would leave it empty is faint and can't be pressed; an
+  answer already picked that another one empties is let go of, the earlier question giving way.
+- **The answers are read off the shelf on show**, so the shop's shelf and a visitor's library are each asked
+  about what they hold, and a question with fewer than two answers isn't asked. The demo shelf's albums: 144
+  albums, 43 compilations, 10 EPs and singles; six decades; 109 of Sakamoto's own, 46 of Yellow Magic
+  Orchestra's and 42 made with others (Alva Noto on ten of them).
+- **What the shelf does about it.** Its row is dealt again (see "Motion"): the disc in front stays for as long
+  as the shelf still holds it, and when it doesn't, the nearest one left comes round. The shelf's label says
+  what it is narrowed to ("Albums · 1980s · Yellow Magic Orchestra"; "3 filters" for more than two answers) beside
+  a cross that gives the whole shelf back; the counts follow (the shelf's "05 / 11", the header's label); and a
+  release opened from a narrowed shelf is followed by the next of that shelf. A release it doesn't hold (opened
+  by its address, or a song's album from the song's page) still opens: it is followed by the next of the whole
+  shelf, and no row of the Index is marked.
+- **It is in the shelf's address**: `/?era=1980s&era=1990s&who=yellow-magic-orchestra`,
+  `/songs?who=with-others&with=david-sylvian`. A narrowed shelf can be passed on, reloaded and come back to.
+  The address has the first word when a page loads on a shelf; what the shelf doesn't offer is dropped from
+  it, and the rest of it (`?quality=`) is left alone. Each shelf keeps its own, and the tab remembers both
+  (`sessionStorage`): a release's page, whose address stays clean, still knows which records come after it
+  when it is reloaded. A visitor's library is waited for before anything is dropped, since an answer may be
+  one of its own. The order is not in the address: it is the visitor's preference, not the shelf's.
+- **Find**, the field at the top of the Index, shows only the rows whose title or artists hold every word
+  typed, whatever their case or accents. It looks through the shelf as it is narrowed, and changes nothing on
+  it. Enter takes the first row found (brings it round, or opens it from a release's page), ↓ goes down into
+  the rows, and Escape takes back what was typed, then shuts the Index; opened again, the field is empty.
+  Typing folds the chips away, so that what is found is in sight.
+- **Not asked**: a genre or a popularity, which Spotify no longer answers with, and a label, which it marks
+  deprecated (`docs/api.md`) and of which a shelf has too many to make chips of (52 on the demo shelf's albums,
+  30 of them with one record). Find doesn't look through tracks: a page is sent the shelf without them.
+
+### Highlights (below each shelf)
+
+- **Continue listening**: what the player holds now; failing that, what Spotify says the account was playing;
+  failing that, where this browser left off (kept in `localStorage`, noted every five seconds while it plays).
+- **Recently played**: the account's last listens from Spotify, each song once, with what was played here since
+  the page loaded in front. Without an account: what was played in this browser.
+- **Recently added**: the shelf's last-saved releases (a library's `added_at`). A shelf with no such dates
+  shows its first dozen as "New on the shelf".
+
+### A release's page
+
+Four parts, set and sized after the reference's page for a film (both pages were measured at 390×844 and at
+1440×900):
+
+- **The head.** The way back to the shelf and the release's place on it (01 / 197) in the top corners; the title
+  in the display capitals; under a rule, the credits (by, label, released); the facts as rows from one edge to
+  the other (year, type, tracks, discs when there are several, runtime, a song's album and its place on it,
+  "2 of 16", and what Spotify says when it won't play the release); then the disc. On a phone the head has two thirds of
+  the screen, more when it needs it (a title of several lines), and the disc stands at its foot. On a wide
+  screen it has the whole screen, and the disc stands in a frame marked by four plus signs, over **Play** and,
+  for a release from Spotify, **Spotify**.
+- **The artist's picture**, about a screen long (0.96 of one on a phone, 1.24 on a wide screen). The head is a
+  sheet of paper lying on it, and the sheet's lower edge is not cut straight (see Motion), so a little of the
+  picture already shows at the foot of the first screen. The picture is ruled across five times at even steps,
+  and the artist's name stands on the rules in the display capitals: a line to a rule, each line somewhere else
+  along its rule (`components/detail/ruled.ts`; the places are drawn from the name itself, so a name is always
+  set the same way, and a name too long for its rules is set smaller). **Listen** hangs from one of the rules,
+  the first on a phone and the third on a wide screen, and reads **Pause** while this release plays (and **Log
+  in to listen** for a record Spotify plays, until the visitor has logged in); on a phone it is the page's play
+  button. The lines keep clear of it whatever it says. The picture comes from Spotify and is dimmed under the words, which are the
+  paper's white. An artist without one gets the release's cover instead, and so does every artist of the demo
+  shelf, which has no pictures of them: the sleeve as it is, or out of focus when its scan is under 360 px
+  across. Where there is neither, the name stands on a shorter, dark frame.
+- **About it**, on the page's grey: a sentence in large type saying whose release this is, who else is on it and
+  how many more of theirs the shelf holds; for what comes from Spotify, links to the artist and to the release
+  there (**Artist**, **Spotify**); and four of their other releases as rows, the nearest to this one in time.
+  Then the **tracklist**: its heading and credits (tracks, runtime, by) and the tracks (any track plays; the
+  one playing shows an equaliser). A record of several discs names each over its first track, where the
+  numbers start again. A track with an advisory wears Spotify's boxed **E**; one Spotify won't play in the
+  shop's country is dimmed, says "Not available" and can't be pressed. A song that came with its single's
+  other sides lists them ("The single"), and they play on after it. At the list's foot, the **small print**:
+  the album a song comes from, the record's copyright lines (© and ℗), its barcode, a song's recording code
+  (ISRC), and, for an album that came without all its tracks (a long one from a visitor's library, or one
+  whose later tracks couldn't be read), how many of them are shown; such an album shows no runtime and no
+  count of discs. Only the rows there is something to say in are there: the demo shelf has no small print.
+  An album of the shop's shelf gets its tracks and its copyright lines as its page opens (see "Rendering
+  notes"): until they are in, each track holds its place with an empty row and each disc's name its room, so
+  the list is as long before as after, a title that runs to a second line aside; if they can't be read, the
+  list says so and offers to try again.
+- **The next release**: a last frame (0.85 of a screen on a phone, 1.24 on a wide one) ruled like the picture,
+  with the next title standing on its rules and its disc coming up from under the screen's foot. A title of one
+  word stands on one rule; one of more is cut into two or three lines, a line to a rule, which start in the
+  frame's middle and come out to both sides as the page is scrolled to its end (see Motion).
+
+`components/detail/parts.tsx` holds the two pieces the head and the tracklist are set with: the credit (a small
+label, then its value) and the row (label at the left, value at the right, a rule over it).
+
+### Type
+
+The sizes follow the reference's scale. `1rem` is a share of the screen's width, not a fixed size: 13px on a
+390px-wide phone and 12px at 1440px, growing with the screen from there (`app/globals.css`, "Fluid type"). Text
+is set in a few named steps of it: five display headings (`heading-xl` to `heading-xs`; a release's title is
+36px on that phone and 72px on that desktop), five text sizes (`paragraph-xl` to `paragraph-xs`) and the small
+spaced capitals of the labels (`eyebrow`: 8px, and 7.5px on the desktop). Spacing, cards and controls are
+measured in the same unit, so a page keeps its proportions as the screen grows. What a finger has to find stays
+the size of one on a phone: the player's round controls are 44px there, and **Listen** answers from a little
+outside itself.
+
+## The player
+
+`lib/player/store.ts` is one player for the whole site. What plays a release is picked by its address:
+
+- `spotify:…` → **Spotify's Web Playback SDK** (`lib/player/spotifyEngine.ts`). The script is loaded as soon as
+  the visitor is signed in, so that the first press is quick; when it can't be (no Premium, a browser without
+  the encrypted media Spotify's player needs, a blocker), the browser's console says why (`[player]`) and
+  pressing play says so. The browser's device is started through `PUT /api/player/play`; an album plays as a
+  context (so Spotify runs on through it), a song as itself.
+- `demo:…` → **the synthesiser** (`lib/player/demoEngine.ts`): a tune made from the track's id, so each demo
+  track always sounds the same. A signed-in visitor, who expects Spotify, is told so the first time one plays
+  ("A demo record, so a synthesiser plays it…", for six seconds).
+
+**It plays the way Spotify does.** What is asked for, a release from one of its tracks, is what it plays from.
+What is queued plays first, a track at a time, and the release then goes on from where it was. Shuffle mixes
+what is left of it; repeat goes round nothing, everything, this track (a track repeats only when it has played
+to its end, never when it is skipped). **Next** takes the queue first; **Back**, past a track's first three
+seconds, is to its start, and before that to the track before. For Spotify's tracks the order is Spotify's own:
+the page asks for it and shows it (`docs/api.md`, "Playing"). For the demo shelf it is kept in the page
+(`lib/player/sequence.ts`), where the queue can also be taken from and cleared, which Spotify's cannot.
+**Add to queue** is on a shelf's panel (the release in front), at the head of a tracklist (the whole release)
+and on each of its rows (that track); with nothing on, it plays. A word at the foot of the screen says what
+was added. The two kinds of track each have a queue of their own, and a word says so when one is offered to
+the other's.
+
+**The plate** (`components/player/DockPlayer.tsx`) comes up once something has been played: on the dock on a
+phone, alone at the foot of a wide screen. On it lies the CD player, small and seen from above, the disc that
+is in it turning under its lid: a press on it plays or pauses. Beside it, the track's title and whose it is,
+in the shop's own type (a press there opens the sheet), then **Next**, and a cross that takes the disc out and
+puts the player away; a wide screen has room for the time and for **Back** as well. A rule along the plate's
+head fills as the track goes. That small player is a likeness drawn in CSS, to the real one's proportions; the
+3D one comes up out of exactly its place when a disc is changed, and the likeness is out of sight for as long.
+
+**The sheet** (`components/player/PlayerSheet.tsx`) is the player in full: five black strips rise over the
+page, and the CD player stands on them in 3D. Under it are the track, the timeline (to drag, or to step with
+the arrow keys), and what a player has on its face: shuffle, back, play, next, repeat. At the sheet's foot:
+the queue, the sound (mute, and on a wide screen how loud; a phone has buttons of its own for that), the
+release's page, and **Eject**, which takes the disc out and puts the player away. The queue is the sheet's
+other pane, beside the player on a wide screen and in its place on a phone: what is on, what was queued, then
+the rest of what is being played from. A row goes straight to its track: any row on the demo shelf, and with
+Spotify a row of the release being played from (Spotify can be asked for one of those again, but not sent to
+a place in its queue). On the demo shelf a queued track also has a cross, and **Clear** empties the queue. In
+the sheet the player leans to a pointer over it, and a drag turns it round a little. **Hide** or Escape shuts
+the sheet. What went wrong is said in the
+sheet with what to do about it: log in, play again, or open in Spotify (not Premium, unsupported browser, or
+a release Spotify has said it won't play in the shop's country, for which nothing is asked of it). An album
+whose first track is withheld starts on the first that plays. The disc of whatever is playing turns on the
+shelf and on its page.
+
+**The CD player** (`components/three/deckParts.ts`) is a likeness of FiiO's DM15 portable CD player, the white
+one with the AKM converters, built from FiiO's own figures and pictures ([its page](https://www.fiio.com/DM15),
+[its parameters](https://www.fiio.com/dm15_parameters) and [its pictures](https://www.fiio.com/dm15_picture),
+read on 24 December 2026: about 144 × 137 × 25.5 mm without its feet and knob; white aluminium; a
+tempered-glass lid and front). A flat white box under a glass lid in a
+white frame, hinged along the back; under the glass a silver tray with the disc's well, a finger's scoop, the
+spindle with its three steel balls and the plate over the laser's sled; on the front a strip of black glass
+with two headphone sockets, three slide switches, the little screen, six buttons and the knurled volume knob.
+Its screen says what a CD player's does: the track and its time, PLAY, PAUSE, READING, OPEN or NO DISC, the
+track's number of how many, the volume, and SHUF and RPT when they are on. Its knob is turned to the volume,
+and its own buttons give when play, next, back or stop is pressed anywhere on the site. The name and the
+design are FiiO's; this is a drawing of the player, not a model from FiiO, and the site has nothing to do with
+FiiO. The sockets on its back are left out, and since no picture of FiiO's shows the lid open, how far it
+opens here (97°) is a guess. How a disc is put in and taken out is under Motion.
+
+## Motion
+
+Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/globals.css`.
+
+- **First load** (a shelf's; `components/home/Preloader.tsx`, timed by `MOTION.preloader`). A nought comes up
+  at the foot of the screen (over the dock, on a narrow one). On its first beat it gives way to the shop's mark,
+  M–C, and the header comes on with its loading word; on three more it shows a number between 40 and 52, one
+  between 68 and 80, and 100, rolled to on drums that only turn forward. Meanwhile the first disc rises from
+  just above the count, small and edge-on, turning to face as it comes, and the count goes round it: from under
+  it, past its left, to over it. On a wide screen the shelf's name stands at the left edge and the years of its
+  records roll by at the right, from the oldest to this one. Then the disc grows to its size and pushes the
+  count up out of sight a figure at a time, the shelf fans out from behind it, and the page writes itself in.
+  The count says what has loaded: the stage being ready (the visitor's library answered, the first cover in,
+  the shaders compiled) is its first 18 %, the covers round the first disc the rest. It is never ahead of its
+  2.85 s, nor at 100 before the display face is in, and a stage that is ready late still has the whole of its
+  rise (1.8 s). The stage compiles its shaders before it draws anything, and off the main thread where the
+  browser can (`KHR_parallel_shader_compile`): a graphics driver may take a second or more over them, during
+  which the count keeps moving. Where the browser can't, they are compiled as the stage is made, before
+  anything moves. Until its first beat the count does not run while the page is stopped (a frame a quarter of a
+  second late or more, and four seconds of that at most), so the nought is seen to come up whatever held the
+  page.
+  A release's page opened directly has no count: the header's word and spinner stand for the wait, then its
+  disc turns in and the page writes itself in.
+- **The shelf.** Drag or flick sideways, ←/→ and Home/End; the row follows with a little give and springs to a
+  whole disc. A tap on another disc brings it round; a tap on the one in front (or Enter) opens it; Space turns
+  it over. The panel above rewrites itself as the disc in front changes: lines out, lines in.
+- **The wheel turns the shelf** (`components/three/wheelSteps.ts`): one notch, or one swipe on a trackpad, is
+  one disc, with a small kick; a held scroll goes on stepping. Sideways scrolling always does. Up and down do
+  while the page is at its top and there are discs left that way; at either end of the row, and once the page
+  has been scrolled, the wheel is the page's again. "Highlights below" at the shelf's foot scrolls there
+  directly. A finger scrolls the page as it always did.
+- **Under a pointer** (fine pointers; `components/three/scribble.ts`): the disc in front leans to the pointer
+  and two loops are drawn round it by hand, redrawn ten times a second and trailing a little as the row moves;
+  the same loops mark the disc in front while the row is walked with the arrow keys. A pointer swept quickly
+  onto a disc knocks it; a press on one that isn't in front tips it as it comes round. The disc in front can
+  also be turned in the hand.
+- **Shelf → release, and back** (`flight`): the disc presses in, then flies to its place on the page with one
+  full turn, its data side flashing past, while the others fall away and the copy writes itself in. Going back,
+  it flies home and the row fans out around it; the release that was open stays in front.
+- **Release → the next one** (`next`): the next release's disc waits at the page's end, under its title, far
+  larger than the frame it stands in, so only its top comes up into view; it turns with the scroll and leans to
+  a pointer, with the same loops round it. **A title of more than one word comes out from the middle to both
+  sides** (`components/detail/ScrollNext.tsx`, `ruled.ts`): its lines start one under the other in the frame's
+  middle and move apart with the scroll, the first to one side, the next to the other, each towards the place
+  it is given along its rule. By the page's end they have gone 0.6 of the way (`MOTION.scrollNext.travelRest`),
+  and a push past the end takes them the rest. A title of one word stays where it stands. Pushing on past the
+  end (wheel, a finger, ↓ / Page Down / Space) lifts the disc, and a line is drawn round its rim as far as the
+  push has got; let go short of it and the push runs out, and the lines come back. Pushed all the way (or
+  tapped), it opens its page: the title leaves upward, the rules fold, and the same disc flies up to the top,
+  still turning.
+- **Anything else** (`flip`: Albums ↔ Songs, another order, a link from a list): the disc in front turns
+  edge-on and is gone, and the new one turns in.
+- **A shelf narrowed, or widened again** (`redealItems` in `components/three/DiscScene.ts`, timed by
+  `MOTION.transitions.redeal`): the row is dealt again without turning over. The discs it still holds keep to
+  the row and close up round the one in front; those it no longer holds step back, shrinking, and are gone in
+  0.32 s; the ones it gains come out between them over 0.6 s, after 0.12 s, the nearest to the front first
+  and each 0.05 s after the one before. When the disc in front is one of those that go, the nearest one left
+  takes its place.
+- **Back and forward** cross by the look of it: a flight when both pages share the disc, a flip otherwise.
+  Every new page starts at its top, and the page is held still during a crossing and for a moment after it, so
+  a push or a flick that outlives the crossing doesn't scroll the new page away.
+- **Reveals** (`lib/reveal.ts`): headings by line, rules drawn from the left, buttons popping, cards rising, as
+  each block is scrolled to. The artist's picture drifts against the scroll. **The head of a release's page**
+  writes itself in to the reference's measure (`headIn`, timed by `MOTION.detail`): the title's lines rise out
+  of their masks first, 0.08 s apart; every other line follows from 0.12 s on, 0.03 s after the one before; the
+  rules draw from the left from 0.08 s, 0.06 s apart; the four corner marks pop from 0.38 s; and from 0.48 s
+  each button draws its two rules from the left and, 0.04 s later, raises its label out of its own mask. A line
+  takes 0.7 s. Leaving, the lines go up, and the rules and the buttons' rules fold to the right. A block cut
+  into lines keeps the shape it has whole, so nothing below it moves as it is cut, or as its lines are put back
+  together once they have landed.
+- **A ruled frame** (`components/detail/ruled.ts`: the artist's picture, the page's last frame) is written in a
+  rule at a time, as each rule comes onto the screen: the rule is drawn out from its middle, the line standing
+  on it rises out of it, and the button hanging from it draws its own two rules and raises its label.
+- **The edge of a release's cover** (`components/detail/dissolve.ts`): the head of a release's page ends in a
+  shoreline over the artist's picture, higher in the middle and never still; at rest it stands as much as a
+  fifth of the head's length above the head's foot, which is the picture's first showing. It draws back up the
+  sheet as the page is scrolled and runs ahead of a fast scroll. A fine pointer swept quickly through it leaves
+  a dent that spreads and heals in about a second: swept upward it bites into the paper, downward it pushes the
+  paper out over the picture. A slow pointer, a finger, and a pointer close to a link or a button leave it
+  alone. It is redrawn only while it is on screen.
+- **Hover** (fine pointers): a link's text rolls over to a copy of itself; a button grows a little and tilts
+  (1.03, −0.75°), its two rules shudder out of step, and its label wiggles as it rolls over to a copy of itself;
+  pressed, it shrinks. Under a finger a button is squeezed and shudders for as long as it is held. A row of the
+  Index takes a plate from whichever side the pointer came in by, its tag sliding in, and will not keep still
+  while held; a row of the tracklist is washed in ink; a card slides its disc out of the sleeve.
+- **The CD player** (`components/three/DeckScene.ts`, on a canvas of its own over everything; timed by
+  `MOTION.deck`). A disc is put in when something is played, changed when the track that comes on is another
+  release's, and taken out when the player is stopped; the next track of the same release is the same disc,
+  and nothing moves. With the sheet shut, the player rises from its plate to stand over it for as long as the
+  change takes, then goes back; in the sheet it is standing already. The lid opens, the disc that is in rises
+  off the spindle and leaves, the new one comes in and is set down, the lid shuts, and the disc turns. Asked for
+  something else meanwhile, it hurries (2.4 times as fast) and then does that too. A change is stepped by the
+  frames that are drawn, not by the clock, so a slow frame at the press doesn't swallow its start; and it waits
+  for the new disc's cover (0.7 s at most), so that no disc flies in blank.
+- **A disc goes round the lid, never through it** (`components/three/deckRoute.ts`). The open lid stands along
+  the player's back, a little past upright, like a wall. A disc comes from its own place on the page when it
+  stands there in sight, and else out of the place that was pressed, grown from nothing. From anywhere higher
+  on the screen than the player, which is behind it, it is carried to over the lid's far edge, brought forward
+  over that edge and let down the spindle's line, in front of the glass. From lower on the screen, which is in
+  front of the player, it rises there and comes in over the player's front edge. With no place to come from,
+  and in the sheet, where there is no room over the lid (unless the press was in front of the player), it
+  slides in along the lid from off the screen's left. A disc that leaves takes the same way back to its place
+  on the page, when that is in sight and the sheet is shut, and else slides out along the lid, off the screen's
+  right. Those arriving pass the lid left of its middle and those leaving right of it, so the two never meet.
+- **The page's disc is never over the player.** The disc that flies is a copy of the page's own, lit and seen
+  alike, with the same marks (`components/three/studio.ts`, `discSurface.ts`), but set back along the eye's own line until it is behind the player,
+  and made larger by as much, so that it looks just as the page's did. By the time it comes over the lid it is
+  no larger than the player's own disc, and lies level.
+- **Eject**: the lid opens, the disc leaves, the lid shuts; the sheet, if it is open, shuts 1.4 s after, and the
+  plate goes 2.6 s after, once the player is back on it.
+- **Reduced motion**: no count, no flights, no smooth scrolling. Pages and discs are simply in place; the
+  header changes without sliding; the shelf's loops and the push's line are drawn once and hold still; a
+  release's cover ends in a straight foot, and the picture under it stands ruled and named from the start; the
+  account's plate is simply there or not; the
+  head of a release's page is simply written, and the next title's lines stand at their places from the start;
+  buttons change at once, without the shudder; the wheel still steps the shelf, one disc at a time, without the
+  glide. A shelf narrowed is simply the row that is left. The CD player simply has the new disc, or none:
+  nothing flies, the sheet covers the page at once, and Eject shuts it and puts the plate away at once.
+
+## Where things live
+
+| Path | What |
+| --- | --- |
+| `app/(store)/layout.tsx` | Reads the shop's shelf and mounts the persistent experience. |
+| `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` | What a page says when it breaks (try again, or back to the shelves; what went wrong is the log's), and when an address is nobody's. |
+| `app/(store)/page.tsx`, `songs/page.tsx`, `album/[id]/page.tsx`, `song/[id]/page.tsx` | Metadata and structured data for each address (`lib/metadata.ts`, `lib/structuredData.ts`). Release pages are prerendered from the shelf; `[id]` is a release's name, or its id. |
+| `app/api/auth/*`, `app/api/me/library`, `app/api/albums/[id]`, `app/api/artists/[id]`, `app/api/player/*`, `app/api/art/[id]` | This site's routes: the sign-in, the visitor's library, an album of the shop's shelf with its tracks, an artist, the commands to Spotify's player (`play`, `queue`, `shuffle`, `repeat`), the cover drawn for a demo record that has no sleeve. |
+| `public/covers/album`, `public/covers/song` | The demo shelf's sleeves, by record: `<name>.webp` and a small `<name>-s.webp`. Served to be kept a day (`headers` in `next.config.ts`). |
+| `components/home/Experience.tsx` | The orchestrator: what is on the shelves, which release is in front, the first load, and how each crossing is staged. |
+| `components/home/*` | The shelf's panel, the highlights, the header (`Nav.tsx`), its Index (`NavIndex.tsx`) and its account (`NavAccount.tsx`), the first load's count (`Preloader.tsx`), smooth scrolling and the page's scrollbar (`PageScrollbar.tsx`), and the shop's context with what is kept of the order and of how each shelf is narrowed (`store.ts`). |
+| `components/detail/*` | A release's page: head, artist, tracklist, the next release. `parts.tsx` holds the credit and the row the head and the tracklist are set with; `dissolve.ts` draws the living edge at the head's foot; `ruled.ts` cuts a name into lines, stands them along a frame's rules and writes the frame in; `PlainTracks.tsx` is an album's tracks for a browser without scripts. |
+| `components/player/*` | The plate of what is playing (`DockPlayer.tsx`), the sheet and its queue (`PlayerSheet.tsx`), and what tells the 3D CD player what the site's player is doing (`Deck.tsx`). |
+| `components/three/DiscScene.ts` | The 3D stage: the row, the row dealt again when its shelf is narrowed, the flights, the pointer, the wheel, the first load's rise and fan, and the warm-up that compiles its shaders ahead of the first frame. `discParts.ts` builds a disc, `discSurface.ts` draws what its faces are made of (grain, scratches, the data side's rings) and the studio it mirrors, `covers.ts` loads covers into textures, `quality.ts` picks a tier for the device, `scribble.ts` draws the loops and the push's line, `wheelSteps.ts` turns a wheel's stream into steps. |
+| `components/three/DeckScene.ts` | The player's own 3D stage, over everything: the CD player in its three places (on the plate, over it, in the sheet), its lid, its little screen, and the discs put in and taken out. `deckParts.ts` builds the player, `deckRoute.ts` is the way a disc takes round its lid, `studio.ts` is the camera and the lights the two stages share, and the room the player mirrors. |
+| `components/transitions/*`, `lib/pageTransition.ts` | Links that leave with an animation (`PageLink`, `useGo`), and the hand-over to the router. |
+| `components/ui/*` | Button, the flat CSS disc (`Cd`), icons. |
+| `lib/api/endpoints.ts`, `contracts.ts` | Every endpoint in one place, and the shapes Spotify answers with. `docs/api.md` describes each call. |
+| `lib/api/http.ts`, `kept.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts` | The server's client (timeouts, retries, paging), Spotify's answers kept on disk, its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes. |
+| `lib/data/*` | The server's reads: the shop's shelf (cached; listed by id, or whole artists), a visitor's library (never cached), artists. |
+| `lib/spotify/*` | Spotify's shapes turned into the shop's (`map.ts`), the visitor's session (`session.ts`), and what every command to the visitor's player goes through (`command.ts`). |
+| `lib/mock-api/*` | The stand-in: the snapshot of records (`catalogue.json`, read by `seeds.ts`), which of them has a sleeve under `public/covers` (`covers.json`), the cover drawn for the rest (`art.ts`), and the same paths Spotify answers. |
+| `lib/music/*` | The shop's own shapes, the orders a shelf can stand in (`sort.ts`), whose each record is (`credits.ts`), what a shelf can be narrowed by and how that is written into an address (`filter.ts`), the names releases go by in their addresses (`slug.ts`), and how many tracks an album comes with (`tracks.ts`). |
+| `lib/player/*` | The player (`store.ts`), its two engines, the order of play the synthesiser goes by (`sequence.ts`), and what this browser remembers of its listening. |
+| `lib/scribble.ts` | The line drawn as if by hand, which the 3D stage bends its loops and the push's line along. |
+| `lib/motion.ts`, `lib/gsap.ts`, `lib/reveal.ts`, `lib/media.ts` | The motion profile, GSAP's set-up, the reveal vocabulary (`data-split`, `data-line`, `data-rule`, `data-pop`, `data-button`, `data-fade`), and the two media queries the scripts ask about (the dock's layout, a pointer that can hover). |
+
+## Rendering notes (Next.js 16.5)
+
+- `cacheComponents` and `partialPrefetching` are on. The store's layout wraps the experience in `<Suspense>`:
+  it reads the address with `usePathname()`, which suspends for a dynamic segment.
+- **The shop's shelf and artists are cached with `use cache: remote`** (`lib/data/catalog.ts`, `artists.ts`):
+  one copy for all of a host's instances where it gives one (Vercel's Runtime Cache), and under `next start`
+  the server's memory, as `use cache` would be. The prerendered pages hold the shelf all the same; the cache's
+  profiles (`cacheLife` in `next.config.ts`) say how often they are made again.
+- Release pages export `instant = false`: their content depends on the name in the address, so there is no
+  instant shell to validate. Their names come from `generateStaticParams` (the shop's shelf); an address made
+  of an id is drawn when it is asked for. The experience then puts the name in the address bar with
+  `history.replaceState`, which the router follows (`usePathname` gives the name from then on), so nothing is
+  loaded again.
+- **How a shelf is narrowed is in its address, and no page waits for the address to be read.** Both shelves
+  are prerendered whole. The browser reads the query once, when a page loads on a shelf (`shelfFilters` in
+  `components/home/store.ts`, read with `useSyncExternalStore`, whose server snapshot is the whole shelf),
+  and writes it back with `history.replaceState` as chips are pressed, which the router follows without
+  loading anything. `useSearchParams` is not used: on a prerendered route it leaves everything up to the
+  nearest `<Suspense>` to be drawn in the browser, and here that is the whole experience. Without scripts a
+  narrowed shelf's address shows the whole shelf.
+- **Every page carries the whole shelf**, since the layout's experience draws all of them, so the shelf is sent
+  without the albums' tracks and copyright lines (`shelfForPage` in `lib/data/catalog.ts`): with some 3,000
+  tracks on it they would be about a megabyte of every page. An album's are asked for when its page or the
+  player needs them, from `GET /api/albums/{id}` (`fetchAlbum` in `lib/api/browser.ts`: once an album for a
+  visit, and cacheable). An album's own page still names its tracks in its structured data. A song keeps its
+  one track (and its single's other sides), and a visitor's library comes with its tracks as before: a page of
+  them, fifty at most, to an album.
+- **A long list comes in a screen at a time.** The rows of a tracklist rise as they are scrolled to; a jump to
+  the end of a box of a hundred tracks reaches them all at once, so those already past the top of the screen
+  are simply put in place and only the ones in sight are staggered.
+- A release that isn't on the shop's shelf (one from a visitor's own library) is drawn in the browser once the
+  library has answered; an id nobody has shows "Nothing filed here". Such pages are marked `noindex`.
+- `allowedDevOrigins: ["127.0.0.1"]` in `next.config.ts`: `next dev` serves its scripts to `localhost` only,
+  and the Spotify sign-in needs the site opened at the IP.
+- Browser scroll restoration is off (said through `ScrollTrigger.clearScrollMemory`, which otherwise turns it
+  back on at each refresh); the experience puts every new page at its top itself.
+- A route handler's `request.url` names the server (`localhost`) under `next start` and `next dev`, whatever
+  address the browser used. The sign-in needs the real one (Spotify tells `localhost` from `127.0.0.1`), so it
+  reads the forwarded host instead (`lib/api/origin.ts`).
+
+## Performance and fallbacks
+
+- **Phones first.** The canvas lies in the page and is moved to the screen on each frame it draws, so it stays
+  put against the text while a phone scrolls off the main thread (a fixed canvas trails by a frame or two).
+- **Nothing is drawn while nothing moves.** A still shelf costs nothing.
+- **Two tiers** (`components/three/quality.ts`): pixel ratio capped at 2 or 1.5, covers drawn at 640 or 384 px,
+  the maps of a disc's grain, scratches and rings at 1024 or 512 texels, and three or two discs kept alive either
+  side of the one in front. `?quality=low|high` forces one.
+- **A disc's surfaces are drawn once a stage**, as it is made, and again only if the graphics context is lost:
+  three small shaders and the studio's environment map, about 17 MB of the graphics card's memory on the high
+  tier and 7 MB on the low. The shelf's stage mirrors nothing else, so it no longer makes the room the player
+  mirrors (4 MB of that). The maps' shaders are set compiling before the studio is made, so that where the
+  browser compiles side by side they are ready when the studio's are and drawing them waits for nothing: making
+  the shelf's stage holds the page 0.94 to 1.1 s on this machine, under the first load's count, against 1.23 to
+  1.53 s with the maps compiled after.
+- **The player's stage is a second canvas**, over the page, on the same tier. It is made 2.4 s after the first
+  load has played, at the browser's next spare moment, or at the first play if that comes sooner, and compiles
+  its shaders then, so the first load pays nothing for it and the first change of disc little. It draws only
+  while the player is out of its plate (a change of disc, the open sheet) and something moves; lying on its
+  plate, the player is the CSS likeness and the canvas is idle. It keeps four covers as textures. The first
+  change of disc in a new browser profile still costs a long frame (0.2 to 0.3 s on this machine, while the
+  graphics driver builds what it has not seen before), which is why a change is stepped by the frames drawn.
+- **No WebGL, or no JavaScript**: the disc in front is drawn flat in CSS, linked to its page, and the pages
+  read as plain documents. Without WebGL the player's sheet shows a disc drawn flat where the CD player would
+  stand, and the plate keeps its likeness; the music, the queue and every control work the same. Without
+  scripts the header keeps its name and its two shelves (the Index needs a script to open, and only a script
+  can ask whether the visitor is logged in, so the account is left out), and a `<noscript>` style in `app/layout.tsx` shows what a script would otherwise have
+  revealed. On a release's page the artist's name then stands in the middle of its rules, on the dark (the
+  picture is asked for by a script), and **Listen** is left out. An album's tracks, which a script asks for,
+  are written plainly instead, as the page's last part (`components/detail/PlainTracks.tsx`). That holds for a
+  build's prerendered pages; `next dev` streams every page, and shows nothing without scripts.
+- **Weight.** With 262 releases on the two shelves a page's HTML is 283 to 498 KB, 32 to 46 KB compressed (the
+  albums' shelf 44, an album's page 36, a song's 32, the page of a box of 125 tracks 46, most of it the plain
+  list for a browser without scripts); an album's tracks are another 0.6 to 3.2 KB. The stage
+  keeps a disc only for the releases near the one in front, and at most 28 covers as textures. A first visit to
+  the albums' shelf asks for 17 sleeves (five at 640 px for the discs near the front, twelve small ones for
+  the cards below), about 290 KB in all, and 150 KB on the songs' shelf; a release's page asks for four or
+  five large ones, 80 to 260 KB. A sleeve is a WebP of 33 KB on average at its large size, and a browser keeps
+  it for a day.
+- **Keyboard and screen readers**: the shelf is a focusable carousel with its keys announced; the Index, the
+  player's sheet and the timeline are operable from the keyboard; the stage itself is hidden from assistive
+  technology and the panel beside it carries the words.
+
+## Checks
+
+```bash
+npx next typegen && npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+There are no automated tests yet. The site was walked through in a phone-sized headless browser (390×844) on
+the stand-in: first load, drag, the Index and its orders, shelf → release → next release → back, Albums ↔ Songs,
+playing and pausing, the sheet, the highlights after playing and after a reload, a song's page, an unknown id, a
+404, back and forward, reduced motion, and a desktop width, on `next dev` and on the production build. The
+sign-in's own routes were checked by hand with a made-up client id, without following the redirect to Spotify:
+the address it sends visitors to, the move from `localhost` to `127.0.0.1`, a cancelled sign-in, a state nobody
+was given, a `returnTo` on another site, and the refusals of the token, play and logout routes.
+
+The header, the wheel, the loops and the push past a page's end were walked the same way: at 390×844 with
+touch and at 1440×900, on `next dev` and on the production build, and again with reduced motion (on `next dev`);
+the header was also looked at on a tablet's width (820×1180).
+That covered the first load's word and every crossing's, the dot, the header over a dark part of the page, the
+Index (opened by resting on it, by a press and from the keyboard; its orders; a row picked on a shelf and on a
+release's page; its thumb dragged; a finger and the wheel on its list; Escape, a press outside, the pointer
+leaving), what is playing on its own plate, one notch for one disc and the wheel handed back to the page at the
+row's end, the loops under the pointer and under the arrow keys, the next disc's loops, its line growing with a
+push, a push let go and a push carried through by a finger and by the wheel, and the pages with scripts off
+(production build). Two things about that headless browser: it delivers wheel events too slowly for a push to
+outlast its own running out, so the wheel's full push was made with events dispatched inside the page; and a
+screenshot taken at 2× while a finger is down moves that finger, so those were taken at 1×.
+
+The release page's sections, the cover's edge, the buttons, the Index's label and the row of what is playing
+were walked on `next dev` at 390×844 with touch, at 1440×900 and with reduced motion. That covered the header's
+items read every frame while the label changes (none moves); the artist and the tracklist on an album and on a
+song, on a tablet's width, and with a long name, several artists and no picture put in by hand; the edge at
+rest, drawing back with the scroll and still once out of sight, bitten and pushed by a quick pointer, left alone
+by a slow one and by a finger, rebuilt after a resize and gone after leaving the page; a button under the
+pointer, pressed, focused from the keyboard and under a finger; the player's disc (as the player then was: a
+disc on its plate, with loops drawn round it while it played) pressed by a finger, a mouse and the keyboard,
+its loops drawn in, redrawn and drawn out, the sheet opened from its text, and the plate stepping aside for the
+Index. The label, an album's page, the edge under a scroll, shelf → release → next
+release and the player (a phone, a desktop, reduced motion) were walked again on the production build. Two more
+things about that headless browser: the edge answers a pointer's speed, so its strokes were dispatched inside
+the page, 16 ms apart; and its emulated finger only marks a button as pressed as the tap ends, so a held press
+was looked at by forcing that state.
+
+The release page's lengths, its ruled frames and the type scale were first measured against the reference, both
+pages read by the same headless browser at 390×844 and at 1440×900: how long each part is, where the rules fall,
+and the size of every kind of text. They were then walked on `next dev` at 390×844 with touch, at 1440×900, on a
+tablet's width and with reduced motion. That covered an album and a song; names and titles of one, two and three
+lines, with accents, and laid again at a narrower width; the rules and the lines written in as they come up;
+**Listen** pressed and pressed again, and pressed by a finger from just outside it; an artist with no picture
+(the request answered 404 by hand), whose release's cover then stands in; the cover's edge on the new head; shelf
+→ release → next release, by a finger and by the wheel; and the shelves, the highlights, the Index, the not-found
+page and the player's row and sheet under the new sizes. An album's page (and again with reduced motion), a
+song's with a long title, that crossing, **Listen**, the player and the page with scripts off were walked again
+on the production build.
+
+The demo shelf of Ryuichi Sakamoto's and Yellow Magic Orchestra's records was walked on the production build
+at 390×844 with touch, at 1440×900 and with reduced motion. That covered both shelves (197 and 65 discs), the
+Index with every row under its three orders, "Recently added", an album's page with its tracks read in, a box
+of 93 tracks (by its first fifty, as it was then shown), a soundtrack with Japanese titles, a song that is a track of an
+album and that album's list, a song that stands alone, a title of four lines; playing an album from its page,
+from a row of its list, from the shelf and from a card before its tracks had ever been read; the list when its
+tracks can't be read (the request refused by hand) and after **Try again**; and an album's page with scripts
+off. The snapshot itself was checked by reading the track lists of some twenty well-known records (*Thousand
+Knives*, *B-2 Unit*, *Solid State Survivor*, *BGM*, *Technodon*, *async*, *12*…) against what those records
+hold.
+
+The sleeves, the names in the addresses and the shelf of whole artists were walked on the production build at
+390×844 with touch, at 1440×900, with reduced motion and with scripts off. That covered both shelves and the
+cards under them in their sleeves, with no picture missing or broken; a record without a sleeve, in its drawn
+cover; a small scan, out of focus on its page; a song in its single's sleeve and one in its album's; an address
+by name, and one by id put right in the address bar; shelf → release → back, a song → its album, a release →
+the next one, back and forward, and a name nobody has; playing from **Listen**, from a row, from the shelf and
+from a card; and listens kept in the browser by the version before this one, whose cards now take their cover
+and their page from the shelf. The shelf of whole artists was built and served against a pretend Spotify: a
+local script, written from Spotify's reference, that answers the paths this site calls (an artist's albums ten
+at a time, an album by itself, twenty at once or that request refused, a 429 now and then, an artist it doesn't
+know). It held 268 records of two artists, among them a reissue under the same title, two of one title and
+year, a title in Japanese, one with accents, and one with nothing to make a name of. That showed the paging,
+the retries, both ways of reading the records, the two shelves filled (206 albums, 62 songs), every name
+different, and the fall back to the demo shelf when a read fails.
+
+What a release's page says of a record (its discs, every track of a long one, the advisory marks, what Spotify
+withholds, the small print) was walked on the production build at 390×844 with touch, with reduced motion and
+at 1440×900, on both shelves. **On the demo shelf**: a box of 93 tracks on eight discs with its tracks held
+back by hand (93 empty rows, the first disc named and room kept for seven more), then read (every track, each
+disc starting again at 01, the head counting tracks, discs and the runtime, and the list longer only by the
+titles that run to a second line); its 72nd track played; a record of two discs, whose list is as long before
+its tracks as after but for one such title; a record of one disc and a song that stands alone, which read as
+they did; a song with its place on its album; and, at the phone's size only, the two-disc record with scripts
+off and the earlier walk of addresses, crossings and playing. **Against the pretend Spotify**, which now also
+answers an album's later tracks a page at a time, a track by its id, copyright lines (their sign spelled out,
+as a sign, or left off; some long, some with the recording's line alone), barcodes of twelve and thirteen
+digits, advisory marks, a track and a whole record withheld from the market, and one album's later tracks
+refused: an album with two marked tracks, one withheld (dimmed, not to be pressed) and its small print;
+copyright lines of over a hundred characters, which turn under themselves on a phone and stay on the page; a
+withheld record (every row dimmed, the sheet saying why); a box of 125 tracks on ten discs, read to its end,
+and a jump to that end with its last rows in place; the album whose later tracks were refused (its first
+fifty, the list saying so, no runtime); songs listed by id (their place on the album, their recording code,
+one on a second disc, one withheld); and a single of three tracks, listed as one.
+
+The first load was studied on the reference before it was written here: its script was read through, and its
+page recorded a frame at a time in the same headless browser, at 390×844 with touch and at 1440×900 (and one of
+its release pages, which has no count). A recording is the screen as it was drawn, with the place of the count,
+the width of each of its cells and the figure on each drum read on every frame. This site's production build
+was recorded the same way, on the machine's own graphics card for true speed and under software rendering:
+the albums' shelf at 390×844 with touch and at 1440×900, and the songs' at 390×844, from the nought to the
+written page (the mark 0.83 s into the count, or 1.1 s in the one run whose first frame was held up for a
+quarter of a second; 100 at 3.1 to 3.4 s; the count gone at 4.6 to 4.9 s; the count starts where the
+reference's does, to a pixel on the wide screen, takes the same way round the disc and ends in the middle,
+over it); a release's page opened directly, an album's at 390×844 and a song's at 1440×900 (no count, the
+header's word, the disc turned in); reduced motion at 390×844 (no count); a browser that can't say when a
+shader is compiled (the extension hidden by hand: the stage waits for its shaders as it is made, and the count
+then runs as it should); a window turned on its side, and one made smaller, while the count was going; both
+shelves and an album's page with scripts off (nothing of the count, the page there to read); and one first
+load on `next dev`, whose console stayed clean. A CPU profile and the browser's own record of long frames
+showed what the count had to live with. Before the stage compiled its shaders ahead, the frame that first
+showed a disc stopped the page for 2.7 s in the middle of the count on this machine (Intel graphics through
+Direct3D; the reference stops for about 2 s at the same point); now they compile in about a second, under the
+nought and the first of the mark, and the longest gap between two frames of the count was 0.27 s, at its very
+first frame (the page starting up), and 0.15 s after that. Under software rendering the stage's first frames
+stop the page for seconds whatever is done: the count waited for them at its nought (3.9 s of the 4 s it will
+wait) and then ran the same way, slowly.
+The earlier walks of the addresses and crossings, of the shelves, the Index, the release pages and playing,
+and of what a release's page says were run again at the phone's size, and passed. Not run: a real phone or
+tablet, Safari or Firefox, and a slow network.
+
+The CD player and the order of play were walked on `next dev` and on the production build, at 390×844 with
+touch and at 1440×900, each change of disc recorded a frame at a time and the frames looked through. That
+covered a release played from the shelf (its disc leaving its place, dropping back behind the player, coming
+over the lid and down), from its own page, and from a row of its tracklist; the next track of the same release
+(nothing moves, and the player stays on its plate); another release (one disc out, the other in); the same
+inside the open sheet (one out to the right along the lid, one in from the left); the disc taken out by the
+plate's cross and by **Eject**; the plate's likeness giving way to the 3D player and taking its place again;
+and, at the phone's size, the same with reduced motion (the disc simply there, or gone). The order of play was
+walked on the demo shelf by a script that presses and reads the page (a phone, a desktop, reduced motion): a
+track and a whole album queued and the words that say so, the sheet's two panes, the queue playing first and
+the album going on from where it was, **Back** early and late in a track, shuffle on and off, the three
+repeats, three tracks queued, one taken out, the queue cleared, a row pressed, and Eject. The disc's way was
+also tried by itself: the project's own route (`components/three/deckRoute.ts`) run from a grid of starting
+points on and around the screen, in and out of the player as it stands over its plate and in the sheet, on a
+phone's screen and a desktop's. Of 58,352 runs none brought a disc within 0.04 of its radius of the open lid
+or of the box. With WebGL turned off (production build, 390×844) the plate, the sheet with its flat disc,
+playing and Eject worked the same.
+
+The three routes that give Spotify's player its orders, and the one that reads its queue, were checked against
+a pretend Spotify: this time a script loaded into the server's own process (production build) that answers for
+Spotify's two addresses, so that nothing left the machine, with a made-up session. That covered a request from
+another site (403); a body that isn't JSON, a device, a track or a state that doesn't fit, and more than
+thirty tracks (400, each a problem document); nobody signed in (401); three tracks queued as three requests in
+their order, shuffle on and off, the three repeats, and the queue read back (thirty tracks at most, what isn't
+a track left out, never cached); Spotify's refusals (not Premium, no device, slow down, a failure) passed on
+in this site's own words, each asked once and never tried again; and a refusal part of the way through a list
+(what was added before it is counted, the rest not sent). That shows what these routes do with Spotify's
+answers as its reference describes them, not what Spotify does.
+
+The head's write-in and the next title's travel were studied on the reference first: one of its release pages
+recorded a frame at a time in the same headless browser, at 390×844 with touch and at 1440×900, with the place
+of every revealed thing read on each frame (when each line, rule, mark and button begins and ends; where the
+next title's lines stand as the page is scrolled to its end, pushed on, and let go). On a phone with touch the
+reference keeps that title as one still block; here it parts on a phone as well. This site was then measured
+the same way on `next dev` and on the production build, at both sizes. That covered titles of three lines, of
+two, and of one word (which stays put); the lines 0.6 of their way out at the page's end, the rest of it with
+a push, and back when the push is let go; a push carried through by a finger and by the wheel, and the next
+page's own title starting in the middle; the head's lines and rules, and on the wide screen its corner marks
+and its button, against `MOTION.detail`, to within a frame; the head leaving; nothing left on a button once it
+stands; and reduced motion (the head simply written, the lines at their places from the start).
+The earlier walks were then run again on the production build, and passed: the addresses and crossings (a
+phone, a desktop, reduced motion), and at the phone's size the shelves, the Index, the release pages and
+playing, and what a release's page says.
+
+The orders, the narrowing of a shelf and Find were checked in three ways. The rules themselves
+(`lib/music/sort.ts`, `filter.ts`, `credits.ts`) were run outside a browser on the demo shelf's 197 albums and
+65 songs: every order both ways holds every record once, under headings that start where they say and never
+come twice; every pair of answers, and 4,000 presses of chips at random on each shelf, left something on the
+shelf (37 of them on the albums and 89 on the songs made another answer give way); what an address says is
+read and written back with the rest of the address untouched, and what isn't an answer is dropped. A made-up
+library went through the same rules for what the demo shelf has none of: titles that begin with a sign, a
+figure, Ø, Æ, Þ or ß, in Greek and in Japanese, and singers whose names are filed alike. Then a script
+walked the production build at 390×844 with touch, the same with reduced motion, and at 1440×900, pressing
+and reading the page: the five orders and each turned round, with what is kept of them; a heading bringing
+its first record round; chips, their numbers, the faint ones, the header's count and the shelf's label and
+cross; the address as it changes, a reload of it, and one that asks for what the shelf doesn't have; a release
+opened from a narrowed shelf, the next one after it, that page reloaded, and back; each shelf keeping its
+own; the disc in front staying, and the nearest taking its place when it goes; the cross; and Find (rows
+found, nothing found, Escape, Enter, opened again). The row dealt again was recorded a frame at a time on a
+phone and a desktop and the frames looked through. A release the narrowed shelf doesn't hold was walked too
+(a song's album, from the song's page), and the new parts of the Index from the keyboard alone at 1440×900.
+A visitor's library was pretended in the browser: a build made with a client id and no secret, so that the
+page asks for a library and nothing is asked of Spotify, and the answer of `GET /api/me/library` given by the
+script (twelve albums of three singers, five songs with no day of adding). That showed the library in the
+order it was added with nothing chosen, its own chips, a shelf without such days offered four orders, an
+address naming one of the library's own singers still asking when the library answered, signing out letting
+go of what the shop's shelf can't answer, a record of the library opened from the narrowed shelf, and one of
+the shop's opened beside it. That walk ran before the last changes to the headings and the header; those
+were checked on the demo shelf after. Two faults older than this work turned up and were put right: with
+reduced motion the Index's plate still grew open (its open state's own pace outranked the reduced one), and
+on a phone a tap on the dimmed disc beside the open Index shut the Index and opened the disc as well. The
+earlier walks (addresses and crossings at both sizes; the shelves, the Index, the release pages and playing,
+the queue, the CD player, reduced motion and no WebGL at the phone's size) were run again on the final build,
+and passed. Not run: a real phone or tablet, Safari or Firefox, a screen reader, and a library read from
+Spotify.
+
+**Logging in to listen** was walked at 390×844 with touch, with reduced motion too, and at 1440×900, on a
+production build whose server was answered by a pretend Spotify (nothing left the machine): the app's
+settings made up, six albums and three songs of the demo shelf dressed as Spotify's, and a visitor whose
+library is empty. Spotify's sign-in page was stood in for by the browser script, which read the address the
+site sent the visitor to (the client id, `response_type=code`, an S256 challenge, the scopes that play, the
+callback at `127.0.0.1`) and sent them straight back with a code. That showed **Log in to listen** on both
+shelves, on the artist's picture and in a release's head, each linking to the sign-in with its record's page
+to come back to (the one on the artist's picture was followed there and back); no **Add to queue**; the
+Index's **Log in**; a row of the tracklist opening the sheet on the same offer; the site's own callback
+exchanging the code without the secret (the pretend Spotify noted what it was asked), the toast, **Listen**
+and **Add to queue** back once logged in, **Log out**, and the offer back after it. Playing itself was not
+tried there: it needs Spotify's player script, which the walk refused. The name on the artist's picture kept
+clear of the longer button at both sizes. A build with a made-up client id and nothing else (the demo shelf,
+logging in on) kept **Play**, the queue button and **Listen**, and played without asking anyone to log in; the
+earlier walks on the demo shelf were run again on the final build. Not run: Spotify's real sign-in page and an
+account logging in for real.
+
+**The header's word and the shelf's foot** were measured on the production build at 390×844 with touch (with
+reduced motion too) and at 1440×900, every frame of a crossing: the shop's name kept its place through the first
+load's word and through a crossing's, and the dock's plate kept its width; the shelf's foot kept its line as
+something started playing, the player's plate clear of the hint and the buttons and Play still what a press
+there reaches, also at 992, 1024 and 1180 px wide (with **Pause** showing). Without scripts the header still
+shows its two links. The header held still while the Index opened and shut, and the earlier walks (the Index
+and its filters at both sizes and from the keyboard, the tap beside it, addresses and crossings, the shelves,
+playing and the queue, the CD player, reduced motion and no WebGL) passed again.
+
+**The discs' print and their data side** were compared with the reference's discs at 1440×900, face on and
+turned, and walked on the production build at 390×844 with touch (with reduced motion too, and on the low tier)
+and at 1440×900, on this machine's graphics card (Intel Arc, through Direct3D 11). The print's whites read
+silver-grey as the reference's do (121 to 145 here against its 118 to 152), its highlights pass over it without
+glitter, and the data side is dark, its colour turning from green to maroon with the angle, its rings faint (on
+the low tier too). A disc flown into the CD player and out again keeps its marks, and a graphics context lost
+and given back draws the same faces again (both stages); the CD player's walk and the earlier walks passed.
+Making the shelf's stage holds the page 0.94 to 1.1 s, under the first load's count, and the player's 0.38 to
+0.54 s, 2.4 s after the first load. Under SwiftShader (no graphics card) making the player's stage holds the
+page about 5 s, most of it its shaders. There one of the earlier walks failed to press the 72nd row of a box's
+tracklist in two runs out of three; the cause was the reveals (copy cut into lines, below). Not seen: other
+graphics cards, and real phones.
+
+**The page's scrollbar** was walked on the production build at 390×844 with touch (with reduced motion too) and
+at 1440×900, on a box of 93 tracks and on the albums' shelf. The browser's own took no room, the track and thumb
+were the Index's colours, the thumb was the window's share of the page and followed a smooth scroll to within a
+pixel, a drag scrolled the page as far in proportion (40 px of thumb from a 24 px finger on the phone), a press
+on the track brought the thumb there, and opening the Index hid it and left the page as wide as it was. On the
+phone it was hidden at rest, there while the page moved and gone again after. At first a finger on it went to
+the add-to-queue button beside it, and the page scrolled instead: Chrome hands a touch to a nearby element that
+answers a tap when what is under the finger does not, and a style that hangs on `:active` makes the scrollbar
+answer. With it the drag held, also after the page had been swiped. Not tried: a real phone, Safari and Firefox.
+
+**Copy cut into lines** (a release's title, the artist's summary, the tracklist's heading, the shelf's title and
+the Highlights' heading) was measured on every frame in development at 390×844 with touch and at 1440×900, and
+again on the production build at 390×844. In the last frame it was cut and the first after it was put back
+together, each line of text, the block and the block after it stood where they had been, to a hundredth of a
+pixel; the title's reveal, recorded with and without the change, showed every line whole in its mask. Before,
+each line after the first stood 0.14em too low while cut, so what came below a block of two lines or more dropped
+as it was cut and rose again as it was put back (5 px under a release's title, 7 under the artist's summary), and
+the walk that presses the 72nd row of a box's tracklist missed it in two runs out of three. It passed three of
+three, and the earlier walks passed again. Chrome's layout-shift record still lists a release's title once, as it
+is put back: the rect it gives the title grows 6 px upward to take in the full height of its type, which is taller
+than the heading's tight lines, though no letter and no box moves. With reduced motion nothing is cut. Not tried:
+Safari and Firefox, and real phones.
+
+**Spotify's quota, and a build that reads the shelf once** (25 December 2026). Once Spotify answered the app, a
+build read the real shelf (133 records of Ryuichi Sakamoto's and 30 of Yellow Magic Orchestra's in VN) in seven
+processes, each for itself: 198 requests, 87 of them for albums twenty at a time. Partway through, Spotify
+refused albums and artists with 429 `QUOTA_EXCEEDED` and a `Retry-After` of a day (an artist's list of records
+still answered); the build tried each refusal three times, served the demo shelf and passed. Against the pretend
+Spotify, now counting a quota as Spotify does (an item per record, shared by every process), a build in its
+default four processes read a shelf of 262 records four times (1,068 items), and in one process once (267).
+With the quota run out partway, Spotify was asked once and not again: one refusal, no retry, nothing more for
+albums, the demo shelf served, the build passed. With a short refusal every seventh request (`Retry-After: 1`)
+each was waited out for its second, and the shelf was built whole. Then the demo shelf was built with the app's
+id kept and no shelf set, asking nothing of Spotify, and the sign-in walk passed on it at 390×844 with touch.
+Not run since: a build from the real Spotify, which waits for the quota to come back.
+
+**Spotify's answers kept on disk, and a signed-in visitor on the demo shelf** (25 December 2026). Against the
+pretend Spotify (262 records of two artists, one process): a first build read the shelf once (267 items) and
+kept its 47 answers; a second asked for nothing but the app's token and built the same 262 records; with the
+answers two days old and every read refused, they stood in and the shelf was built whole, with three lines in the
+log; two days old with Spotify answering, the shelf was read again and every answer replaced; eight days old and
+refused, they were deleted at the first read, and the build served the demo shelf and passed. Builds had also
+been leaving each answer in `.next/cache/fetch-cache` (Next.js does so while it prerenders), under a key with the
+token in it, so that no later build read them and nothing deleted them: 763 were there, 93 of them Spotify's own
+from that day's build. They were deleted, requests to Spotify are now `no-store`, and no build since has left
+one. Then a visitor signed in with nothing saved, the pretend Spotify answering the sign-in (the trip to
+Spotify's page stopped in the browser and sent back with a pretend code, Spotify's player script kept from
+loading), at 390×844 with touch, with reduced motion and at 1440×900: the demo shelf stayed, the page's foot said
+it was a demo, the console said why Spotify's player wasn't ready, and the first demo record played said what
+plays it, at the head of the screen, over nothing that can be pressed, for 6.0 s by the page's clock (in front of
+the "Logged in" word when the two met); the next track said nothing. The sign-in walk passed signed out as
+before, and the demo shelf was built again with the app's id, asking Spotify nothing.
+
+**The name, the account in the header, and what a deployment needs** (25 December 2026). On a build of the
+demo shelf with the app's id, asking Spotify nothing, at 390×844 with touch, at 1440×900, 320 and 992 wide, and
+with reduced motion: the header's account said "Checking…" while the library was asked, then "Not logged in"
+with **Log in**, or for a pretend visitor with a long name that name, cut short by an ellipsis, with **Log out**;
+no box in the header moved as its words changed (the shelves' links come back from the loading word as they
+always have, and stand still with reduced motion). On a phone it shares the dock's top row with the shop's
+name, clear of it, with the shelves and the Index below; on a wide screen it is the row's last item, clear, and
+its plate dropped from the top of the screen under a resting pointer, with the Index open (meeting the Index's
+plate) and under the keyboard, its words light over a dark part of a page as the header's are. The footer's
+mark, "my collection", fits its line at every width (334 of 351 px at 390). A fault made on purpose in the
+browser brought up the error page, with nothing of the fault on it and the `[page]` line in the console, and
+**Try again** brought the shop back in the same page. Against the pretend Spotify, at 390×844, with reduced
+motion and at 1440×900: **Log in** in the header went to Spotify's sign-in and came back named, saying "Logged
+in with Spotify."; **Log out** left no cookie; a sign-in cancelled at Spotify said so; an account Spotify
+refuses (403 on `/me`) was logged out, its cookies cleared, and told why, never "Logged in". Every answer of
+the server carried `nosniff`, a `Referrer-Policy`, `X-Frame-Options: DENY` and `frame-ancestors 'none'`, and
+none said `X-Powered-By`. With the pretend Spotify serving a shelf of two artists, `GET /api/artists/{id}`
+answered those artists for anyone (Spotify asked once each, then the cache), refused without a login an id the
+shelf doesn't credit (Spotify not asked), and asked with the visitor's token when there was one. The earlier
+walks (the filters, the keys, the queue, the pages' names, reduced motion, no WebGL, the footers, the header
+held still as the Index opens, scrolling, the disc and the deck) passed again on the last build. Every build
+passed, and warned that `NEXT_PUBLIC_SITE_URL` was not set. Not run: a real account refused by Spotify, the
+root layout's error page (`app/global-error.tsx`, which only a fault in the layout itself brings up), real
+phones, Safari and Firefox, and a deployment.
+
+**The login cookies' new names** (26 December 2026). The cookies that keep a visitor logged in are now named
+after the shop: `mc_at`, `mc_rt` and `mc_pkce` (they were `bs_…`). A browser logged in before then was logged
+out once; nothing reads the old cookies, and they run out by themselves (the refresh token's within 60 days). On
+a build of the demo shelf, against the pretend Spotify, at 390×844 with touch, with reduced motion and at
+1440×900: while Spotify's sign-in was open the browser held `mc_pkce`, `httpOnly`, for `/api/auth` alone; back
+on the site it held `mc_at` and `mc_rt`, `httpOnly` and `SameSite=Lax`, the refresh token's for 60 days, and
+`mc_pkce` was gone; after **Log out**, and after an account Spotify refuses, it held none of them, and never a
+cookie named `bs_`. Asked directly, the server turned `mc_rt` alone into a new `mc_at`, handed Spotify's player
+its token from `mc_at` and asked Spotify for an artist with it, and took the old cookies alone for a visitor who
+isn't logged in, asking Spotify nothing. The signed-in walk of the demo shelf passed again.
+
+**What needs an app's credentials and a Premium account has been seen only in part.** A build of the shop's
+shelf from Spotify itself has not been run (above). On 25 December 2026 the app's owner signed in for real on the
+development server: their library was read, and for one of its albums Spotify accepted the command to play
+(`PUT /api/player/play` 204), the queue was read and repeat was set twice, as the server's log shows. Nothing of
+that was heard or watched here. With a real app whose owner had no Premium (25 December 2026), Spotify granted
+the app's token and refused every read with 403; the site served the demo shelf and its log quoted Spotify's
+reason. Spotify answered from 14:25 that day, about two hours after the owner subscribed. Later that day the
+owner reported that, logged in, their own albums and songs were on the shelves and played.

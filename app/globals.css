@@ -1,26 +1,4138 @@
 @import "tailwindcss";
 
+/*
+ * The shop's look, in one sheet: tokens, type, the pieces every page shares (rules, buttons, the rolling link, the
+ * CSS disc), then each part of the experience in the order it is met: the stage, the header, the shelf, the
+ * highlights, a release's page, the player, the first load.
+ *
+ * Sizes are in rem, and a rem is fluid: the root's font size follows the screen's width (see "Fluid type"), so the
+ * whole layout scales as one, the way a poster does. Motion tokens mirror lib/motion.ts.
+ */
+
+/* ------------------------------------------------------------------ Tokens */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  --color-black: #000;
+  --color-white: #f2f2f2;
+  --color-grey: #d6d3d1;
+  --color-brand: #8f1d22;
+  --color-paper: #fff;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --theme-bg: var(--color-white);
+  --theme-text: var(--color-black);
+  --theme-soft: rgb(0 0 0 / 0.55);
 
-@media (prefers-color-scheme: dark) {
+  --page-padding: 0.5rem;
+  /* The header is drawn in em, and its em is the sheet's rem (see "The header"). */
+  --nav-em: 1rem;
+  /* Up to 991px the header is a dock at the foot of the screen, in two rows: the shop's name and the account,
+     then the shelves and the Index. */
+  --dock-height: calc(var(--nav-em) * 6.25);
+  --dock-inset: var(--nav-em);
+  /* What is playing has a plate of its own: above the dock, or alone at the screen's foot. */
+  --player-height: 3.375rem;
+  --player-gap: 0.25rem;
+  /* What is in the way at the foot of the screen: content that must stay clear of it pads by this. */
+  --dock-space: calc(var(--dock-height) + var(--dock-inset) * 2 + env(safe-area-inset-bottom, 0px));
+  /* The shelf's foot keeps one line whether or not something plays: on the dock, clear of where the player's
+     plate comes up as well. */
+  --shelf-foot-space: calc(var(--dock-height) + var(--player-height) + var(--player-gap) + var(--dock-inset) * 2 + env(safe-area-inset-bottom, 0px));
+
+  /* A release's page of paper, cut at its foot (components/detail/dissolve.ts): over the page, under the discs. */
+  --z-paper: 1;
+  --z-canvas: 2;
+  --z-raised: 3;
+  /* The page's scrollbar (components/home/PageScrollbar.tsx): over what the page shows, under all that covers it. */
+  --z-scrollbar: 4;
+  --z-preloader: 60;
+  --z-sheet: 98;
+  --z-grain: 99;
+  --z-nav: 100;
+  /* The CD player's own 3D stage, over everything, and a word to the visitor over that. */
+  --z-deck: 101;
+  --z-toast: 102;
+
+  --ease-ui: cubic-bezier(0.625, 0.05, 0, 1);
+  --ease-energy: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-text: cubic-bezier(0.77, 0, 0.18, 1);
+  --ease-press: cubic-bezier(0.59, 1, 0.88, 1.01);
+  --ease-bounce: cubic-bezier(0.34, 2.27, 0.64, 1);
+  --ease-turn: cubic-bezier(0.65, 0, 0, 1);
+  --ease-elastic: linear(
+    0, 0.5737 7.6%, 0.8382 11.87%, 0.9463 14.19%, 1.0292 16.54%, 1.0886 18.97%, 1.1258 21.53%, 1.137 22.97%,
+    1.1424 24.48%, 1.1423 26.1%, 1.1366 27.86%, 1.1165 31.01%, 1.0507 38.62%, 1.0219 42.57%, 0.9995 46.99%,
+    0.9872 51.63%, 0.9842 58.77%, 1.0011 81.26%, 1
+  );
+
+  --duration-fast: 0.15s;
+  --duration-ui: 0.3s;
+  --duration-hover: 0.45s;
+  --duration-slow: 0.6s;
+  --nav-open: 0.62s;
+  --nav-close: 0.46s;
+  --nav-label: 0.55s;
+  --nav-row-color: 0.14s;
+  --nav-marker: 0.3s;
+  --nav-spin: 0.8s;
+  --nav-dot-fade: 0.2s;
+  --nav-scrollbar-delay: 0.12s;
+  --nav-overlay-delay: 0.04s;
+  --nav-jitter-plate: 0.55s;
+  --nav-jitter-text: 0.45s;
+  --button-clip: 0.4s;
+  --button-shift: 0.35s;
+  --button-scale: 0.3s;
+  --button-delay: 0.075s;
+  --button-jitter: 0.4s;
+  --button-shudder: 0.35s;
+  --button-wiggle: 0.45s;
+  --player-pane: 0.35s;
+}
+/* On a wide screen the header is at the head of the page, and nothing is in the way at its foot. The player's
+   plate, when it comes, stands in the middle of it: the shelf's foot, at the ends, stays where it is. */
+@media (min-width: 992px) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --dock-space: 0px;
+    --shelf-foot-space: 0px;
   }
 }
 
+/* Tailwind's utilities speak the same fonts (next/font sets --font-body and --font-display on <html>). */
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-serif: var(--font-display);
+}
+
+/* ------------------------------------------------------------------ Fluid type */
+
+/*
+ * 1rem follows the width between each breakpoint's ends: 13px on a 390px-wide phone, 12px on a 1440px-wide
+ * screen, 16px at 479px and at 1920px. Every size below is a step of one scale in that unit: headings xl to xs,
+ * paragraphs xl to xs, and the eyebrow.
+ */
+html {
+  font-size: calc(clamp(320px, 100vw, 479px) / 29.9375);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--color-white);
+}
+@media (min-width: 480px) {
+  html {
+    font-size: calc(clamp(480px, 100vw, 767px) / 47.9375);
+  }
+}
+@media (min-width: 768px) {
+  html {
+    font-size: calc(clamp(768px, 100vw, 991px) / 61.9375);
+  }
+}
+@media (min-width: 992px) {
+  html {
+    font-size: calc(clamp(992px, 100vw, 3840px) / 120);
+  }
+}
+/* A window much wider than it is tall: the type follows its height, as if the screen were 16 by 9. */
+@media (min-width: 992px) and (min-aspect-ratio: 11 / 5) {
+  html {
+    font-size: calc(clamp(992px, min(100vw, 100vh * 16 / 9), 3840px) / 120);
+  }
+}
+
+/*
+ * The browser's scrollbar is not shown and takes no room: the page draws its own (.page-scrollbar). Locking the
+ * page (the first load, the player's sheet) does not shift it sideways, as there is no scrollbar's room to lose.
+ */
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+/* Held still: the first load, the player's sheet, the header's Index, and a crossing between pages (lib/pageTransition.ts). */
+html[data-lock],
+html[data-menu],
+html[data-crossing] {
+  overflow: hidden;
+}
+
+/*
+ * The page's scrollbar, drawn as the Index's is (.nav_scrollbar; components/home/PageScrollbar.tsx): a grey track
+ * at the right, a black thumb on it, square at the ends. Nearer the edge than the Index's, which has a list's
+ * padding beside it: within the page's margin, clear of its rules and its text. It is not there before the page
+ * has come in, while the page holds still, or when there is nothing to scroll; a phone shows it only while the
+ * page moves.
+ */
+.page-scrollbar {
+  position: fixed;
+  top: 24%;
+  bottom: 24%;
+  right: 0.125em;
+  z-index: var(--z-scrollbar);
+  width: 0.375em;
+  font-size: var(--nav-em);
+  background: var(--color-grey);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    transform var(--nav-open) var(--ease-energy),
+    opacity calc(var(--nav-open) * 0.5) var(--ease-energy);
+}
+.page-scrollbar_thumb {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 50%;
+  background: var(--color-black);
+  cursor: grab;
+  will-change: transform, height;
+}
+.page-scrollbar[data-dragging] .page-scrollbar_thumb {
+  cursor: grabbing;
+}
+/*
+ * Pressed, it is held. A style that hangs on :active is also what makes Chrome give it a finger that lands on it:
+ * a touch is handed to a button nearby (a track's add to queue) rather than to something that does not answer.
+ */
+.page-scrollbar:active {
+  cursor: grabbing;
+}
+.experience:not([data-intro="done"]) .page-scrollbar,
+html:is([data-lock], [data-menu], [data-crossing]) .page-scrollbar,
+.page-scrollbar[data-page-scrollbar="disabled"] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(0.5em);
+}
+@media (hover: none) {
+  .page-scrollbar:not([data-moving], [data-dragging]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (max-width: 991px) {
+  .page-scrollbar {
+    top: calc(50% - 3.625em);
+    bottom: auto;
+    width: 0.5em;
+    height: 7.25em;
+  }
+}
+
+/* Lenis (components/home/SmoothScroll.tsx). */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+.lenis [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  min-height: 100svh;
+  background: var(--theme-bg);
+  color: var(--theme-text);
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-theme="dark"] {
+  --theme-bg: var(--color-black);
+  --theme-text: var(--color-grey);
+  --theme-soft: rgb(214 211 209 / 0.6);
+  background: var(--theme-bg);
+  color: var(--theme-text);
+}
+[data-theme="grey"] {
+  --theme-bg: var(--color-grey);
+  --theme-text: var(--color-black);
+  --theme-soft: rgb(0 0 0 / 0.55);
+  background: var(--theme-bg);
+  color: var(--theme-text);
+}
+
+::selection {
+  background: var(--color-brand);
+  color: var(--color-white);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Headings: a display serif, set tight and in capitals. */
+.heading-xl,
+.heading-l,
+.heading-m,
+.heading-s,
+.heading-xs {
+  font-family: var(--font-display), "Times New Roman", serif;
+  font-weight: 340;
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  font-optical-sizing: auto;
+  text-transform: uppercase;
+  letter-spacing: -0.04em;
+  line-height: 0.94;
+  text-wrap: balance;
+}
+.heading-xl {
+  font-size: 3.5rem;
+}
+.heading-l {
+  font-size: 2.75rem;
+}
+.heading-m {
+  font-size: 2rem;
+}
+.heading-s {
+  font-size: 1.5rem;
+}
+.heading-xs {
+  font-size: 1.375rem;
+}
+@media (min-width: 480px) {
+  .heading-xl {
+    font-size: 4.5rem;
+  }
+  .heading-l {
+    font-size: 3.5rem;
+  }
+  .heading-m {
+    font-size: 2.5rem;
+  }
+  .heading-s {
+    font-size: 1.75rem;
+  }
+}
+@media (min-width: 768px) {
+  .heading-xl {
+    font-size: 5.5rem;
+  }
+  .heading-l {
+    font-size: 4.5rem;
+  }
+  .heading-m {
+    font-size: 2.75rem;
+  }
+  .heading-s {
+    font-size: 2rem;
+  }
+}
+@media (min-width: 992px) {
+  .heading-xl {
+    font-size: 8rem;
+  }
+  .heading-l {
+    font-size: 6rem;
+  }
+  .heading-m {
+    font-size: 3.5rem;
+  }
+  .heading-s {
+    font-size: 2.5rem;
+  }
+  .heading-xs {
+    font-size: 1.75rem;
+  }
+}
+
+.paragraph-xl {
+  font-size: 2rem;
+  line-height: 1.3;
+}
+.paragraph-l {
+  font-size: 1.5rem;
+}
+.paragraph-m {
+  font-size: 1.125rem;
+}
+.paragraph-s {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.paragraph-xs {
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+/* The small capitals that label everything. */
+.eyebrow {
+  font-family: var(--font-display), "Times New Roman", serif;
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ Shared pieces */
+
+/* A hairline: one device pixel, whatever the screen. Drawn across by scaleX (lib/reveal.ts). */
+.divider {
+  display: block;
+  width: 100%;
+  height: 0;
+  border-top: 0.5px solid currentColor;
+  transform-origin: 0 50%;
+}
+
+/* A line of copy rises out of a mask (lib/reveal.ts moves the child). */
+.mask,
+.line-mask {
+  display: block;
+  overflow: clip;
+  /* Room for accents and descenders, which a tight line would shave. */
+  padding-block: 0.14em;
+  margin-block: -0.14em;
+}
+/*
+ * A block cut into lines (lib/reveal.ts) is laid out as it is whole, so nothing below it moves when it is cut or put
+ * back. Stacked as flex items its masks' margins add up as written and stay inside it: in block flow the two that meet
+ * between lines collapse into one, and each line after the first would sit 0.14em lower than it does uncut.
+ */
+[data-split]:has(> .line-mask) {
+  display: flex;
+  flex-direction: column;
+}
+.mask > * {
+  display: block;
+}
+.line {
+  will-change: transform;
+}
+
+/*
+ * A link whose label rolls over to a copy of itself: the label is wiped away downward while its copy, a little
+ * behind it, is wiped in from above and settles. Both are clipped a little outside their line, where accents and
+ * tails are.
+ */
+.hover-text {
+  --roll-over: -0.14em -0.08em;
+  display: inline-grid;
+  vertical-align: bottom;
+}
+.hover-text > span,
+.hover-text::after {
+  grid-area: 1 / 1;
+  transition:
+    clip-path var(--button-clip) var(--ease-energy),
+    scale var(--button-scale) var(--ease-bounce),
+    translate var(--button-shift) var(--ease-energy);
+}
+.hover-text > span {
+  clip-path: inset(var(--roll-over));
+  transform-origin: bottom;
+}
+.hover-text::after {
+  content: attr(data-text);
+  display: block;
+  clip-path: inset(var(--roll-over) 100%);
+  transform-origin: top;
+  translate: 0 -0.25em;
+  scale: 1.05;
+}
+[data-hover] {
+  transition: transform var(--duration-hover) var(--ease-elastic);
+}
+[data-hover]:active {
+  transform: scaleX(0.955) scaleY(0.954);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-hover]:is(:hover, :focus-visible) .hover-text > span {
+    clip-path: inset(100% -0.08em -0.14em);
+    translate: 0 0.25em;
+    scale: 0.95;
+  }
+  [data-hover]:is(:hover, :focus-visible) .hover-text::after {
+    clip-path: inset(var(--roll-over));
+    translate: 0;
+    scale: 1;
+    transition-delay: var(--button-delay);
+  }
+}
+
+/*
+ * The button: its label between two thick rules. Under a pointer it swells and tips, its label rolls over, and
+ * for as long as it is held its rules shudder out of step and its label rocks, a frame at a time. Under a finger
+ * it gives, and shudders while it is pressed.
+ */
+.button {
+  --button-rule: 2.5px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+  color: inherit;
+  cursor: pointer;
+  transition: transform var(--duration-hover) var(--ease-elastic);
+}
+.button_rule {
+  display: block;
+  height: var(--button-rule);
+  background: currentColor;
+}
+.button_mask {
+  display: block;
+  overflow: clip;
+  padding: 0.08em 0.1em 0;
+}
+.button_label {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  white-space: nowrap;
+}
+.button:active {
+  transform: scaleX(0.955) scaleY(0.954);
+}
+.button:active .button_rule {
+  animation: button-jitter var(--button-jitter) steps(1, end) infinite;
+}
+.button:active .button_rule:last-child {
+  animation-duration: var(--button-shudder);
+  animation-direction: reverse;
+}
+.button:active .button_mask {
+  animation: button-wiggle var(--button-wiggle) steps(1, end) infinite;
+}
+.button[disabled],
+.button[aria-disabled="true"] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .button:is(:hover, :focus-visible) {
+    transform: scale(1.03) rotate(-0.75deg);
+  }
+  .button:active {
+    transform: scale(0.97) rotate(0deg);
+  }
+  .button:is(:hover, :focus-visible) .button_rule {
+    animation: button-jitter var(--button-jitter) steps(1, end) infinite;
+  }
+  .button:is(:hover, :focus-visible) .button_rule:last-child {
+    animation-duration: var(--button-shudder);
+    animation-direction: reverse;
+  }
+  .button:is(:hover, :focus-visible) .button_mask {
+    animation: button-wiggle var(--button-wiggle) steps(1, end) infinite;
+  }
+}
+@media (min-width: 992px) {
+  .button {
+    --button-rule: 4px;
+  }
+}
+/* Each is held for a frame, then the next: with one step between them, nothing glides. */
+@keyframes button-jitter {
+  0%,
+  100% {
+    transform: translate(0, 0) scaleX(1);
+  }
+  25% {
+    transform: translate(-0.045em, 0.02em) scaleX(0.996);
+  }
+  50% {
+    transform: translate(0.04em, -0.015em) scaleX(1.004);
+  }
+  75% {
+    transform: translate(-0.02em, -0.025em) scaleX(0.998);
+  }
+}
+@keyframes button-wiggle {
+  0%,
+  100% {
+    transform: rotate(0.4deg) translateY(0.01em);
+  }
+  33% {
+    transform: rotate(-0.35deg) translate(-0.01em, -0.01em);
+  }
+  66% {
+    transform: rotate(0.25deg) translate(0.015em);
+  }
+}
+
+/* A round control with an icon in it (the player's). */
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 3.375rem;
+  height: 3.375rem;
+  flex: none;
+  color: inherit;
+  cursor: pointer;
+  transition: transform var(--duration-hover) var(--ease-elastic);
+}
+.icon-button:active {
+  transform: scale(0.86);
+}
+.icon-button svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: currentColor;
+}
+.icon-button[disabled] {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* What pops in (lib/reveal.ts) is scaled, which an inline box can't be; what holds a button that draws itself is set the same. */
+span[data-pop],
+span[data-button] {
+  display: inline-flex;
+}
+
+/* The corner marks of a frame. */
+.plus {
+  position: absolute;
+  width: 0.75rem;
+  height: 0.75rem;
+  pointer-events: none;
+}
+.plus::before,
+.plus::after {
+  content: "";
+  position: absolute;
+  background: currentColor;
+}
+.plus::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-50%);
+}
+.plus::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform: translateY(-50%);
+}
+.plus[data-at="tl"] {
+  top: 0;
+  left: 0;
+}
+.plus[data-at="tr"] {
+  top: 0;
+  right: 0;
+}
+.plus[data-at="bl"] {
+  bottom: 0;
+  left: 0;
+}
+.plus[data-at="br"] {
+  bottom: 0;
+  right: 0;
+}
+
+/* A compact disc drawn in CSS, for lists and the player: the cover on its face, a clear hub, a turning sheen. */
+.cd {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #cfccc8;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.35),
+    0 0.5rem 1.25rem -0.5rem rgb(0 0 0 / 0.45);
+}
+.cd_art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cd::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: conic-gradient(
+    from 20deg,
+    rgb(255 255 255 / 0) 0deg,
+    rgb(255 255 255 / 0.42) 28deg,
+    rgb(255 255 255 / 0) 62deg,
+    rgb(255 255 255 / 0) 180deg,
+    rgb(255 255 255 / 0.3) 212deg,
+    rgb(255 255 255 / 0) 246deg
+  );
+  mix-blend-mode: soft-light;
+}
+.cd::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(
+    circle closest-side,
+    var(--cd-hole, var(--theme-bg)) 0 12.5%,
+    rgb(245 245 245 / 0.72) 12.9% 24%,
+    rgb(190 196 206 / 0.95) 24.5% 28.6%,
+    transparent 29%
+  );
+}
+.cd[data-spinning] .cd_art {
+  animation: cd-spin 5.5s linear infinite;
+}
+.cd[data-spinning="paused"] .cd_art {
+  animation-play-state: paused;
+}
+@keyframes cd-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Film grain over everything. */
+.grain {
+  position: fixed;
+  inset: -50%;
+  z-index: var(--z-grain);
+  pointer-events: none;
+  opacity: 0.11;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 220px 220px;
+  animation: grain 0.6s steps(1, end) infinite;
+}
+@keyframes grain {
+  0% {
+    transform: translate(0, 0);
+  }
+  17% {
+    transform: translate(-4%, 3%);
+  }
+  34% {
+    transform: translate(3%, -5%);
+  }
+  51% {
+    transform: translate(-2%, -3%);
+  }
+  68% {
+    transform: translate(5%, 2%);
+  }
+  85% {
+    transform: translate(-3%, 5%);
+  }
+}
+
+/* ------------------------------------------------------------------ The experience and its stage */
+
+.experience {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  /* The stage runs past the screen at each end; it must not make the page longer. */
+  overflow: clip;
+}
+
+/*
+ * The 3D stage. It lies in the page, not fixed over it, and is moved to the screen on every frame it draws
+ * (components/three/DiscScene.ts says why); `--overscan` is how far it runs past the screen at each end.
+ */
+.stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-canvas);
+  width: 100%;
+  height: calc(100vh * (1 + 2 * var(--overscan, 0.12)));
+  height: calc(100lvh * (1 + 2 * var(--overscan, 0.12)));
+  pointer-events: none;
+  will-change: transform;
+}
+
+.experience[data-missing] .stage,
+.experience[data-no-stage] .stage {
+  visibility: hidden;
+}
+
+/*
+ * The CD player's own 3D stage (components/three/DeckScene.ts): a canvas the size of the screen, over everything,
+ * that takes no pointer. It is shown by its script, and only while the player is out of its plate.
+ */
+.deck {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-deck);
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* With something playing, its plate is in the way too. */
+.experience[data-player] {
+  --dock-space: calc(var(--dock-height) + var(--player-height) + var(--player-gap) + var(--dock-inset) * 2 + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 992px) {
+  .experience[data-player] {
+    --dock-space: calc(var(--player-height) + var(--dock-inset) * 2);
+  }
+}
+
+/* Where there is no 3D stage (no WebGL, or no script at all), the disc in front is drawn flat. */
+.fallback-disc {
+  display: none;
+}
+.experience[data-no-stage] .fallback-disc {
+  display: block;
+}
+.shelf_anchor .fallback-disc {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(74vw, 46svh);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+.release-hero_slot .fallback-disc {
+  width: 100%;
+}
+
+/* Until the first load has played, nothing that will be written in is shown. */
+.experience[data-intro="pending"] [data-split],
+.experience[data-intro="pending"] [data-line],
+.experience[data-intro="pending"] [data-rule],
+.experience[data-intro="pending"] [data-pop],
+.experience[data-intro="pending"] [data-button],
+.experience[data-intro="pending"] [data-fade],
+.experience[data-intro="pending"] [data-ruled-rule],
+.experience[data-intro="pending"] [data-ruled-line],
+.experience[data-intro="pending"] [data-ruled-button] {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------------ The header */
+
+/*
+ * The shop's name, its two shelves, the Index and the Spotify account (components/home/Nav.tsx). On a wide screen
+ * it stands at the head of the page, in the middle, with nothing behind it; the Index opens downward out of it as
+ * a plate, and the account hangs off its right end on a small plate of its own. Up to 991px it is a dock at the
+ * foot of the screen, in two rows (the name and the account, then the shelves and the Index), which the Index
+ * grows upward out of. While a page loads, a word stands over the links, which keep their room: the shop's name,
+ * the account and the dock's plate stay where they are.
+ *
+ * Its sizes are in em, and its em is `--nav-em`, one rem.
+ * Only what can be pressed takes the pointer: the bar itself lies over the page's corners.
+ */
+.nav {
+  --nav-text: var(--color-black);
+  /* What is written on the header's text colour (the account's button). */
+  --nav-text-inverse: var(--color-paper);
+  --nav-plate: var(--color-paper);
+  --nav-active-text: var(--color-paper);
+  --nav-track: var(--color-grey);
+  --nav-open-height: 34em;
+  /* As wide as the row of the name, the shelves and the Index (30.8em), so that open it holds the whole row and
+     the account's plate meets it. */
+  --nav-panel-width: 31em;
+  /* How far in from each end the Index's list fades (components/home/NavIndex.tsx reads the same 3). */
+  --nav-scroll-fade: 3em;
+  --nav-dot-size: 0.3em;
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--z-nav);
+  color: var(--nav-text);
+  font-size: var(--nav-em);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  pointer-events: none;
+  transition:
+    color var(--nav-marker) var(--ease-energy),
+    opacity var(--duration-ui) linear,
+    visibility 0s;
+}
+/* Under the player's sheet it is out of the way. */
+.experience[data-sheet] .nav {
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, 0s, var(--duration-ui);
+}
+.nav_container {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  padding-inline: 3em;
+}
+/* Until the first load brings it on. */
+.nav:not([data-nav-shown]) .nav_container {
+  visibility: hidden;
+}
+/* The plate: nothing until the Index opens. */
+.nav_bg {
+  position: absolute;
+  inset: 0 0 auto;
+  width: var(--nav-panel-width);
+  height: 0;
+  margin-inline: auto;
+  background: var(--nav-plate);
+  pointer-events: none;
+  will-change: height;
+  transition: height var(--nav-close) var(--ease-energy);
+}
+.nav[data-menu-status="open"] .nav_bg {
+  height: var(--nav-open-height);
+  transition-duration: var(--nav-open);
+}
+.nav_inner {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  padding-top: 0.5em;
+}
+/* The shop's name, the two shelves and the Index, a column each. */
+.nav_list {
+  position: relative;
+  display: grid;
+  grid-template-areas: "logo album song index";
+  grid-template-columns: repeat(4, auto);
+  justify-content: center;
+  align-items: center;
+}
+.nav_item[data-nav-item="logo"] {
+  grid-area: logo;
+}
+.nav_item[data-nav-kind="album"] {
+  grid-area: album;
+}
+.nav_item[data-nav-kind="song"] {
+  grid-area: song;
+}
+.nav_item[data-nav-item="index"] {
+  grid-area: index;
+}
+/*
+ * The account is the row's last item, out of its grid so that whatever it says the row stays in the middle. Its
+ * box runs from the top of the screen (the row stands `.nav_inner`'s 0.5em below it) to a little under the row:
+ * where its plate drops, and what clips it as it slides in.
+ */
+.nav_item[data-nav-item="account"] {
+  position: absolute;
+  top: -0.5em;
+  bottom: -0.45em;
+  left: 100%;
+}
+/* While a page loads, the word stands where the links start, over their columns; they keep their room unseen. */
+.nav_item[data-nav-item="word"] {
+  grid-row: 1;
+  grid-column: album-start / index-end;
+  justify-self: start;
+}
+.nav[data-nav-face="word"] .nav_item:is([data-nav-item="shelf"], [data-nav-item="index"]) {
+  visibility: hidden;
+}
+.nav_item[hidden] {
+  display: none;
+}
+/* While its links slide in and out, an item is their mask (and nothing of theirs eases on its own). */
+.nav_item[data-nav-clip] {
+  overflow: clip;
+}
+.nav_item[data-nav-clip] > :first-child {
+  transition: none;
+}
+.nav_logo,
+.nav_link,
+.nav_loading {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0.5em 1em;
+}
+.nav_logo,
+.nav_link {
+  cursor: pointer;
+  pointer-events: auto;
+}
+.nav_logo-mark {
+  font-family: var(--font-display), serif;
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  font-size: 1.5em;
+  font-weight: 400;
+  letter-spacing: -0.05em;
+  line-height: 0.75;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.nav_link {
+  gap: 0.375em;
+  border-radius: 0.25em;
+}
+/* The shelf the page is on is marked; the other steps back. */
+.nav_link[data-nav-page] {
+  transition:
+    opacity var(--nav-marker) var(--ease-energy),
+    transform var(--duration-hover) var(--ease-elastic);
+}
+.nav_link[data-nav-page="other"] {
+  opacity: 0.6;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav_link[data-nav-page="other"]:hover {
+    opacity: 1;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 992px) {
+  .nav_account:hover {
+    --nav-text: var(--color-black);
+    --nav-text-inverse: var(--color-paper);
+    --nav-account-pace: var(--nav-open);
+  }
+  .nav_account:hover::before {
+    height: 100%;
+  }
+}
+.nav_link-label,
+.nav_label,
+.nav_loading-word {
+  position: relative;
+  display: block;
+  font-size: 1.125em;
+  line-height: 1;
+}
+
+/*
+ * The Index's label: the word rolls away to the shelf's count while it is open. The two lie in the one place, so
+ * the label is as wide as the wider of them whichever it shows, and nothing beside it moves.
+ */
+.nav_toggle {
+  padding-block: 0;
+}
+.nav_label {
+  --nav-label-pad: 0.25em;
+  flex: none;
+  padding-block: var(--nav-label-pad);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.nav_label-track {
+  display: grid;
+  justify-items: center;
+}
+.nav_label-word,
+.nav_label-count {
+  grid-area: 1 / 1;
+  display: block;
+  white-space: nowrap;
+  transition: translate var(--nav-label) var(--ease-energy);
+}
+.nav_label-count {
+  translate: 0 130%;
+}
+.nav_toggle[aria-expanded="true"] .nav_label-word {
+  translate: 0 -130%;
+}
+.nav_toggle[aria-expanded="true"] .nav_label-count {
+  translate: 0 0;
+}
+.nav_chevron {
+  flex: none;
+  width: 0.875em;
+  transition: transform var(--nav-close) var(--ease-energy);
+}
+.nav_toggle[aria-expanded="true"] .nav_chevron {
+  transition-duration: var(--nav-open);
+  transform: rotate(180deg);
+}
+
+/* While a page loads: a word and a spinner over the links. */
+.nav_loading {
+  gap: 0.4em;
+  cursor: default;
+}
+.nav_loading-spinner {
+  flex: none;
+  width: 0.65em;
+  height: 0.65em;
+  border: 1.5px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: nav-spin var(--nav-spin) linear infinite;
+}
+@keyframes nav-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* The dot under the shelf the page is on: the script puts it there (and keeps it there). */
+.nav_dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--nav-dot-size);
+  height: var(--nav-dot-size);
+  margin-left: calc(var(--nav-dot-size) / -2);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+  transition: opacity var(--nav-dot-fade) var(--ease-energy);
+}
+.nav_dot[data-nav-dot="shown"] {
+  opacity: 1;
+}
+
+/*
+ * The Index. `.nav_dropdown` is a window that grows open; `.nav_panel` behind it is already its full size, so
+ * nothing in it moves as it is uncovered.
+ */
+.nav_dropdown {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  width: var(--nav-panel-width);
+  height: 0;
+  margin-inline: auto;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  cursor: default;
+  transition:
+    height var(--nav-close) var(--ease-energy),
+    opacity calc(var(--nav-close) * 0.6) var(--ease-energy),
+    visibility calc(var(--nav-close) * 0.6) step-end;
+}
+.nav[data-menu-status="open"] .nav_dropdown {
+  height: var(--nav-open-height);
+  opacity: 1;
+  visibility: inherit;
+  pointer-events: auto;
+  transition:
+    height var(--nav-open) var(--ease-energy),
+    opacity calc(var(--nav-open) * 0.45) var(--ease-energy),
+    visibility var(--nav-open) step-start;
+}
+.nav_panel {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  height: var(--nav-open-height);
+  /* The header's own row is above it. */
+  padding-top: 2.9em;
+}
+
+/*
+ * What is typed here finds a title or a singer in the list below; beside it, the way to what the shelf can be
+ * narrowed by, with how many things narrow it now.
+ */
+.nav_find {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-inline: 3.9em;
+  border-bottom: 0.5px solid rgb(0 0 0 / 0.35);
+}
+/* Typed into, its rule is drawn over in ink, from the left. */
+.nav_find::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -0.5px;
+  border-top: 1.5px solid;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  pointer-events: none;
+  transition: transform var(--duration-hover) var(--ease-energy);
+}
+.nav_find:has(.nav_find-field:focus)::after {
+  transform: none;
+}
+.nav_find-field {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5em 0 0.45em;
+  font-size: 1.125em;
+  line-height: 1.4;
+  outline: none;
+  appearance: none;
+}
+.nav_find-field::placeholder {
+  color: currentColor;
+  opacity: 0.5;
+}
+.nav_find-field::-webkit-search-cancel-button {
+  display: none;
+}
+/* A finger's keyboard must not bring the page in closer, as it does for text set smaller than this. */
+@media (pointer: coarse) {
+  .nav_find-field {
+    font-size: max(1.125em, 16px);
+  }
+}
+.nav_find-clear,
+.nav_filter {
+  flex: none;
+  cursor: pointer;
+  transition:
+    opacity var(--nav-marker) var(--ease-energy),
+    transform var(--duration-hover) var(--ease-elastic);
+}
+.nav_find-clear {
+  display: grid;
+  place-items: center;
+  width: 2.25em;
+  height: 2.25em;
+  opacity: 0.6;
+}
+.nav_find-clear svg {
+  width: 0.95em;
+  height: 0.95em;
+  fill: currentColor;
+}
+.nav_filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7em;
+  margin-right: -0.4em;
+  padding: 1.3em 0.4em 1.3em 1.2em;
+  opacity: 0.6;
+}
+/* A chevron: down while what it opens is shut. */
+.nav_filter::after {
+  content: "";
+  order: 2;
+  width: 0.55em;
+  height: 0.55em;
+  margin-top: -0.3em;
+  border: solid;
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+  transition:
+    rotate var(--nav-close) var(--ease-energy),
+    margin-top var(--nav-close) var(--ease-energy);
+}
+.nav_filter[aria-expanded="true"] {
+  opacity: 1;
+}
+.nav_filter[aria-expanded="true"]::after {
+  margin-top: 0.3em;
+  rotate: 225deg;
+}
+.nav_filter-count {
+  display: grid;
+  place-items: center;
+  min-width: 1.9em;
+  height: 1.9em;
+  padding-left: 0.2em;
+  border-radius: 1em;
+  background: var(--nav-text);
+  color: var(--nav-plate);
+}
+.nav_find-clear:active,
+.nav_filter:active {
+  transform: scale(0.95);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav_find-clear:hover,
+  .nav_filter:hover {
+    opacity: 1;
+  }
+}
+
+/* The orders the shelf can be put in. The one it is in says which way round, and turns when asked for again. */
+.nav_sorts {
+  flex: none;
+  display: flex;
+  gap: 0.5em;
+  padding-bottom: 0.4em;
+  /* In the middle of the plate; on one too narrow for them, they are scrolled along from the first. */
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.nav_sorts::-webkit-scrollbar {
+  display: none;
+}
+.nav_sort:first-child {
+  margin-left: auto;
+}
+.nav_sort:last-child {
+  margin-right: auto;
+}
+.nav_sort {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.75em 0.9em;
+  opacity: 0.5;
+  cursor: pointer;
+  transition:
+    opacity var(--nav-marker) var(--ease-energy),
+    transform var(--duration-hover) var(--ease-elastic);
+}
+.nav_sort-way {
+  flex: none;
+  width: 0.7em;
+  height: 0.875em;
+  transition: rotate var(--duration-hover) var(--ease-energy);
+}
+.nav_sort-way[data-way="asc"] {
+  rotate: 180deg;
+}
+.nav_sort::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.9em 0.35em;
+  border-top: 1px solid;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--duration-hover) var(--ease-energy);
+}
+.nav_sort[aria-pressed="true"] {
+  opacity: 1;
+}
+.nav_sort[aria-pressed="true"]::after {
+  transform: none;
+}
+.nav_sort:active {
+  transform: scale(0.95);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav_sort:hover {
+    opacity: 1;
+  }
+}
+
+/* The list: no scrollbar of the browser's, a fade at whichever end has more to show, and a thumb beside it. */
+.nav_rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.nav_scroller {
+  --nav-fade-top: 0;
+  --nav-fade-bottom: 0;
+  /* Positioned: a row's place in the list is counted from here (components/home/NavIndex.tsx). */
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black calc(var(--nav-scroll-fade) * var(--nav-fade-top)),
+    black calc(100% - var(--nav-scroll-fade) * var(--nav-fade-bottom)),
+    transparent 100%
+  );
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+.nav_scroller::-webkit-scrollbar {
+  display: none;
+}
+.nav_index {
+  padding: 0.25em 3.5em 1.5em;
+}
+.nav_index-label {
+  padding: 1.1em 0.4em 0.5em;
+  opacity: 0.5;
+}
+.nav_index-group:first-child .nav_index-label {
+  padding-top: 0.35em;
+}
+/* On a shelf a heading brings the first of its own round. */
+.nav_index-jump {
+  margin: -0.6em;
+  padding: 0.6em;
+  text-align: left;
+  text-transform: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav_index-jump:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.35em;
+  }
+}
+.nav_index-none {
+  padding: 1.25em 3.9em;
+  font-size: 1.125em;
+  line-height: 1.4;
+  opacity: 0.6;
+}
+
+/*
+ * What the shelf can be narrowed by, at the head of the list and scrolled with it: a question, and its answers as
+ * chips, each with how many records it stands for. A picked one is inked in; one that would leave nothing is faint.
+ */
+.nav_filters {
+  padding: 0.5em 3.5em 0.9em;
+}
+.nav_filters-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-inline: 0.4em;
+}
+.nav_filters-clear {
+  margin: -0.8em;
+  padding: 0.8em;
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.nav_facet .nav_index-label {
+  padding-top: 1em;
+}
+.nav_chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  padding-inline: 0.25em;
+}
+.nav_chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5em;
+  padding: 0.5em 0.75em 0.45em;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.6);
+  font-size: 1.125em;
+  line-height: 1.3;
+  cursor: pointer;
+  transition:
+    background-color var(--nav-row-color) var(--ease-energy),
+    color var(--nav-row-color) var(--ease-energy),
+    opacity var(--nav-marker) var(--ease-energy),
+    transform var(--duration-hover) var(--ease-elastic);
+}
+.nav_chip-count {
+  font-size: 0.8em;
+  opacity: 0.55;
+}
+.nav_chip[aria-pressed="true"] {
+  background: var(--nav-text);
+  color: var(--nav-active-text);
+}
+.nav_chip:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.nav_chip:not(:disabled):active {
+  transform: scale(0.95);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav_chip:not(:disabled, [aria-pressed="true"]):hover {
+    box-shadow: inset 0 0 0 1px var(--nav-text);
+  }
+}
+/* A row brought into view by the keyboard stays clear of the fades. */
+.nav_index-item {
+  scroll-margin-block: var(--nav-scroll-fade);
+}
+.nav_index-link {
+  position: relative;
+  display: flex;
+  flex-flow: column;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 0.25em;
+  overflow: hidden;
+  cursor: pointer;
+  transition: color var(--nav-row-color) var(--ease-energy);
+}
+.nav_index-link:focus-visible {
+  outline: 0.125rem solid;
+  outline-offset: -0.125rem;
+  border-radius: 0.125em;
+}
+/* A row's plate: the script grows it from whichever side the pointer came in by. */
+.nav_index-plate {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--nav-text);
+  transform: scaleY(0);
+  pointer-events: none;
+  will-change: transform;
+}
+.nav_index-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
+}
+.nav_index-title,
+.nav_index-tag {
+  font-size: 1.125em;
+  line-height: 1.4;
+}
+.nav_index-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-right: 0.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav_index-by {
+  opacity: 0.5;
+}
+/* The tag (a year, or the day it was added) slides in with the plate. */
+.nav_index-tag-mask {
+  position: relative;
+  flex: none;
+  display: inline-block;
+  margin-block: -0.08em;
+  padding-block: 0.08em;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.nav_index-tag {
+  display: block;
+  will-change: transform;
+}
+.nav_index-link:focus-visible,
+.nav_index-link[aria-current="true"] {
+  color: var(--nav-active-text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav_index-link:hover {
+    color: var(--nav-active-text);
+  }
+  /* Held under the pointer, a row will not keep still. */
+  .nav_index-link:is(:hover, :focus-visible) .nav_index-plate {
+    animation: nav-plate-jitter var(--nav-jitter-plate) steps(1, end) var(--duration-fast) infinite;
+  }
+  .nav_index-link:is(:hover, :focus-visible) .nav_index-inner {
+    animation: nav-text-jitter var(--nav-jitter-text) steps(1, end) var(--duration-fast) infinite reverse;
+  }
+}
+@keyframes nav-plate-jitter {
+  0% {
+    translate: 0;
+  }
+  30% {
+    translate: 0.05em -0.03em;
+  }
+  60% {
+    translate: -0.04em 0.045em;
+  }
+  80% {
+    translate: 0.025em 0.02em;
+  }
+  to {
+    translate: 0;
+  }
+}
+@keyframes nav-text-jitter {
+  0% {
+    translate: 0;
+  }
+  30% {
+    translate: 0.02em -0.012em;
+  }
+  60% {
+    translate: -0.015em 0.018em;
+  }
+  80% {
+    translate: 0.01em 0.008em;
+  }
+  to {
+    translate: 0;
+  }
+}
+.nav_scrollbar {
+  position: absolute;
+  top: 24%;
+  bottom: 24%;
+  right: 1em;
+  z-index: 4;
+  width: 0.375em;
+  background: var(--nav-track);
+  opacity: 0;
+  cursor: pointer;
+  pointer-events: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transform: translateY(0.5em);
+  transition:
+    transform var(--nav-close) var(--ease-energy),
+    opacity calc(var(--nav-close) * 0.6) var(--ease-energy);
+}
+.nav[data-menu-status="open"] .nav_scrollbar:not([data-nav-scrollbar="disabled"]) {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition:
+    transform var(--nav-open) var(--ease-energy) var(--nav-scrollbar-delay),
+    opacity calc(var(--nav-open) * 0.5) var(--ease-energy) var(--nav-scrollbar-delay);
+}
+.nav_scrollbar-thumb {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 50%;
+  background: var(--nav-text);
+  cursor: grab;
+  will-change: transform, height;
+}
+.nav[data-nav-dragging] .nav_scrollbar-thumb {
+  cursor: grabbing;
+}
+
+/*
+ * The Spotify account (components/home/NavAccount.tsx): whose it is and how it stands, then its button. On a wide
+ * screen it is as clear as the rest of the header, in its colour (light over a dark part of the page), and the
+ * header's plate drops behind it as it does behind the Index: while a pointer rests on it, while a key is on its
+ * button, and while the Index is open, beside whose plate it then hangs. On the dock, the dock's plate is its own.
+ */
+.nav_account {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  height: 100%;
+  padding: 0.5em 0.5em 0.45em 1em;
+  color: var(--nav-text);
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: color var(--nav-marker) var(--ease-energy);
+}
+/* Its plate: nothing until it drops. */
+.nav_account::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 0;
+  background: var(--nav-plate);
+  pointer-events: none;
+  transition: height var(--nav-account-pace, var(--nav-close)) var(--ease-energy);
+}
+/* A set width, whatever it says: the button beside it never moves, and a long name ends in an ellipsis. */
+.nav_account-who {
+  flex: none;
+  width: 10em;
+  font-size: 0.8125em;
+  text-align: right;
+}
+.nav_account-who b {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.nav_account-who span {
+  opacity: 0.6;
+}
+/* One size whatever it says (Log in, Log out, or the room kept for either while the page asks). */
+.nav_connect {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  width: 6.25em;
+  padding: 0.65em 0 0.6em;
+  background: var(--nav-text);
+  color: var(--nav-text-inverse);
+  font-size: 0.8125em;
+  cursor: pointer;
+  transition:
+    transform var(--duration-hover) var(--ease-elastic),
+    background-color var(--nav-marker) var(--ease-energy),
+    color var(--nav-marker) var(--ease-energy);
+}
+.nav_connect:active {
+  transform: scale(0.95);
+}
+.nav_connect[data-quiet] {
+  background: none;
+  color: inherit;
+  box-shadow: inset 0 0 0 0.5px currentColor;
+}
+.nav_connect[data-room] {
+  visibility: hidden;
+}
+.nav_connect svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: currentColor;
+}
+
+/* Behind the open Index the page is dimmed, and a press on it shuts the Index. */
+.nav_overlay {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 0;
+  height: 100vh;
+  height: 100lvh;
+  background-image: linear-gradient(rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.2));
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  will-change: opacity;
+  transition: opacity var(--nav-close) var(--ease-energy) var(--nav-overlay-delay);
+}
+.nav[data-menu-status="open"] .nav_overlay {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--nav-open) var(--ease-energy) 0s;
+}
+
+/*
+ * What is playing: a plate of its own at the foot of the screen (components/player/DockPlayer.tsx), set in the
+ * shop's own type. On it lies the CD player, small and seen from above, the disc that is in it turning under its
+ * lid: a press there plays or pauses. Beside it the track (a tap opens the full player), then on to the next, and
+ * a cross that takes the disc out and puts the player away. Along the plate's head runs a rule, the played part
+ * of it thicker.
+ */
+.dock-player {
+  --player-deck: 2.625rem;
+  position: fixed;
+  left: 50%;
+  bottom: var(--dock-inset);
+  width: 31rem;
+  max-width: calc(100vw - var(--dock-inset) * 2);
+  background: var(--nav-plate);
+  color: var(--color-black);
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  translate: -50% 0.75rem;
+  transition:
+    opacity var(--nav-close) var(--ease-energy),
+    translate var(--nav-close) var(--ease-energy),
+    width var(--nav-close) var(--ease-energy),
+    visibility 0s var(--nav-close);
+}
+.dock-player[data-on] {
+  opacity: 1;
+  visibility: inherit;
+  pointer-events: auto;
+  translate: -50% 0;
+  transition-duration: var(--nav-open), var(--nav-open), var(--nav-open), 0s;
+  transition-delay: 0s;
+}
+.dock-player_row {
+  display: flex;
+  align-items: center;
+  height: var(--player-height);
+}
+/* Each fills the plate from head to foot: the keyboard's ring is drawn inside it. */
+.dock-player_row > :focus-visible {
+  outline-offset: -0.1875rem;
+}
+.dock-player_row > [disabled] {
+  pointer-events: none;
+}
+.dock-player_play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(var(--player-deck) + 1.375rem);
+  height: 100%;
+  cursor: pointer;
+}
+/*
+ * The player, small, from above: its white case, the glass of its lid, and under that the disc on its tray. The
+ * 3D one comes up out of exactly this place when a disc is changed (components/three/DeckScene.ts), so it has the
+ * real one's proportions: 144 by 137, the lid's frame thicker along the hinge.
+ */
+.dock-player_deck {
+  position: relative;
+  display: block;
+  width: var(--player-deck);
+  aspect-ratio: 144 / 137;
+  border-radius: 2.5% / 2.6%;
+  background: #eceae6;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.45),
+    0 0.3rem 0.6rem -0.3rem rgb(0 0 0 / 0.5);
+  transition:
+    scale var(--duration-hover) var(--ease-elastic),
+    opacity var(--duration-fast) linear;
+}
+/* The tray, with the well a disc lies in and the spindle in its middle. */
+.dock-player_deck::before {
+  content: "";
+  position: absolute;
+  inset: 6.6% 3.2% 3.3%;
+  background: radial-gradient(circle closest-side at 50% 51%, #8d9096 0 9%, #d3d5d8 9.6% 25%, #bdc0c5 25.6% 90%, #d0d2d6 90.6%);
+}
+.dock-player_cd {
+  --cd-hole: #c6c8cc;
+  position: absolute;
+  top: 51.6%;
+  left: 50%;
+  width: 83.4%;
+  translate: -50% -50%;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.35);
+}
+.dock-player_deck[data-empty] .dock-player_cd {
+  display: none;
+}
+/* The glass, with the light on it. */
+.dock-player_deck::after {
+  content: "";
+  position: absolute;
+  inset: 6.6% 3.2% 3.3%;
+  background: linear-gradient(118deg, rgb(255 255 255 / 0.32) 0%, rgb(255 255 255 / 0) 36%, rgb(0 0 0 / 0.12) 100%);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+/* What a press will do, in the disc's hub. */
+.dock-player_glyph {
+  position: absolute;
+  inset: 3.2% 0 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.dock-player_glyph svg {
+  width: 0.5rem;
+  height: 0.5rem;
+  fill: currentColor;
+}
+.dock-player_deck[data-empty] .dock-player_glyph {
+  visibility: hidden;
+}
+.dock-player_play:active .dock-player_deck {
+  scale: 0.9;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dock-player_play:is(:hover, :focus-visible) .dock-player_deck {
+    scale: 1.08;
+  }
+  .dock-player_play:active .dock-player_deck {
+    scale: 0.94;
+  }
+}
+/* While the 3D player is out of its place, the likeness is not in it. */
+.experience[data-deck-out] .dock-player_deck {
+  opacity: 0;
+}
+.dock-player_open {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding-right: 0.5rem;
+  text-align: left;
+  cursor: pointer;
+}
+.dock-player_text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.dock-player_label,
+.dock-player_title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-player_label,
+.dock-player_clock {
+  color: rgb(0 0 0 / 0.55);
+}
+/* Smaller than a heading is elsewhere, with room over its capitals for their accents, which a tight line would shave. */
+.dock-player_title {
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+.dock-player_clock {
+  flex: none;
+}
+/* Back, on, and out. */
+.dock-player_key {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.625rem;
+  height: 100%;
+  cursor: pointer;
+}
+.dock-player_key svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: currentColor;
+  transition: scale var(--duration-hover) var(--ease-elastic);
+}
+.dock-player_key:active svg {
+  scale: 0.8;
+}
+.dock-player_key[disabled] {
+  opacity: 0.3;
+}
+/* The way out stands apart, behind a hairline. */
+.dock-player_key[data-close] {
+  width: 2.875rem;
+  box-shadow: inset 0.5px 0 0 rgb(0 0 0 / 0.3);
+}
+.dock-player_key[data-close] svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dock-player_key:is(:hover, :focus-visible) svg {
+    scale: 1.2;
+  }
+  .dock-player_key:active svg {
+    scale: 0.9;
+  }
+}
+.dock-player_progress {
+  position: absolute;
+  inset: 0 0 auto;
+  border-top: 0.5px solid rgb(0 0 0 / 0.5);
+}
+.dock-player_progress i {
+  position: absolute;
+  inset: -0.5px 0 auto;
+  height: 2px;
+  background: var(--color-black);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+/* On a wide screen, over a dark part of the page, the header's text is light (its plate, when open, is not dark). */
+@media (min-width: 992px) {
+  .nav[data-theme-current="dark"]:not([data-menu-status="open"]) {
+    --nav-text: var(--color-white);
+    --nav-text-inverse: var(--color-black);
+  }
+  /* The account's plate dropped: dark on it again. */
+  .nav[data-menu-status="open"] .nav_account,
+  .nav_account:has(:focus-visible) {
+    --nav-text: var(--color-black);
+    --nav-text-inverse: var(--color-paper);
+    --nav-account-pace: var(--nav-open);
+  }
+  .nav[data-menu-status="open"] .nav_account::before,
+  .nav_account:has(:focus-visible)::before {
+    height: 100%;
+  }
+  /*
+   * Opened by a pointer resting on it, the Index shuts when the pointer leaves it. The plate takes a moment to
+   * grow, and a pointer on its way down to the list can get ahead of it: so all of where the plate will be is
+   * the Index's from the start.
+   */
+  .nav[data-menu-status="open"] .nav_item[data-nav-item="index"]::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    width: var(--nav-panel-width);
+    height: var(--nav-open-height);
+    margin-inline: auto;
+    pointer-events: auto;
+  }
+}
+
+/* The dock. */
+@media (max-width: 991px) {
+  .nav {
+    /* Two rows: the name and the account (`--nav-dock-top`), then the shelves and the Index. */
+    --nav-dock-top: 3em;
+    --nav-dock-height: 6.25em;
+    /* A set share of the screen's width, whatever it holds (a phone's type follows its width). In rem, so that
+       what reads it elsewhere (the player's plate) gets the same length. */
+    --nav-dock-width: calc(var(--nav-em) * 25.5);
+    --nav-dock-inset: 1em;
+    --nav-open-height: min(36em, 74svh);
+    /* The Index stops this far short of the dock's own row. */
+    --nav-dock-list-gap: 1.1em;
+    inset: auto 0 0;
+    padding: 0 var(--nav-dock-inset) calc(var(--nav-dock-inset) + env(safe-area-inset-bottom, 0px));
+  }
+  .nav_container {
+    padding-inline: 1.25em;
+  }
+  /* The plate: as wide as the dock, and as tall as the open Index. */
+  .nav_bg {
+    inset: auto auto 0 50%;
+    width: var(--nav-dock-width);
+    max-width: 100%;
+    height: var(--nav-dock-height);
+    margin-inline: 0;
+    transform: translate(-50%);
+  }
+  .nav_inner {
+    z-index: 2;
+    height: var(--nav-dock-height);
+    padding-top: 0;
+  }
+  /* The name over the shelves, and the account over the Index; the word stands over the two shelves. */
+  .nav_list {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: var(--nav-dock-top) calc(var(--nav-dock-height) - var(--nav-dock-top));
+    grid-template-areas:
+      "logo logo account account"
+      "album song . index";
+    column-gap: 0.25em;
+    width: calc(var(--nav-dock-width) - 1em);
+    max-width: 100%;
+    margin-inline: auto;
+  }
+  /* A hairline between the two rows. */
+  .nav_list::before {
+    content: "";
+    position: absolute;
+    inset: var(--nav-dock-top) 0.75em auto;
+    border-top: 0.5px solid rgb(0 0 0 / 0.18);
+    pointer-events: none;
+  }
+  .nav_item:is([data-nav-item="logo"], [data-nav-item="index"]) {
+    display: flex;
+    align-items: center;
+  }
+  .nav_item[data-nav-item="index"] {
+    justify-content: flex-end;
+  }
+  .nav_item:is([data-nav-item="logo"], [data-nav-item="index"]) > * {
+    flex: none;
+  }
+  .nav_item[data-nav-item="word"] {
+    grid-row: 2;
+    grid-column: album-start / song-end;
+    justify-self: center;
+  }
+  .nav_item[data-nav-item="account"] {
+    position: static;
+    grid-area: account;
+    justify-self: end;
+  }
+  .nav_account {
+    height: auto;
+    padding: 0 0.75em 0 0;
+  }
+  .nav_account::before {
+    display: none;
+  }
+  .nav_account-who {
+    width: 7.5em;
+  }
+  .nav_logo,
+  .nav_link,
+  .nav_loading {
+    padding: 0.25em 0.75em;
+  }
+  /* Small on the plate, but as tall as its row to a finger. */
+  .nav_logo::before,
+  .nav_link::before {
+    content: "";
+    position: absolute;
+    inset: -0.75em 0;
+  }
+  .nav_logo-mark {
+    font-size: 1.25em;
+  }
+  .nav_toggle {
+    padding-block: 0;
+  }
+  .nav_link-label,
+  .nav_label,
+  .nav_loading-word {
+    font-size: 1em;
+  }
+  .nav_label {
+    --nav-label-pad: 0.35em;
+  }
+  .nav_chevron {
+    transform: rotate(180deg);
+  }
+  .nav_toggle[aria-expanded="true"] .nav_chevron {
+    transform: rotate(0);
+  }
+  .nav_dropdown {
+    position: absolute;
+    inset: auto auto 100% 50%;
+    width: calc(100% + 1em);
+    margin: 0;
+    transform: translate(-50%);
+  }
+  .nav[data-menu-status="open"] .nav_dropdown {
+    height: calc(var(--nav-open-height) - var(--nav-dock-height));
+  }
+  .nav_panel {
+    inset: auto 0 0;
+    height: calc(var(--nav-open-height) - var(--nav-dock-height));
+    padding: 0.6em 0 var(--nav-dock-list-gap);
+  }
+  .nav_find,
+  .nav_filters {
+    width: 100%;
+    max-width: 20em;
+    margin-inline: auto;
+  }
+  .nav_find-field {
+    padding-inline: 0.5em;
+  }
+  .nav_filter {
+    padding-block: 1.6em;
+  }
+  .nav_filters {
+    padding: 0.6em 0 1em;
+  }
+  .nav_chip {
+    padding: 0.6em 0.8em 0.55em;
+    font-size: 1em;
+  }
+  .nav_sorts {
+    gap: 0.25em;
+  }
+  .nav_sort {
+    padding: 1em 0.9em;
+  }
+  .nav_sort::after {
+    bottom: 0.6em;
+  }
+  .nav_index {
+    max-width: 20em;
+    margin-inline: auto;
+    padding: 0 0 0.75em;
+  }
+  .nav_index-none {
+    max-width: 20em;
+    margin-inline: auto;
+    padding: 1.5em 0.5em;
+    font-size: 1em;
+  }
+  .nav_index-link {
+    padding: 0.625em 0.5em;
+  }
+  .nav_index-title,
+  .nav_index-tag {
+    font-size: 1em;
+  }
+  .nav_scrollbar {
+    top: calc(50% - 3.625em);
+    bottom: auto;
+    right: 0.375em;
+    width: 0.5em;
+    height: 7.25em;
+  }
+  .nav_overlay {
+    inset: auto 0 0;
+    background-image: linear-gradient(to top, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.2));
+  }
+  /* What is playing sits on the dock, as wide as it, and steps aside while the Index is open. A narrow plate has
+     room for one way on and the way out: back, and the time, are in the full player. */
+  .dock-player {
+    position: absolute;
+    bottom: calc(var(--nav-dock-height) + var(--player-gap));
+    width: max(var(--nav-dock-width, 100%), 22rem);
+    max-width: 100%;
+  }
+  .dock-player_key[data-wide],
+  .dock-player_clock {
+    display: none;
+  }
+  .nav[data-menu-status="open"] .dock-player {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    translate: -50% 0.75rem;
+    transition-duration: var(--nav-close), var(--nav-close), var(--nav-close), 0s;
+    transition-delay: 0s, 0s, 0s, var(--nav-close);
+  }
+}
+
+/* A word to the visitor, above whatever is at the screen's foot. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--dock-space) + 0.75rem);
+  z-index: var(--z-toast);
+  max-width: calc(100vw - 2rem);
+  padding: 0.6rem 0.9rem 0.55rem;
+  background: var(--color-black);
+  color: var(--color-white);
+  font-size: 0.875rem;
+  text-align: center;
+  transform: translate(-50%, 0);
+  animation: toast-in 0.5s var(--ease-energy);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 0.75rem);
+  }
+}
+/* Over the player's sheet it stands at the head, clear of the controls. So does a longer word, which would
+   otherwise sit on a phone's shelf buttons for as long as it takes to read; it also takes the width it needs
+   (set from the middle, a box is otherwise at most half the screen wide). */
+.experience[data-sheet] .toast,
+.toast[data-long] {
+  top: calc(env(safe-area-inset-top, 0px) + 4.25rem);
+  bottom: auto;
+}
+.toast[data-long] {
+  width: max-content;
+}
+
+/* ------------------------------------------------------------------ The shelf */
+
+.shelf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100svh;
+  padding: var(--page-padding) var(--page-padding) var(--shelf-foot-space);
+  /* A sideways drag turns the shelf; up and down stays the page's. */
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  outline: none;
+}
+.shelf:focus-visible .shelf_anchor {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -0.5rem;
+}
+/* Where the discs stand: the row is centred on this box. */
+.shelf_anchor {
+  position: absolute;
+  inset: 31% 0 17%;
+  pointer-events: none;
+}
+.shelf_info {
+  position: relative;
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.6rem 0.5rem 0;
+  pointer-events: none;
+}
+.shelf_top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--theme-soft);
+}
+.shelf_top > :last-child {
+  flex: none;
+}
+/* The shelf's name, and what it is narrowed to: cut short where there is no room for all of it. */
+.shelf_where {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.shelf_where .mask {
+  min-width: 0;
+}
+.shelf_where [data-line] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The whole shelf again: small on the page, larger to a finger. */
+.shelf_clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: -0.5rem;
+  padding: 0.5rem;
+  box-sizing: content-box;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color var(--duration-ui) var(--ease-ui);
+}
+.shelf_clear svg {
+  width: 0.7rem;
+  height: 0.7rem;
+  fill: currentColor;
+}
+.shelf_clear:hover,
+.shelf_clear:focus-visible {
+  color: var(--theme-text);
+}
+.shelf_title {
+  /* Two lines of room, so the rows below don't jump when a long title comes round. */
+  min-height: 1.88em;
+}
+.shelf_rows {
+  display: flex;
+  flex-direction: column;
+}
+.shelf_row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.5rem 0 0.42rem;
+}
+.shelf_row > .divider {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.shelf_label {
+  flex: none;
+  color: var(--theme-soft);
+}
+.shelf_value {
+  min-width: 0;
+  text-align: right;
+}
+.shelf_value .mask > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shelf_foot {
+  position: relative;
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.5rem 0.9rem;
+  pointer-events: none;
+}
+.shelf_foot > * {
+  pointer-events: auto;
+}
+.shelf_actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+/* The small round way to add what is in front to the queue, beside its button. */
+.queue-button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px currentColor;
+  cursor: pointer;
+  transition: transform var(--duration-hover) var(--ease-elastic);
+}
+.queue-button svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
+}
+.queue-button:active {
+  transform: scale(0.86);
+}
+@media (hover: hover) and (pointer: fine) {
+  .queue-button:is(:hover, :focus-visible) {
+    transform: scale(1.1) rotate(-4deg);
+  }
+  .queue-button:active {
+    transform: scale(0.94);
+  }
+}
+.shelf_hint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  color: var(--theme-soft);
+  /* Beside a wider button (Pause) it takes two lines on a phone: evenly, not with one word left over. */
+  text-wrap: balance;
+  pointer-events: none;
+}
+/* The way down to the highlights: the wheel turns the shelf, so the page offers its own. */
+.shelf_more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -0.5rem;
+  padding: 0.5rem;
+  text-transform: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color var(--duration-ui) var(--ease-ui);
+}
+.shelf_more:hover,
+.shelf_more:focus-visible {
+  color: var(--theme-text);
+}
+.shelf_more i {
+  width: 1px;
+  height: 0.9rem;
+  background: currentColor;
+  transform-origin: 50% 0;
+  animation: hint-drop 1.8s var(--ease-turn) infinite;
+}
+@keyframes hint-drop {
+  0% {
+    transform: scaleY(0);
+  }
+  50% {
+    transform: scaleY(1);
+    transform-origin: 50% 0;
+  }
+  51% {
+    transform-origin: 50% 100%;
+  }
+  100% {
+    transform: scaleY(0);
+    transform-origin: 50% 100%;
+  }
+}
+
+@media (min-width: 992px) {
+  .shelf_anchor {
+    inset: 0;
+  }
+  .shelf_info {
+    max-width: 21%;
+    padding: 1rem 1rem 0;
+  }
+}
+
+/* ------------------------------------------------------------------ Highlights */
+
+.highlights {
+  position: relative;
+  padding: 3.5rem var(--page-padding) 3rem;
+}
+.highlights_head {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 0 0.5rem 2.25rem;
+}
+.highlights_head .eyebrow {
+  display: flex;
+  justify-content: space-between;
+  color: var(--theme-soft);
+}
+.highlights_block {
+  position: relative;
+  padding: 1rem 0 2.25rem;
+}
+.highlights_block > .divider {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.highlights_label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.5rem 1.1rem;
+  color: var(--theme-soft);
+}
+.highlights_empty {
+  padding: 0.25rem 0.5rem 0;
+  max-width: 24rem;
+  color: var(--theme-soft);
+}
+
+/* Continue listening. */
+.resume {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 0 0.5rem;
+}
+.resume_cd {
+  --cd-hole: var(--color-black);
+  width: 100%;
+}
+.resume_body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.resume_title {
+  font-size: 1.75rem;
+  overflow-wrap: anywhere;
+}
+.resume_meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.875rem;
+  color: var(--theme-soft);
+}
+.resume_meta > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resume_bar {
+  position: relative;
+  height: 2px;
+  background: rgb(214 211 209 / 0.25);
+}
+.resume_bar i {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transform-origin: 0 50%;
+}
+.resume .button {
+  align-self: flex-start;
+  margin-top: 0.4rem;
+}
+
+/* A row of releases to thumb through. */
+.strip {
+  display: flex;
+  gap: 0.875rem;
+  padding: 0.25rem 0.5rem 0.5rem;
+  margin-inline: calc(var(--page-padding) * -1);
+  padding-inline: calc(var(--page-padding) + 0.5rem);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: calc(var(--page-padding) + 0.5rem);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.strip::-webkit-scrollbar {
+  display: none;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  flex: none;
+  width: 10.25rem;
+  scroll-snap-align: start;
+  text-align: left;
+}
+/* The sleeve, with its disc drawn half out of it. */
+.card_art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  cursor: pointer;
+}
+.card_sleeve {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 86%;
+  height: 86%;
+  margin-block: auto;
+  object-fit: cover;
+  background: #222;
+  box-shadow: 0 0.6rem 1.4rem -0.7rem rgb(0 0 0 / 0.8);
+  transition: transform var(--duration-hover) var(--ease-energy);
+}
+.card_cd {
+  --cd-hole: var(--color-black);
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 78%;
+  transform: translateY(-50%);
+  transition: transform var(--duration-slow) var(--ease-energy);
+}
+.card_art:active .card_sleeve {
+  transform: scale(0.97);
+}
+.card_art:active .card_cd,
+.card[data-playing] .card_cd {
+  transform: translate(8%, -50%) rotate(40deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .card_art:hover .card_cd {
+    transform: translate(8%, -50%) rotate(40deg);
+  }
+}
+.card_badge {
+  position: absolute;
+  left: 0.4rem;
+  bottom: calc(7% + 0.4rem);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--color-white);
+  color: var(--color-black);
+}
+.card_badge svg {
+  width: 0.7rem;
+  height: 0.7rem;
+  fill: currentColor;
+}
+.card_text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  line-height: 1.25;
+}
+.card_title {
+  font-size: 1rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.card_meta {
+  font-size: 0.875rem;
+  color: var(--theme-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 2.5rem calc(var(--page-padding) + 0.5rem) calc(var(--dock-space) + 2rem);
+}
+/* The shop's name, from one side nearly to the other: sized for it (a small size of the face is wider). */
+.footer_mark {
+  font-size: 11.5vw;
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+  white-space: nowrap;
+}
+.footer_rows {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 26rem;
+  font-size: 0.875rem;
+  color: var(--theme-soft);
+}
+.footer_rows a {
+  color: var(--theme-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+@media (min-width: 992px) {
+  .footer_mark {
+    font-size: 14vw;
+  }
+  .card {
+    width: 14.5rem;
+  }
+}
+
+/* ------------------------------------------------------------------ A release's page */
+
+/*
+ * The head: the title, its credits under a rule, rows from one edge to the other, then the place its disc
+ * stands. On a phone it has two thirds of the screen (more, if it holds more) and the picture under it the rest;
+ * on a wide screen it fills the screen, and the disc stands in a frame with the buttons under it.
+ */
+.release-hero {
+  --hero-length: 66svh;
+  --hero-top: 3.5rem;
+  --hero-foot: 0px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: calc(var(--hero-length) + var(--dissolve-apron, 0px));
+  padding: var(--hero-top) var(--page-padding) calc(var(--hero-foot) + var(--dissolve-apron, 0px));
+  text-align: center;
+}
+/* Over its top corners: the way back to the shelf, and where on the shelf this is. */
+.release-hero_bar {
+  position: absolute;
+  inset: var(--page-padding) var(--page-padding) auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0.5rem 0;
+  color: var(--theme-soft);
+}
+.release-hero_back {
+  position: relative;
+  z-index: var(--z-raised);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  color: var(--theme-text);
+}
+.release-hero_back i {
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  transform: rotate(45deg);
+}
+.release-hero_title {
+  max-width: 100%;
+  padding: 0 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+/* Under a section's heading: a rule from edge to edge, then small labels and what they name, in a row that wraps. */
+.credits {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem 1.25rem;
+  width: 100%;
+  padding: 0.85rem 0.5rem 0;
+}
+.credits > .divider {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.credit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+.credit_label {
+  flex: none;
+  color: var(--theme-soft);
+}
+.credit_value {
+  font-size: 1.125rem;
+  min-width: 0;
+}
+/*
+ * Its foot is cut along a living line, over the picture of who made the record (components/detail/dissolve.ts,
+ * which writes the lengths): the sheet grows an apron below its foot for the line to fall into, what stands on
+ * it keeps above where the line rests (`--dissolve-rest`), and it is paper all through. It is clipped, so what
+ * it raises stays under the discs.
+ */
+.release-hero[data-dissolve] {
+  z-index: var(--z-paper);
+  background: var(--theme-bg);
+  contain: paint;
+}
+.release-hero_rows {
+  width: 100%;
+  margin-top: 1.5rem;
+}
+/*
+ * Where the disc stands (the 3D stage puts it there). On a phone it is all there is at the head's foot, and its
+ * own foot may reach a little into where the line rises; on a wide screen it is a frame with four corner marks,
+ * the disc as large as the room allows and the buttons under it, clear of the line.
+ */
+.release-hero_stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  padding: 1.5rem 0 calc(var(--dissolve-rest, 2.5rem) * 0.6);
+}
+/* Drawn flat (no 3D stage), the disc is part of the sheet: all of it keeps above the line. */
+.experience[data-no-stage] .release-hero_stage {
+  padding-bottom: calc(var(--dissolve-rest, 2rem) + 0.5rem);
+}
+.release-hero_stage > .plus,
+.release-hero_actions {
+  display: none;
+}
+.release-hero_slot {
+  width: min(50vw, 28svh);
+  aspect-ratio: 1;
+}
+.release-hero_actions {
+  position: relative;
+  z-index: var(--z-raised);
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.9rem 1.75rem;
+}
+/* On a phone the buttons are on the picture below; with no picture to follow, they stay. */
+.release-hero[data-solo] .release-hero_actions {
+  display: flex;
+  padding-top: 1.25rem;
+}
+.detail-row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.55rem 0.5rem 0.45rem;
+  text-align: left;
+}
+.detail-row > .divider {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.detail-row .eyebrow {
+  flex: none;
+  color: var(--theme-soft);
+}
+.detail-row_value {
+  font-size: 1.125rem;
+  text-align: right;
+  min-width: 0;
+}
+.detail-row_value a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 0.5px;
+}
+
+/*
+ * A frame ruled across: five rules at even steps down it, words standing on some of them and a button hanging
+ * from one (components/detail/ruled.ts stands the lines along their rules, and writes the frame in). `--rule` is
+ * the rule a thing is on, 1 to 5 from the top; `--ruled-length` is how long the frame is.
+ */
+.ruled {
+  --ruled-pad: 1rem;
+  --ruled-step: calc((var(--ruled-length) - var(--ruled-pad) * 2) / 5);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: var(--ruled-length);
+  padding: var(--ruled-pad) var(--page-padding);
+}
+.ruled_row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: 0;
+}
+.ruled [data-on="1"] {
+  --rule: 1;
+}
+.ruled [data-on="2"] {
+  --rule: 2;
+}
+.ruled [data-on="3"] {
+  --rule: 3;
+}
+.ruled [data-on="4"] {
+  --rule: 4;
+}
+.ruled [data-on="5"] {
+  --rule: 5;
+}
+/* The text is a box over the whole frame, and each of its lines is placed in it. */
+.ruled_text {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* A line: its baseline a little above its rule. Until it has been stood somewhere along it, in the middle. */
+.ruled_line {
+  position: absolute;
+  top: calc(var(--ruled-pad) + var(--ruled-step) * (var(--rule) - 0.5));
+  left: 50%;
+  width: max-content;
+  line-height: 1em;
+  white-space: nowrap;
+  transform: translate(-50%, calc(-1em * var(--line-baseline, 0.86) - 0.1em + var(--line-rise, 0em)));
+}
+/* Stood: at its place, or, coming out to it from the frame's middle, short of it by what is left of the way. */
+.ruled_text[data-set] .ruled_line {
+  left: var(--line-x, 0px);
+  transform: translate(
+    calc(var(--line-travel, 0px) * (var(--travelled, 0) - 1)),
+    calc(-1em * var(--line-baseline, 0.86) - 0.1em + var(--line-rise, 0em))
+  );
+}
+/* What hangs from a rule, in the middle of it. */
+.ruled_button {
+  position: absolute;
+  inset: calc(var(--ruled-pad) + var(--ruled-step) * (var(--rule) - 0.5)) 0 auto;
+  z-index: var(--z-raised);
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
+}
+/* Under a finger the button answers from a little outside itself: as drawn it is lower than a fingertip is wide. */
+@media (pointer: coarse) {
+  .ruled_button .button {
+    position: relative;
+  }
+  .ruled_button .button::after {
+    position: absolute;
+    inset: -0.625rem -0.75rem;
+    content: "";
+  }
+}
+
+/*
+ * The singer or the band. Their picture, a screen long, lies under the head's foot, which gives way to it; it
+ * is ruled across, their name stands on the rules, and the button that plays the record hangs from one. Under it,
+ * on the page's grey: a line about the record, where else to hear it, and what else of theirs the shelves hold.
+ */
+.release-artist {
+  /* How far above the head's foot the ruled frame begins: nothing, unless that foot gives way. */
+  --artist-rise: 0px;
+  position: relative;
+}
+/* Drawn up beneath the head, to where its line can never be higher. */
+.release-hero[data-dissolve] + .release-artist {
+  --artist-rise: 7.6svh;
+  margin-top: calc(-1 * (var(--dissolve-apron, 0px) + var(--dissolve-lead, 0px)));
+}
+.release-artist_frame {
+  --ruled-length: 96svh;
+  /* On a picture the words are the paper's white, lighter than the dark theme's: a picture can be light too. */
+  --theme-text: var(--color-white);
+  position: relative;
+  /* The picture starts where the line can first be; its rules, `--artist-rise` above the head's foot. */
+  padding-top: calc(var(--dissolve-lead, 0px) - var(--artist-rise));
+  overflow: clip;
+  background: #111;
+}
+.release-artist_img {
+  position: absolute;
+  inset: -10% 0;
+  width: 100%;
+  height: 120%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  will-change: transform;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+/* Dimmed: what is written on it is light. */
+.release-artist_img[data-in] {
+  opacity: 0.6;
+}
+/*
+ * The record's cover standing in for them: its middle rather than where a face would be, and dimmer, since
+ * covers are often light.
+ */
+.release-artist_img[data-cover] {
+  object-position: 50% 50%;
+}
+.release-artist_img[data-cover][data-in] {
+  opacity: 0.5;
+}
+/* A scan too small to be shown this large: out of focus (and wider than the frame, so the blur's edge is outside it). */
+.release-artist_img[data-soft] {
+  inset: -10%;
+  width: 120%;
+  max-width: none;
+  filter: blur(1.2vw);
+}
+/* No picture to show: the name on the dark, in less room. */
+.release-artist_frame[data-empty] {
+  --ruled-length: 62svh;
+}
+.release-artist_listen {
+  --rule: 1;
+}
+.release-artist_body {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem var(--page-padding) 2.5rem;
+}
+.release-artist_about {
+  padding-inline: 0.5rem;
+}
+.release-artist_summary {
+  max-width: 28ch;
+}
+.release-artist_links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem 1.5rem;
+  padding-top: 1.5rem;
+}
+.release-artist_also {
+  margin-top: 4rem;
+}
+/* A small label at each end of a line. */
+.release-artist_bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.5rem 0.6rem;
+  color: var(--theme-soft);
+}
+
+/* The tracklist, set the way the page's head is: a heading over its credits, then a row to a track. */
+.release-tracks {
+  position: relative;
+  padding: 3.5rem var(--page-padding);
+  text-align: center;
+}
+.release-tracks_head {
+  padding-bottom: 2rem;
+}
+.release-tracks_title {
+  padding: 0 0.5rem 1.1rem;
+  overflow-wrap: anywhere;
+}
+.release-tracks_actions {
+  display: flex;
+  justify-content: center;
+  padding-top: 1.75rem;
+}
+/* A row and, at its end, the way to add its track to the queue. */
+.track-row {
+  position: relative;
+}
+.track-row > .track {
+  padding-right: 3.25rem;
+}
+.track_add {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  color: var(--theme-soft);
+  cursor: pointer;
+  transition: color var(--duration-fast) linear;
+}
+.track_add svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: currentColor;
+  transition: scale var(--duration-hover) var(--ease-elastic);
+}
+.track_add:active svg {
+  scale: 0.8;
+}
+.track_add[disabled] {
+  visibility: hidden;
+}
+/* Over the plate of the row that is pressed, or playing, it is light. */
+.track:active + .track_add,
+.track[aria-current="true"] + .track_add {
+  color: rgb(242 242 242 / 0.75);
+}
+.track {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem 1fr auto;
+  align-items: baseline;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.7rem 0.5rem 0.6rem;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--duration-fast) linear;
+}
+.track > .divider {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.track::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-black);
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+  transition: transform var(--duration-ui) var(--ease-ui);
+}
+.track > :not(.divider) {
+  position: relative;
+}
+.track_no,
+.track_time {
+  color: var(--theme-soft);
+  transition: color var(--duration-fast) linear;
+}
+.track_time {
+  font-size: 0.875rem;
+}
+.track_title {
+  display: block;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.track_artists {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--theme-soft);
+  transition: color var(--duration-fast) linear;
+}
+/* The advisory mark Spotify puts beside a track: a small boxed E after its title. */
+.track_flag {
+  display: inline-block;
+  margin-left: 0.55em;
+  padding: 0.12em 0.36em 0.06em;
+  border: 0.5px solid currentColor;
+  font-size: 0.625rem;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  vertical-align: 0.22em;
+  color: var(--theme-soft);
+  transition: color var(--duration-fast) linear;
+}
+/* A disc's name over its first track, on a record of several. Its height is fixed: while the tracks are read the
+   list keeps as much room for each name that is still to come. */
+.track-disc {
+  display: flex;
+  align-items: flex-end;
+  height: 3.5rem;
+  padding: 0 0.5rem 0.7rem;
+  color: var(--theme-soft);
+  text-align: left;
+}
+/* A track Spotify won't play: listed, not pressed. */
+.track[data-held] > :not(.divider) {
+  opacity: 0.42;
+}
+/* A row whose track is still being read holds its place: a bar where the title will stand. The bar sits on the
+   title's own line, so the row is exactly as tall as it will be with one line of title in it. */
+.track:disabled,
+.release-tracks--plain .track {
+  cursor: default;
+  pointer-events: none;
+}
+.track_wait {
+  display: inline-block;
+  height: 0.55em;
+  vertical-align: 0.08em;
+  background: currentColor;
+  opacity: 0.12;
+}
+.release-tracks_failed {
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  padding: 2rem 0.5rem 0.5rem;
+}
+/* The list a browser without scripts is given (components/detail/PlainTracks.tsx): the page's last part, so it
+   ends clear of the header where that is a dock at the screen's foot. */
+.release-tracks--plain {
+  padding-bottom: 8rem;
+}
+.release-tracks_more {
+  padding: 1.5rem 0.5rem 0;
+  color: var(--theme-soft);
+}
+/* The small print at the list's foot: a copyright line may be long, and turns under itself rather than push its
+   label off the row. */
+.release-tracks_print {
+  padding-top: 2rem;
+}
+.release-tracks_print .detail-row_value {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.track[aria-current="true"] {
+  color: var(--color-white);
+}
+.track[aria-current="true"]::before {
+  transform: none;
+  animation: plate-jitter 0.4s steps(1, end);
+}
+.track[aria-current="true"] :is(.track_no, .track_time, .track_artists, .track_flag) {
+  color: rgb(242 242 242 / 0.65);
+}
+.track:active::before {
+  transform: none;
+}
+.track:active {
+  color: var(--color-white);
+}
+@media (hover: hover) and (pointer: fine) {
+  .track:hover {
+    color: var(--color-white);
+  }
+  .track:hover::before {
+    transform: none;
+  }
+  .track:hover :is(.track_no, .track_time, .track_artists, .track_flag) {
+    color: rgb(242 242 242 / 0.65);
+  }
+  .track:hover + .track_add {
+    color: rgb(242 242 242 / 0.75);
+  }
+  .track_add:is(:hover, :focus-visible) {
+    color: var(--theme-text);
+  }
+  .track[aria-current="true"] + .track_add:is(:hover, :focus-visible) {
+    color: var(--color-white);
+  }
+  .track_add:is(:hover, :focus-visible) svg {
+    scale: 1.2;
+  }
+}
+/* Three bars that bounce on the track that is playing. */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.7rem;
+}
+.eq i {
+  width: 2px;
+  height: 100%;
+  background: currentColor;
+  transform-origin: 50% 100%;
+  animation: eq 0.9s ease-in-out infinite;
+}
+.eq i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.eq i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+.eq[data-paused] i {
+  animation-play-state: paused;
+}
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* The page's end: the next release waits there, its name standing on the rules of a frame (`.ruled`). */
+.scroll-next {
+  position: relative;
+}
+.scroll-next_frame {
+  --ruled-length: 85svh;
+  overflow: clip;
+}
+/* Over its top corners: what waits there, and whose it is. */
+.scroll-next_bar {
+  position: absolute;
+  inset: var(--ruled-pad) calc(var(--page-padding) + 0.5rem) auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--theme-soft);
+}
+/* Where the next disc stands: far larger than the frame, so that only its top comes up into it, cut by the screen's foot. */
+.scroll-next_slot {
+  position: absolute;
+  left: 50%;
+  top: 78%;
+  width: min(108vw, 120svh);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.scroll-next_link {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  cursor: pointer;
+}
+.scroll-next_hint {
+  position: absolute;
+  inset: auto 0 calc(var(--dock-space) + 1.25rem);
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--color-white);
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+.scroll-next_meter {
+  width: 5rem;
+  height: 2px;
+  background: rgb(255 255 255 / 0.3);
+}
+.scroll-next_meter i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform: scaleX(var(--push, 0));
+  transform-origin: 0 50%;
+}
+
+/* An address the shelves don't hold. */
+.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  min-height: 100svh;
+  padding: 2rem 1.5rem var(--dock-space);
+  text-align: center;
+}
+.missing p {
+  max-width: 22rem;
+  color: var(--theme-soft);
+}
+
+@media (min-width: 992px) {
+  .release-hero {
+    --hero-length: 100svh;
+    --hero-top: 6rem;
+    --hero-foot: var(--page-padding);
+  }
+  .release-hero_title {
+    max-width: 82rem;
+    padding-bottom: 0.25rem;
+  }
+  .release-hero_rows {
+    margin-top: 0.75rem;
+  }
+  .release-hero_stage {
+    justify-content: center;
+    gap: 1.25rem;
+    margin-top: 2.5rem;
+    /* The buttons end above where the line rests. */
+    padding: 1.5rem 0.5rem calc(var(--dissolve-rest, 0px) + 1rem);
+  }
+  .experience[data-no-stage] .release-hero_stage {
+    padding-bottom: calc(var(--dissolve-rest, 0px) + 1rem);
+  }
+  .release-hero_stage > .plus {
+    display: block;
+  }
+  .release-hero_actions {
+    display: flex;
+  }
+  .release-hero[data-solo] .release-hero_actions {
+    padding-top: 0;
+  }
+  .release-hero_slot {
+    flex: 1 1 0;
+    width: auto;
+    min-height: 9rem;
+    max-height: 26rem;
+  }
+  .release-hero[data-dissolve] + .release-artist {
+    --artist-rise: 21svh;
+  }
+  .release-artist_frame {
+    --ruled-length: 124svh;
+  }
+  .release-artist_frame[data-empty] {
+    --ruled-length: 80svh;
+  }
+  .release-artist_listen {
+    --rule: 3;
+  }
+  .release-artist_body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 2rem;
+    align-items: start;
+    padding-bottom: 5rem;
+  }
+  .release-artist_also {
+    margin-top: 0;
+  }
+  /* The head has this one. */
+  .release-artist_release {
+    display: none;
+  }
+  .release-tracks {
+    padding-block: 5rem;
+  }
+  .scroll-next_frame {
+    --ruled-length: 124svh;
+  }
+  .scroll-next_slot {
+    width: min(130vw, 120svh);
+  }
+}
+
+/* ------------------------------------------------------------------ The player's sheet */
+
+/*
+ * The full player (components/player/PlayerSheet.tsx): five black strips over the page, and on them the CD
+ * player in its frame, the track, the timeline, a player's own controls, and a foot of four cells. Its other pane
+ * is the queue: beside the player on a wide screen, in its place on a narrow one.
+ */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  visibility: hidden;
+  pointer-events: none;
+  touch-action: pinch-zoom;
+  color: var(--color-grey);
+  --sheet-soft: rgb(214 211 209 / 0.62);
+  --sheet-rule: rgb(214 211 209 / 0.38);
+}
+.sheet[data-open] {
+  visibility: visible;
+  pointer-events: auto;
+}
+.sheet_strips {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+.sheet_strips i {
+  /* A hair wider than its column: no seams between strips. */
+  margin-inline: -0.5px;
+  background: var(--color-black);
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+}
+.sheet_inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 1rem calc(0.25rem + env(safe-area-inset-bottom, 0px));
+  --cd-hole: var(--color-black);
+}
+.sheet_top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.sheet_meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding-top: 0.35rem;
+}
+.sheet_meta .eyebrow {
+  color: var(--sheet-soft);
+}
+.sheet_meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet_close {
+  flex: none;
+  padding: 0.35rem 0 0.35rem 1rem;
+  font-size: 1rem;
+  cursor: pointer;
+}
+/* The two panes. On a narrow screen they share one place, and one fades for the other. */
+.sheet_body {
+  flex: 1;
+  display: grid;
+  min-height: 0;
+}
+.sheet_now,
+.sheet_queue {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  transition:
+    opacity var(--player-pane) linear,
+    visibility 0s;
+}
+@media (max-width: 991px) {
+  .sheet[data-pane="queue"] .sheet_now,
+  .sheet[data-pane="now"] .sheet_queue {
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, var(--player-pane);
+  }
+}
+.sheet_stage {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  padding: 0.9rem 0 1rem;
+}
+/* Where the 3D player stands (components/player/Deck.tsx), marked at its corners as a release's disc is on its
+   page. A drag across it turns the player a little. */
+.sheet_frame {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  color: var(--sheet-soft);
+  touch-action: none;
+}
+/* With no 3D player to stand there, a disc drawn flat. */
+.sheet_cd {
+  width: min(70vw, 38svh, 30rem);
+}
+.experience[data-deck] .sheet_cd {
+  display: none;
+}
+.sheet_track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-bottom: 0.9rem;
+}
+/* A long title takes two lines, and no more: the player keeps its room. */
+.sheet_title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.sheet_artist {
+  overflow: hidden;
+  font-size: 1.125rem;
+  color: var(--sheet-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet_notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding: 0.9rem 1rem;
+  background: var(--color-grey);
+  color: var(--color-black);
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.sheet_notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sheet_notice a,
+.sheet_notice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.8rem 0.5rem;
+  background: var(--color-black);
+  color: var(--color-white);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.sheet_notice svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: currentColor;
+}
+.sheet_notice [data-quiet] {
+  background: none;
+  color: var(--color-black);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.6);
+}
+.sheet_times {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 0.45rem;
+  font-size: 0.75rem;
+  color: var(--sheet-soft);
+}
+/* A player's own controls: shuffle, back, play, on, repeat. */
+.sheet_buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.2rem;
+  margin-inline: -0.6rem;
+}
+.sheet_buttons .icon-button[data-main] {
+  width: 4.875rem;
+  height: 4.875rem;
+  border-radius: 50%;
+  background: var(--color-grey);
+  color: var(--color-black);
+}
+.sheet_buttons .icon-button[data-main] svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+/* What is set and stays set (shuffle, repeat): faint while it is off, with a dot under it while it is on. */
+.icon-button[data-toggle] {
+  position: relative;
+  opacity: 0.5;
+  transition:
+    transform var(--duration-hover) var(--ease-elastic),
+    opacity var(--duration-fast) linear;
+}
+.icon-button[data-toggle]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0.4rem;
+  width: 0.3rem;
+  height: 0.3rem;
+  margin-left: -0.15rem;
+  border-radius: 50%;
+  background: currentColor;
+  scale: 0;
+  transition: scale var(--duration-ui) var(--ease-bounce);
+}
+.icon-button[data-toggle][aria-pressed="true"] {
+  opacity: 1;
+}
+.icon-button[data-toggle][aria-pressed="true"]::after {
+  scale: 1;
+}
+.icon-button[data-toggle][disabled] {
+  opacity: 0.3;
+}
+
+/* The sheet's foot: the queue, the sound, the release's page and the way out, a cell each under a hairline. */
+.sheet_foot {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 0.6rem;
+  border-top: 0.5px solid var(--sheet-rule);
+}
+.sheet_sound {
+  display: contents;
+}
+.sheet_cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 0;
+  height: 3.75rem;
+  color: var(--sheet-soft);
+  cursor: pointer;
+  transition: color var(--duration-fast) linear;
+}
+.sheet_cell svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
+  transition: scale var(--duration-hover) var(--ease-elastic);
+}
+.sheet_cell .eyebrow {
+  white-space: nowrap;
+}
+.sheet_cell:active svg {
+  scale: 0.82;
+}
+.sheet_cell[aria-pressed="true"] {
+  color: var(--color-white);
+}
+.sheet_cell[disabled] {
+  opacity: 0.3;
+  pointer-events: none;
+}
+span.sheet_cell {
+  cursor: default;
+}
+/* The pane that is shown is marked the way the played part of a track is: a thicker rule on the hairline. */
+.sheet_cell[data-for="queue"]::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform var(--duration-ui) var(--ease-ui);
+}
+.sheet_cell[data-for="queue"][aria-pressed="true"]::before {
+  transform: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sheet_cell:is(:hover, :focus-visible) {
+    color: var(--color-white);
+  }
+  .sheet_cell:is(:hover, :focus-visible) svg {
+    scale: 1.14;
+  }
+}
+
+/* The queue: what is on, what was queued, and the rest of what the player plays from, under a label each. */
+.sheet_queue {
+  padding-top: 0.5rem;
+}
+.sheet_list {
+  flex: 1;
+  min-height: 0;
+  margin-inline: -0.5rem;
+  padding: 0 0.5rem 1.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sheet-rule) transparent;
+}
+.sheet_list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-inline: 0.5rem;
+  padding: 1.75rem 0 0.6rem;
+  border-bottom: 0.5px solid var(--sheet-rule);
+  color: var(--sheet-soft);
+}
+.sheet_list-head:first-child {
+  padding-top: 0.6rem;
+}
+h3.sheet_list-head,
+.sheet_list-head h3 {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet_list-clear {
+  flex: none;
+  margin-block: -0.5rem;
+  padding: 0.5rem 0 0.5rem 1rem;
+  color: var(--color-grey);
+  cursor: pointer;
+}
+.sheet_list-empty {
+  padding: 0.9rem 0.5rem 0.25rem;
+  color: var(--sheet-soft);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.queue-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+.queue-row::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.5rem 0;
+  border-top: 0.5px solid rgb(214 211 209 / 0.2);
+}
+.queue-row_main {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+  flex: 1;
+  min-width: 0;
+  padding: 0.65rem 0.5rem 0.6rem;
+  text-align: left;
+  transition: color var(--duration-fast) linear;
+}
+button.queue-row_main {
+  cursor: pointer;
+}
+/* Pressed, a row takes a plate, as a track does on its release's page: light here, where the page is dark. */
+button.queue-row_main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-grey);
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+  transition: transform var(--duration-ui) var(--ease-ui);
+}
+.queue-row_main > * {
+  position: relative;
+}
+.queue-row_cd {
+  width: 2.5rem;
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.3);
+}
+.queue-row_text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+.queue-row_title,
+.queue-row_artists {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue-row_title {
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+.queue-row_artists,
+.queue-row_time {
+  font-size: 0.875rem;
+  color: var(--sheet-soft);
+  transition: color var(--duration-fast) linear;
+}
+.queue-row[aria-current="true"] .queue-row_title {
+  color: var(--color-white);
+}
+.queue-row_remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  color: var(--sheet-soft);
+  cursor: pointer;
+  transition: color var(--duration-fast) linear;
+}
+.queue-row_remove svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: currentColor;
+  transition: scale var(--duration-hover) var(--ease-elastic);
+}
+.queue-row_remove:active svg {
+  scale: 0.8;
+}
+button.queue-row_main:active {
+  color: var(--color-black);
+}
+button.queue-row_main:active::before {
+  transform: none;
+}
+button.queue-row_main:active :is(.queue-row_artists, .queue-row_time) {
+  color: rgb(0 0 0 / 0.6);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.queue-row_main:hover {
+    color: var(--color-black);
+  }
+  button.queue-row_main:hover::before {
+    transform: none;
+  }
+  button.queue-row_main:hover :is(.queue-row_artists, .queue-row_time) {
+    color: rgb(0 0 0 / 0.6);
+  }
+  .queue-row_remove:is(:hover, :focus-visible) {
+    color: var(--color-white);
+  }
+  .queue-row_remove:is(:hover, :focus-visible) svg {
+    scale: 1.25;
+  }
+}
+
+/* The timeline: a hairline, the played part thicker, a square handle to drag. */
+.timeline {
+  position: relative;
+  height: 2.125rem;
+  cursor: pointer;
+  touch-action: none;
+}
+.timeline_rule,
+.timeline_fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+}
+.timeline_rule {
+  border-top: 0.5px solid currentColor;
+  opacity: 0.6;
+}
+.timeline_fill {
+  height: 2px;
+  margin-top: -1px;
+  background: currentColor;
+  transform: scaleX(var(--p, 0));
+  transform-origin: 0 50%;
+}
+.timeline_handle {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--p, 0) * 100%);
+  width: 0.6rem;
+  height: 0.6rem;
+  margin: -0.3rem 0 0 -0.3rem;
+  background: currentColor;
+  transition: transform var(--duration-ui) var(--ease-bounce);
+}
+.timeline[data-dragging] .timeline_handle {
+  transform: scale(1.7);
+}
+/* How loud, set the same way: only where there is room and a pointer for it. */
+.timeline--volume {
+  display: none;
+}
+
+/* A wide screen: the player and the queue side by side, and the foot a row with the sound's rule in it. */
+@media (min-width: 992px) {
+  .sheet_inner {
+    padding: 1.5rem 2rem 0.75rem;
+  }
+  .sheet_body {
+    grid-template-columns: minmax(0, 1fr) 29rem;
+    column-gap: 2.5rem;
+  }
+  .sheet_now,
+  .sheet_queue {
+    grid-area: auto;
+  }
+  .sheet_now {
+    align-items: center;
+  }
+  .sheet_now > * {
+    width: 100%;
+    max-width: 44rem;
+  }
+  .sheet_now > .sheet_stage {
+    max-width: none;
+  }
+  .sheet_track {
+    align-items: center;
+    text-align: center;
+  }
+  .sheet_queue {
+    padding: 0 0 0 2rem;
+    box-shadow: inset 0.5px 0 0 var(--sheet-rule);
+  }
+  .sheet_foot {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+  .sheet_cell {
+    flex-direction: row;
+    gap: 0.6rem;
+    height: 3.5rem;
+    padding-inline: 0.75rem;
+  }
+  .sheet_cell[data-for="queue"],
+  span.sheet_cell {
+    display: none;
+  }
+  .sheet_sound {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-right: auto;
+    margin-left: -0.75rem;
+  }
+  .timeline--volume {
+    display: block;
+    width: 9rem;
+  }
+}
+
+/* ------------------------------------------------------------------ The first load */
+
+/*
+ * A shelf's first load (components/home/Preloader.tsx): a count that its script moves about the screen, round the
+ * first disc, and on a wide screen a line at each side. Nothing of it shows until that script has set it up.
+ */
+.preloader {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-preloader);
+  /* The notch's share of each side: the script reads these back, to keep the count clear of it. */
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  color: var(--theme-text);
+  pointer-events: none;
+}
+.preloader:not([data-live]) {
+  visibility: hidden;
+}
+/* Laid out half its own height from the screen's top, in the middle; its script moves it from there. */
+.preloader_count {
+  position: absolute;
+  top: 0.5em;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+  will-change: transform;
+}
+/* A cell is a letter's or a figure's mask: it unfolds to let one in, and folds on it. Its shell is what the disc
+   pushes out at the end. */
+.preloader_cell {
+  display: block;
+  flex: none;
+  height: 1em;
+  overflow: clip;
+}
+.preloader_shell {
+  display: block;
+  height: 1em;
+  overflow: clip;
+  will-change: transform;
+}
+/* A drum: the figures one under another, rolled to the one that shows. */
+.preloader_drum,
+.preloader_glyph {
+  display: block;
+  line-height: 1;
+  white-space: pre;
+  will-change: transform;
+}
+.preloader_left,
+.preloader_right {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+  translate: 0 -50%;
+  will-change: transform;
+}
+.preloader_left {
+  left: calc(var(--page-padding) + env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+  text-align: left;
+}
+.preloader_right {
+  right: calc(var(--page-padding) + env(safe-area-inset-right, 0px));
+  align-items: flex-end;
+  text-align: right;
+}
+.preloader_side-line {
+  overflow: clip;
+}
+.preloader_side-text {
+  display: block;
+  line-height: 1;
+  will-change: transform;
+}
+.preloader_years {
+  display: flex;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+}
+/* A phone has no room at its sides. */
+@media (max-width: 767px) {
+  .preloader_left,
+  .preloader_right {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Less motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .grain,
+  .toast,
+  .shelf_more i,
+  .eq i,
+  .cd[data-spinning] .cd_art,
+  .nav_loading-spinner,
+  .nav_index-link .nav_index-plate,
+  .nav_index-link .nav_index-inner {
+    animation: none;
+  }
+  .nav,
+  .nav_bg,
+  .nav_list,
+  .nav_label-word,
+  .nav_label-count,
+  .nav_chevron,
+  .nav_dot,
+  .nav_dropdown,
+  .nav_scrollbar,
+  .nav_overlay,
+  .nav_account,
+  .nav_account::before,
+  .nav_connect,
+  .page-scrollbar,
+  /* Open, each of these is given its pace again by a rule that outranks the plain name above: named as they are there. */
+  .nav[data-menu-status="open"] .nav_bg,
+  .nav[data-menu-status="open"] .nav_list,
+  .nav_toggle[aria-expanded="true"] .nav_chevron,
+  .nav[data-menu-status="open"] .nav_dropdown,
+  .nav[data-menu-status="open"] .nav_scrollbar:not([data-nav-scrollbar="disabled"]),
+  .nav[data-menu-status="open"] .nav_overlay,
+  .dock-player[data-on],
+  .nav[data-menu-status="open"] .dock-player,
+  .nav_find::after,
+  .nav_filter,
+  .nav_filter::after,
+  .nav_sort::after,
+  .nav_sort-way,
+  .nav_chip,
+  .dock-player,
+  .dock-player_deck,
+  .dock-player_key svg,
+  .sheet_now,
+  .sheet_queue,
+  .sheet_cell svg,
+  .sheet_cell[data-for="queue"]::before,
+  .icon-button[data-toggle]::after,
+  button.queue-row_main::before,
+  .queue-row_remove svg,
+  .queue-button,
+  .track_add svg,
+  .hover-text > span,
+  .hover-text::after,
+  .button,
+  [data-hover] {
+    transition-duration: 0.01s;
+  }
+  .button:is(:hover, :focus-visible, :active) :is(.button_rule, .button_mask) {
+    animation: none;
+  }
 }

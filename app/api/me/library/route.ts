@@ -1,0 +1,41 @@
+import { connection } from "next/server";
+import type { ApiItem } from "@/lib/api/contracts";
+import { isApiError } from "@/lib/api/errors";
+import { problem } from "@/lib/api/problem";
+import { NO_LIBRARY, readLibrary } from "@/lib/data/library";
+import type { Library } from "@/lib/music/types";
+import { clearTokens, isSecure, visitorToken } from "@/lib/spotify/session";
+
+const NO_STORE = { headers: { "Cache-Control": "private, no-store" } };
+const answer = (data: Library) => Response.json({ data } satisfies ApiItem<Library>, NO_STORE);
+
+/*
+ * GET /api/me/library: the signed-in visitor's albums, songs, last listens and where they left off, read from
+ * Spotify with their token. `connected: false` (and empty shelves) when they aren't signed in. It belongs to
+ * one visitor: never cached, by the server or by anything in between. 403 `SPOTIFY_ACCOUNT_REFUSED` when Spotify
+ * won't let their account use the app, and they are signed out.
+ */
+export async function GET(request: Request) {
+  // One visitor's answer, made when they ask: never at build time.
+  await connection();
+  try {
+    const session = await visitorToken(isSecure(request));
+    if (!session) return answer(NO_LIBRARY);
+    return answer(await readLibrary(session.accessToken));
+  } catch (e) {
+    // Spotify no longer takes the token (the visitor removed the app): they are signed out here too.
+    if (isApiError(e) && e.unauthorized) {
+      await clearTokens();
+      return answer(NO_LIBRARY);
+    }
+    // Spotify takes the token but not the account: a Personal-tier app lets in its owner and the accounts added in
+    // its User Management only (docs/api.md). Signed out here too, or every page would ask again; the page says why.
+    if (isApiError(e) && e.status === 403) {
+      console.error("[api] Spotify refused the visitor's account, who is signed out:", e.message);
+      await clearTokens();
+      return problem(403, "Forbidden", "Spotify does not let this account use this site", "SPOTIFY_ACCOUNT_REFUSED");
+    }
+    console.error("[api] the visitor's library could not be read:", e instanceof Error ? e.message : e);
+    return problem(502, "Bad Gateway", "Spotify did not answer", "SPOTIFY_UNAVAILABLE");
+  }
+}
