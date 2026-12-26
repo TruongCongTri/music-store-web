@@ -11,8 +11,9 @@ function parse(body: unknown): ShuffleRequest | null {
 }
 
 /*
- * PUT /api/player/shuffle: shuffles what the browser's own player plays from, or puts it back in its order.
- * Spotify reads the command from the address alone.
+ * PUT /api/player/shuffle: shuffles what the device named plays from (the browser's own player, or another of the
+ * visitor's devices that the page follows), or puts it back in its order. Spotify reads the command from the
+ * address alone.
  */
 export function PUT(request: Request) {
   return playerCommand(

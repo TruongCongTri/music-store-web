@@ -35,6 +35,19 @@ export interface Copyright {
   text: string;
 }
 
+/**
+ * A picture of a record other than its cover: a scan of its back, its disc, its booklet. The stand-in has them for
+ * some of its records (lib/mock-api, public/covers/more). Spotify gives a record one picture, its cover, and a
+ * track none of its own, so a release read from Spotify has none.
+ */
+export interface Picture {
+  url: string;
+  /** What it shows: `back`, `disc`, `booklet`, `obi`, `tray`, `liner`, `poster` or `panel`. */
+  kind: string;
+  width: number;
+  height: number;
+}
+
 /** An album or a song: one disc on a shelf, one page. */
 export interface Release {
   kind: Kind;
@@ -53,6 +66,8 @@ export interface Release {
   /** The cover, largest first: on the disc and on its page. `coverSmall` for lists. */
   cover: string;
   coverSmall: string;
+  /** What else there is to see of it, for its page; empty for anything read from Spotify (see `Picture`). */
+  pictures: Picture[];
   /** A song's length; an album's, as the sum of its tracks' (0 when it has more tracks than it came with). */
   durationMs: number;
   /** An album's number of tracks; a song's is 1, or as many as its single has when it came with its other sides. */

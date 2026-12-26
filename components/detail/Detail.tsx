@@ -16,6 +16,7 @@ import { shelfOf, SITE } from "@/lib/site";
 import { ArtistSection } from "./ArtistSection";
 import { dissolve } from "./dissolve";
 import { Credit, DetailRow } from "./parts";
+import { Pictures } from "./Pictures";
 import { ScrollNext, type ScrollNextHandle } from "./ScrollNext";
 import { Tracklist } from "./Tracklist";
 
@@ -23,8 +24,8 @@ import { Tracklist } from "./Tracklist";
  * A release's page. Its head: the title, its credits under a rule, rows from one edge of the page to the other
  * (parts.tsx), and the place its disc flies to (`data-disc-slot="hero"`); on a wide screen that place is a frame
  * with the buttons in it and the head fills the screen, on a phone the head has two thirds of it and the buttons
- * are on the picture below. Then the singer or the band, the tracklist, and, at the page's end, the next
- * release. The head is a sheet of paper lying on the singer's picture, and its foot gives way to it along a line
+ * are on the picture below. Then the singer or the band, what there is to see of the record, the tracklist,
+ * and, at the page's end, the next release. The head is a sheet of paper lying on the singer's picture, and its foot gives way to it along a line
  * that is never still (dissolve.ts). Mounted afresh for every release, so each writes itself in.
  */
 export function Detail({ release, next }: { release: Release; next: Release | null }) {
@@ -156,6 +157,7 @@ export function Detail({ release, next }: { release: Release; next: Release | nu
       </header>
 
       <ArtistSection release={release} />
+      <Pictures release={release} />
       <Tracklist release={release} />
       {next ? <ScrollNext next={next} ref={end} /> : null}
     </article>

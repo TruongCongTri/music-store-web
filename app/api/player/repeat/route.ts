@@ -13,8 +13,9 @@ function parse(body: unknown): RepeatRequest | null {
 }
 
 /*
- * PUT /api/player/repeat: what the browser's own player repeats: the track that is on, the album or list it is
- * played from, or nothing. Spotify reads the command from the address alone.
+ * PUT /api/player/repeat: what the device named repeats (the browser's own player, or another of the visitor's
+ * devices that the page follows): the track that is on, the album or list it is played from, or nothing. Spotify
+ * reads the command from the address alone.
  */
 export function PUT(request: Request) {
   return playerCommand(

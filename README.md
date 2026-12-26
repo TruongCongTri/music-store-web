@@ -70,6 +70,7 @@ in the player, play opens the player's sheet on "Your Spotify session has ended"
 | --- | --- |
 | `SPOTIFY_CLIENT_ID` | Visitors can log in. A logged-in visitor's saved albums and songs become the two shelves; "Recently played" and "Continue listening" come from their account. |
 | `NEXT_PUBLIC_SITE_URL` | The site's public address: canonical links, the sitemap, and where the sign-in comes back to. |
+| `LYRICS` | Unset, the player's sheet can show the words of a song that Spotify plays, read from LRCLIB (see "The player", and its caveats). `off`, set before the build: it can't, and LRCLIB is asked nothing. |
 
 What to know before trying it:
 
@@ -112,11 +113,14 @@ What to know before trying it:
   whether Spotify says it plays, the record's copyright lines (© and ℗) and its barcode, and for a song its
   place on its album and its recording code (ISRC). See "A release's page". What Spotify's own pages show and
   its API doesn't give is not there: how often something was played, an artist's followers, monthly listeners
-  and genres, credits, lyrics (`docs/api.md` lists what was read, and when).
+  and genres, credits, a song's moving picture, more pictures of a record than its cover, lyrics (`docs/api.md`
+  lists what was read, and when). A song's words are shown in the player all the same, from somewhere else
+  ("The player").
 
 ## Deploying
 
-The site is one Next.js app: no database, and no service but Spotify. Wherever it runs:
+The site is one Next.js app: no database, and no service but Spotify and, for a song's words, LRCLIB (unless
+`LYRICS=off`). Wherever it runs:
 
 1. **Its address.** Set `NEXT_PUBLIC_SITE_URL` to the public address (`https://…`, no slash at the end) before
    building: the pages' canonical links, the sitemap and the sign-in's way back are written with it. On Vercel
@@ -128,13 +132,16 @@ The site is one Next.js app: no database, and no service but Spotify. Wherever i
    the preview.
 3. **The settings** of `.env.example`, in the host's environment, for the build and the server alike:
    `SPOTIFY_CLIENT_ID` (no secret: the sign-in is PKCE). `SPOTIFY_API_TIMEOUT_MS`, if set, is a number of
-   milliseconds.
+   milliseconds. `LYRICS=off` leaves a song's words out; read "A song's words" in `docs/api.md` before
+   putting a site that shows them in front of the public.
 4. **Node.js 20.9 or later**, which Next.js 16.5 asks for.
 
 **On Vercel** nothing more is needed. The build prerenders every page with the demo shelf, which is part of the
 app, so neither a build nor a page made again asks Spotify anything, however often the site is deployed.
 Spotify is asked only for a visitor who has logged in, with their own token: their library, what they played,
-an artist of one of their records (which only their browser keeps), and the music.
+an artist of one of their records (which only their browser keeps), and the music. LRCLIB is asked only when
+a logged-in visitor asks to see the words of a song that Spotify plays, by the server, with the song's names
+and length and the site's name and address.
 
 **On a server of your own** (`npm run build`, then `npm run start` behind an https proxy), set
 `NEXT_PUBLIC_SITE_URL`, or have the proxy pass on the address the visitor used (`X-Forwarded-Host` and
@@ -183,6 +190,13 @@ there was none to be had: the archive holds no cover for 22 of those albums (com
 mostly) nor for those songs, and of *L-R Trax* only a narrow strip. They wear the drawn cover. The artwork
 belongs to the labels and artists who published it, not to this project: settle that before putting a site
 with these files in front of the public.
+
+**More of a record than its front.** For 56 records (51 albums, 5 songs) the archive also has scans of the
+back, the disc, the booklet, the obi strip or the tray: 111 of them, four to a record at most, fetched once on
+27 December 2026 and kept under `public/covers/more` as WebP of 640 px at most (3.3 MB), listed in the same
+`covers.json` under `more`. A release's page shows them after its cover ("A release's page"). Scans too small
+to show (under 300 px) and narrow strips (a spine) were left out, which is why some records have fewer than the
+archive does. The same goes for these as for the sleeves: they are their publishers'.
 
 **Where it comes from.** The lists of records are those of English Wikipedia's two discography pages (titles,
 dates, labels), each record paired with its entry on [MusicBrainz](https://musicbrainz.org/), which gives the
@@ -405,8 +419,16 @@ Four parts, set and sized after the reference's page for a film (both pages were
   frame.
 - **About it**, on the page's grey: a sentence in large type saying whose release this is, who else is on it and
   how many more of theirs the shelf holds; for what comes from Spotify, links to the artist and to the release
-  there (**Artist**, **Spotify**); and four of their other releases as rows, the nearest to this one in time.
-  Then the **tracklist**: its heading and credits (tracks, runtime, by) and the tracks (any track plays; the
+  there (**Artist**, **Spotify**); and four of their other releases as rows, each with its sleeve at its head,
+  the nearest to this one in time. Then **the pictures** (`components/detail/Pictures.tsx`): what there is to
+  see of the release, a square frame each, numbered and named, in a row that is thumbed along on a phone and
+  stands side by side on a wide screen. First the cover, whole and flat (everywhere else it is printed on a
+  disc). For a demo record, the scans there are of its back, its disc and its booklet ("The demo shelf"); for a
+  song that is on an album with a sleeve of its own, that sleeve, which leads to the album. For a release from
+  Spotify, which has one picture of a record and none of a track, the picture of each artist it credits (four
+  at most), each leading to that artist on Spotify, as the cover leads to the release there; an artist Spotify
+  has no picture of keeps a frame that says so. Nothing is cut to fit a frame, and every frame is there, at its
+  size, before its picture comes, so nothing under them moves. Then the **tracklist**: its heading and credits (tracks, runtime, by) and the tracks (any track plays; the
   one playing shows an equaliser). A record of several discs names each over its first track, where the
   numbers start again. A track with an advisory wears Spotify's boxed **E**; one Spotify says it won't
   play is dimmed, says "Not available" and can't be pressed. A song that came with its single's
@@ -451,7 +473,8 @@ outside itself.
   no longer hold what it played: play then starts the record again from where it was, rather than resume and
   fail. A player that drops is waited for (8 s) and otherwise replaced, and so is one Spotify no longer knows,
   so pressing play again plays without a reload. Spotify's own words go to the console (`[player]`); the
-  visitor is told in the site's (`docs/api.md`, "Playing").
+  visitor is told in the site's (`docs/api.md`, "Playing"). The music can also be on another of the visitor's
+  devices, which the page then follows ("Where it plays", below).
 - `demo:…` → **the synthesiser** (`lib/player/demoEngine.ts`): a tune made from the track's id, so each demo
   track always sounds the same. A signed-in visitor, who expects Spotify, is told so the first time one plays
   ("A demo record, so a synthesiser plays it…", for six seconds).
@@ -486,8 +509,9 @@ head fills as the track goes. That small player is a likeness drawn in CSS, to t
 **The sheet** (`components/player/PlayerSheet.tsx`) is the player in full: five black strips rise over the
 page, and the CD player stands on them in 3D. Under it are the track, the timeline (to drag, or to step with
 the arrow keys), and what a player has on its face: shuffle, back, play, next, repeat. At the sheet's foot:
-the queue, the sound (mute, and on a wide screen how loud; a phone has buttons of its own for that), the
-release's page, and **Eject**, which takes the disc out and puts the player away. The queue is the sheet's
+the queue, the sound (mute, and on a wide screen how loud; a phone has buttons of its own for that), the device
+it plays on, a song's words, the release's page, and **Eject**, which takes the disc out and puts the player
+away. The queue is the sheet's
 other pane, beside the player on a wide screen and in its place on a phone: what is on, what was queued, then
 the rest of what is being played from, and, when Spotify will go on after that with picks of its own, a line
 that says so (they are not listed: nobody asked for them). Tracks queued together (an album's) stand under its
@@ -496,7 +520,11 @@ Spotify, a track
 queued in another of the visitor's Spotify apps is listed as Spotify will play it, and can be taken out too; a
 track the page didn't ask for is shown as itself ("Playing from Spotify", with its album). A row goes straight to
 its track: any row on the demo shelf, and with Spotify a row of the release being played from (Spotify can be
-asked for one of those again, but not sent to a place in its queue). In
+asked for one of those again, but not sent to a place in its queue). A row that was pressed is seen to have
+been: the list goes back to its head, where that track now stands as the one that is on, and its row is lit
+for a moment and a half (a light plate under it, its ink turned dark), its bars waiting low until it plays; on
+a phone, where a press is over before a pressed row could show, that is the only sign there is. A row that
+can't be gone to answers a press with a word ("Spotify plays this in its turn…"). In
 the sheet the player leans to a pointer over it, and a drag turns it round a little. **Hide** or Escape shuts
 the sheet. What went wrong is said in the
 sheet with what to do about it: log in, play again, or open in Spotify (not Premium, Spotify not yet letting the
@@ -504,6 +532,42 @@ shop play for want of its owner's Premium, unsupported browser, or a release Spo
 which nothing is asked of it). An album
 whose first track is withheld starts on the first that plays. The disc of whatever is playing turns on the
 shelf and on its page.
+
+**Where it plays** (`components/player/DeviceChoice.tsx`; Spotify Connect). The foot's **Device** cell lists
+this browser and the visitor's other devices that are open just now: their phone's app, a computer's, a
+speaker. A press on one moves what is playing there, as it was, and a word says so ("Now on Kitchen."). The
+page then follows that device: it asks Spotify every few seconds what the account plays, and shows it (the
+title, the time, the disc turning); what is pressed here (pause, next, back, a place in the track, how loud,
+shuffle, repeat, another record, the queue) is sent to that device. Music the visitor takes over in one of
+their own apps is followed the same way while it plays there, and comes back to the tab when they bring it
+back, choose **This browser**, or play a demo record. A device that takes no commands from other apps is
+listed and can't be chosen. What Spotify says it won't do just now is not offered: no going back from an
+advertisement or about in it, no shuffling what it won't shuffle. A podcast's episode or an advertisement that
+Spotify plays is shown as what it is. On an iPhone, where a page can't set how loud Spotify's player is, the
+sound's cell is not offered.
+
+**A song's words** (`components/player/Lyrics.tsx`). The foot's **Lyrics** cell puts the words of the song
+where the CD player stands: the line being sung is lit and kept at the same height, what was sung is fainter
+and what is to come fainter still, and a press on a line goes to it. Moved by hand, they are left where they
+were put for four seconds, then follow again. They follow the track's own clock, so they also follow a device
+the page is following. Spotify gives an app no lyrics, so these are read from [LRCLIB](https://lrclib.net), a
+free catalogue its users keep, by this site's server (`GET /api/lyrics`), and only when a visitor asks to see
+them: some songs have none there ("No words were found for this one."), some only words nobody timed, which
+are shown as they are and don't follow, and an instrumental says that it is one. Under them: "Words from
+LRCLIB, not from Spotify". Only Spotify's tracks are looked up: the demo shelf's are a synthesiser's tunes, and
+the cell is there and can't be pressed for them. Before a site with this on is put in front of the public,
+read "A song's words" in `docs/api.md`: lyrics are their writers', LRCLIB states no licence for them, and
+Spotify's developer policy has two lines that may be read against showing another service's content in time
+with its music. `LYRICS=off` leaves the cell out.
+
+**The light behind the player** (`components/player/Backdrop.tsx`). Spotify's own apps show a short moving
+picture behind a song (its "Canvas"); Spotify gives an app no way to have it (`docs/api.md`, read on 27
+December 2026), and the ways round that break its terms. So the sheet has a light of its own instead: three
+soft pools of the cover's colours (read from the cover in the browser, `lib/player/palette.ts`), going slowly
+round one another behind the player for as long as the music plays, each track starting them somewhere else.
+It is the player's, not the queue's: on a wide screen it stops where the queue begins, on a phone it goes when
+the queue takes the player's place. Paused, it holds still. It is not the artist's picture of the song, and
+shows nothing of the cover's drawing, which Spotify's design rules keep whole and still.
 
 **The CD player** (`components/three/deckParts.ts`) is a likeness of FiiO's DM15 portable CD player, the white
 one with the AKM converters, built from FiiO's own figures and pictures ([its page](https://www.fiio.com/DM15),
@@ -630,6 +694,12 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
   no larger than the player's own disc, and lies level.
 - **Eject**: the lid opens, the disc leaves, the lid shuts; the sheet, if it is open, shuts 1.4 s after, and the
   plate goes 2.6 s after, once the player is back on it.
+- **In the sheet** (timed by `MOTION.player`). The CD player fades for a song's words, and for the queue on a
+  phone, in 0.35 s; the 3D one is as faint as the frame it stands in. The words move under the line being sung
+  in 0.6 s; nothing about a line changes but its colour, so no line shifts another. The light behind the player
+  takes 38 s to go once round, and a new cover's colours come in over the old in 1.2 s; it is drawn small (48 by
+  80) and stretched, and only while it moves. A pressed row of the queue is lit for 1.5 s: the plate rises under
+  it, holds and sinks.
 - **Reduced motion**: no count, no flights, no smooth scrolling. Pages and discs are simply in place; the
   header changes without sliding; the shelf's loops and the push's line are drawn once and hold still; a
   release's cover ends in a straight foot, and the picture under it stands ruled and named from the start; the
@@ -637,7 +707,9 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
   head of a release's page is simply written, and the next title's lines stand at their places from the start;
   buttons change at once, without the shudder; the wheel still steps the shelf, one disc at a time, without the
   glide. A shelf narrowed is simply the row that is left. The CD player simply has the new disc, or none:
-  nothing flies, the sheet covers the page at once, and Eject shuts it and puts the plate away at once.
+  nothing flies, the sheet covers the page at once, and Eject shuts it and puts the plate away at once. In the
+  sheet the light behind the player stands still, a song's words step to the line being sung without sliding,
+  and a pressed row's plate is there and then is not, without rising or sinking.
 
 ## Where things live
 
@@ -646,23 +718,24 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `app/(store)/layout.tsx` | Reads the shop's shelf and mounts the persistent experience. |
 | `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` | What a page says when it breaks (try again, or back to the shelves; what went wrong is the log's), and when an address is nobody's. |
 | `app/(store)/page.tsx`, `songs/page.tsx`, `album/[id]/page.tsx`, `song/[id]/page.tsx` | Metadata and structured data for each address (`lib/metadata.ts`, `lib/structuredData.ts`). Release pages are prerendered from the shelf; `[id]` is a release's name, or its id. |
-| `app/api/auth/*`, `app/api/me/library`, `app/api/albums/[id]`, `app/api/artists/[id]`, `app/api/player/*`, `app/api/art/[id]` | This site's routes: the sign-in, the visitor's library, an album of the shop's shelf with its tracks, an artist, the commands to Spotify's player (`play`, `queue`, `shuffle`, `repeat`), the cover drawn for a demo record that has no sleeve. |
-| `public/covers/album`, `public/covers/song` | The demo shelf's sleeves, by record: `<name>.webp` and a small `<name>-s.webp`. Served to be kept a day (`headers` in `next.config.ts`). |
+| `app/api/auth/*`, `app/api/me/library`, `app/api/albums/[id]`, `app/api/artists/[id]`, `app/api/player/*`, `app/api/lyrics`, `app/api/art/[id]` | This site's routes: the sign-in, the visitor's library, an album of the shop's shelf with its tracks, an artist, what Spotify's player is asked and told (`play`, `pause`, `resume`, `next`, `previous`, `seek`, `volume`, `queue`, `shuffle`, `repeat`, `transfer`, and the reads `state` and `devices`), a song's words, the cover drawn for a demo record that has no sleeve. |
+| `public/covers/album`, `public/covers/song`, `public/covers/more` | The demo shelf's sleeves, by record: `<name>.webp` and a small `<name>-s.webp`; and, under `more`, the other scans of a record (`<name>-<n>.webp`). Served to be kept a day (`headers` in `next.config.ts`). |
 | `components/home/Experience.tsx` | The orchestrator: what is on the shelves, which release is in front, the first load, and how each crossing is staged. |
 | `components/home/*` | The shelf's panel, the highlights, the header (`Nav.tsx`), its Index (`NavIndex.tsx`) and its account (`NavAccount.tsx`), the first load's count (`Preloader.tsx`), smooth scrolling and the page's scrollbar (`PageScrollbar.tsx`), and the shop's context with what is kept of the order and of how each shelf is narrowed (`store.ts`). |
-| `components/detail/*` | A release's page: head, artist, tracklist, the next release. `parts.tsx` holds the credit and the row the head and the tracklist are set with; `dissolve.ts` draws the living edge at the head's foot; `ruled.ts` cuts a name into lines, stands them along a frame's rules and writes the frame in; `PlainTracks.tsx` is an album's tracks for a browser without scripts. |
-| `components/player/*` | The plate of what is playing (`DockPlayer.tsx`), the sheet and its queue (`PlayerSheet.tsx`), the choice of where in the queue a press puts what it is for (`QueueChoice.tsx`), and what tells the 3D CD player what the site's player is doing (`Deck.tsx`). |
+| `components/detail/*` | A release's page: head, artist, pictures (`Pictures.tsx`), tracklist, the next release. `parts.tsx` holds the credit and the row the head and the tracklist are set with; `dissolve.ts` draws the living edge at the head's foot; `ruled.ts` cuts a name into lines, stands them along a frame's rules and writes the frame in; `PlainTracks.tsx` is an album's tracks for a browser without scripts. |
+| `components/player/*` | The plate of what is playing (`DockPlayer.tsx`), the sheet and its queue (`PlayerSheet.tsx`), the choice of where in the queue a press puts what it is for (`QueueChoice.tsx`), the choice of the device it plays on (`DeviceChoice.tsx`), a song's words (`Lyrics.tsx`), the light behind the player (`Backdrop.tsx`), and what tells the 3D CD player what the site's player is doing (`Deck.tsx`). |
 | `components/three/DiscScene.ts` | The 3D stage: the row, the row dealt again when its shelf is narrowed, the flights, the pointer, the wheel, the first load's rise and fan, and the warm-up that compiles its shaders ahead of the first frame. `discParts.ts` builds a disc, `discSurface.ts` draws what its faces are made of (grain, scratches, the data side's rings) and the studio it mirrors, `covers.ts` loads covers into textures, `quality.ts` picks a tier for the device, `scribble.ts` draws the loops and the push's line, `wheelSteps.ts` turns a wheel's stream into steps. |
 | `components/three/DeckScene.ts` | The player's own 3D stage, over everything: the CD player in its three places (on the plate, over it, in the sheet), its lid, its little screen, and the discs put in and taken out. `deckParts.ts` builds the player, `deckRoute.ts` is the way a disc takes round its lid, `studio.ts` is the camera and the lights the two stages share, and the room the player mirrors. |
 | `components/transitions/*`, `lib/pageTransition.ts` | Links that leave with an animation (`PageLink`, `useGo`), and the hand-over to the router. |
 | `components/ui/*` | Button, the flat CSS disc (`Cd`), icons. |
 | `lib/api/endpoints.ts`, `contracts.ts` | Every endpoint in one place, and the shapes Spotify answers with. `docs/api.md` describes each call. |
 | `lib/api/http.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts` | The server's client (timeouts, retries, paging), its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes. |
-| `lib/data/*` | The server's reads: the shop's shelf (the stand-in's, cached), a visitor's library (never cached), artists. |
+| `lib/data/*` | The server's reads: the shop's shelf (the stand-in's, cached), a visitor's library (never cached), artists, and a song's words (LRCLIB's, cached). |
+| `lib/lyrics/map.ts` | LRCLIB's answer turned into the lines the sheet shows: timed, untimed, or none. |
 | `lib/spotify/*` | Spotify's shapes turned into the shop's (`map.ts`), the visitor's session (`session.ts`), and what every command to the visitor's player goes through (`command.ts`). |
-| `lib/mock-api/*` | The stand-in: the snapshot of records (`catalogue.json`, read by `seeds.ts`), which of them has a sleeve under `public/covers` (`covers.json`), the cover drawn for the rest (`art.ts`), and the same paths Spotify answers. |
+| `lib/mock-api/*` | The stand-in: the snapshot of records (`catalogue.json`, read by `seeds.ts`), which of them has a sleeve under `public/covers`, and which other scans (`covers.json`), the cover drawn for the rest (`art.ts`), and the same paths Spotify answers. |
 | `lib/music/*` | The shop's own shapes, the orders a shelf can stand in (`sort.ts`), whose each record is (`credits.ts`), what a shelf can be narrowed by and how that is written into an address (`filter.ts`), the names releases go by in their addresses (`slug.ts`), and how many tracks an album comes with (`tracks.ts`). |
-| `lib/player/*` | The player (`store.ts`), its two engines, the order of play the synthesiser goes by (`sequence.ts`), and what this browser remembers of its listening. |
+| `lib/player/*` | The player (`store.ts`), its two engines, the order of play the synthesiser goes by (`sequence.ts`), what Spotify was given of the queue (`spotifyQueue.ts`), a track nobody asked for here shown as itself (`foreign.ts`), a cover's colours (`palette.ts`), and what this browser remembers of its listening. |
 | `lib/scribble.ts` | The line drawn as if by hand, which the 3D stage bends its loops and the push's line along. |
 | `lib/motion.ts`, `lib/gsap.ts`, `lib/reveal.ts`, `lib/media.ts` | The motion profile, GSAP's set-up, the reveal vocabulary (`data-split`, `data-line`, `data-rule`, `data-pop`, `data-button`, `data-fade`), and the two media queries the scripts ask about (the dock's layout, a pointer that can hover). |
 
@@ -1220,6 +1293,102 @@ noting no request) passed. Not run: Spotify itself. Whether a new play empties i
 picks of its own is taken from the owner's report and from what its apps do, not from its reference, which says
 nothing of it; and how much is heard of a track passed over because another was put before it depends on a real
 connection, as it does for one taken out.
+
+**Spotify's other devices, and what its player won't do** (27 December 2026). The owner asked that the player use
+everything Spotify's player offers a Premium account's app, what was already here included. Its reference was read
+again for all of it, the Web Playback SDK's and each of the player's commands (`docs/api.md`, "Read on 27 December
+2026"), and what was missing was added: the visitor's other devices and a move of the music to one (Spotify
+Connect), the page then following that device and sending it what is pressed here; music taken over in another of
+the visitor's apps, followed the same way; what Spotify says it won't do just now, not offered, and a refusal said
+in passing; the volume read back from the player, and its cell not offered where a page can't set it; a podcast's
+episode and an advertisement, shown as what they are; and what another app starts on this device, named as
+Spotify's. Saving a record to the visitor's library is left out: it needs a scope the login doesn't ask for
+(`docs/api.md`, "What of Spotify's player the site doesn't use"). A browser walk drove the page against the
+stand-in for Spotify's player and a pretend Spotify on the server that keeps a visitor's devices as the reference
+describes them: a phone, speakers, one that takes no commands from other apps, one with nothing to ask for it by,
+one that goes away, each with its own volume. Its 238 checks passed at 390×844 with touch and with reduced motion,
+and its 233 at 1440×900 (there the first run failed one, the walk's own: it allowed a drag of the volume five
+requests, and a drag that took longer under load made six, a quarter of a second apart as meant; the limit now
+follows the drag's length). They showed: the devices listed over the foot's cell, on the screen and on one foot
+however long the list, this browser first and marked, a device that can't be chosen listed and never asked for,
+and nothing of the sheet moving for it; with no other device open, how one comes to be there, and a list that
+can't be read saying so; a move to the phone asked once, "Now on Pretend Phone.", the sheet and the plate saying
+where, and the music never shown as stopped on the way; then pause, play, next, back, a place in the track,
+shuffle, repeat and the volume each sent to the phone and none to the tab's own player, the phone asked what it is
+doing every few seconds and no more; the music brought back to the tab; a take-over in another app followed by
+itself, and one paused there not followed; a device that went away shown paused and said ("Kitchen is no longer
+there. Press play to listen here."), play then starting here from about where it was; "Spotify won't do that just
+now." for what it refuses in passing, the device left alone for a while when Spotify asks the page to slow down,
+and the refusal for an account without Premium explained in the sheet; back, next, the timeline, shuffle and
+repeat not offered where Spotify's player says it won't, and repeat going past the kind it refuses; the volume as
+another app set it, a followed device's own, and no cell for the sound where a device's volume isn't to be set or
+an iPhone's player doesn't take it; something started elsewhere on this device named "Playing from Spotify", with
+Spotify's own list after it; an episode and an advertisement named as such, an advertisement with no going on,
+back or about in it, and neither written among what was listened to; another record and the queue given to the
+device that is followed, a track at a time; and **Eject** or a demo record pausing that device first. On the same
+build the walks from before passed again: the queue's (100 checks at the three settings; a row for a queued track
+is now a button that only explains, as the next entry says), the player after a page sits idle (50 at the three)
+and the signed-out shelf (29 at two sizes, the preload that refuses anything bound for Spotify noting no request);
+the sign-in's are under the next entry. The typecheck, the lint and the build passed. Not run: Spotify itself, a
+second real device and a real iPhone. The stand-in follows Spotify's reference; only Spotify can show how soon its
+own player lets go of music moved away (the walk ran it letting go at once and late), what it says it won't do and
+when, how a real phone's volume reads, and how long a move takes over a real connection.
+
+**A song's words, a light behind the player, a pressed row, and more pictures** (27 December 2026). The owner
+asked for the short video Spotify shows behind a song, for lyrics that follow the song, for a sign that a row of
+the queue was pressed, and for more of a record's pictures on its page. Spotify gives an app neither that video
+(its "Canvas") nor lyrics, and has one picture of a record and none of a track (`docs/api.md`, "Read on 27
+December 2026"). So the sheet has a light of its own, made of the cover's colours; the words are LRCLIB's, read by
+the site's server; a pressed row is lit at the list's head; and a release's page shows its cover whole and, for
+the stand-in's records, the scans there are of its back, its disc and its booklet, for Spotify's, each artist it
+credits ("The player" and "A release's page" above). A browser walk drove all four against the stand-in for
+Spotify's player and a pretend LRCLIB on the server whose words were invented: no request left the machine and no
+real lyrics were read. Its 116 checks passed at 390×844 with touch and with reduced motion, and its 112 at
+1440×900. The words: nothing asked of LRCLIB until they were asked for; shown where the CD player stood, nothing
+of the sheet moving for them; all 38 lines, a stretch without singing as one; "Words from LRCLIB, not from
+Spotify"; LRCLIB asked once, for that recording, and told the site's name, version and address and nothing of the
+visitor; the site's own answer `private`; the line being sung lit, what was sung fainter and what is to come
+fainter still, and kept at the same height as the words moved under it; moved by hand, left where they were put
+while the song went on, then following again; a press on a line going to it, Spotify's player asked for that
+place; the CD player given its place back. Words nobody timed were shown as they are and said so; an instrumental
+and a song LRCLIB doesn't have said so (asked for by its recording, then by its title); a failure was said, with
+**Try again**, and kept by nobody; a title marked "- Remastered 2011" was searched without the mark and the
+recording nearest in length taken; a wait LRCLIB asked for was kept; a second visit was answered from what the
+server keeps, LRCLIB not asked; and a visitor not logged in (401), a request with no title, a name too long or no
+length (400) were refused without LRCLIB being asked. The light: nothing drawn while the sheet is shut; a picture
+of 48 by 80 stretched over the sheet in the cover's colours, moving while the music plays, holding and drawing
+nothing when paused, and standing still with reduced motion (three strokes, and no more); gone under the queue on
+a phone and ending where the queue begins on a wide screen; another record's colours for another record; the same
+on the demo shelf, where the words' cell is there and can't be pressed. The pressed row: the track named at the
+list's head within a third of a second and lit for about a second, a light plate under dark ink (with reduced
+motion there and then not, without rising), its bars waiting until it plays; the list back at its head and the row
+where the row before it was; pressed again, lit again; a track that came on by itself not lit; and a queued row
+answering "Spotify plays this in its turn: it can’t be sent straight to a track in its queue." with nothing else
+changing. The pictures: every frame there before any picture had come, the cover first, then the scans, counted
+and numbered, each the file the shelf lists, whole in a square frame, nothing under them moving as they came;
+"Scans from the Cover Art Archive"; a row to thumb along on a phone, the page no wider for it; a record with only
+its cover claiming no scans; a song showing its own scans and its album's sleeve, which leads to the album; each
+record under "Also on the shelf" with its sleeve; and for a record of Spotify's, the cover leading to it on
+Spotify and a frame for each artist before any was read, their pictures leading to them on Spotify, one that
+Spotify has no picture of keeping its frame ("No picture"). Between runs the walk's own mistakes were put right
+(it had taken a cell's padding beyond the foot's edge for a cell off the foot, read the colours before any line
+was sung, compared a centred title's width between two tracks, and compared a still canvas with its first reading,
+which Chrome changes by a step in a few values as it moves the canvas to memory), and each run now names its
+tracks its own way, since a second run found the first one's words kept by the server, as they are meant to be. On
+a build made with `LYRICS=off` (9 checks at both sizes) the foot had no cell for the words and the page nothing of
+them, the light was on all the same, `GET /api/lyrics` answered 404 `LYRICS_OFF` to anybody, and LRCLIB was asked
+nothing. The owner's `.env.local` now names the deployed site as `NEXT_PUBLIC_SITE_URL`, and a build made with it
+sends a sign-in back there, not to the server under test: on it the walk of a login that lapses passed 8 of its 9
+checks, the ninth being where the sign-in returns, and the two sign-in walks stopped at that return, their request
+refused by the walk. So the three were run on the build with `LYRICS=off`, made with that address emptied, and
+passed (9, 27 for the header's account, 15 for a signed-in visitor), the pretend Spotify asked only for the
+visitor. The typecheck, the lint and the build (292 pages, the preload that refuses anything bound for Spotify or
+LRCLIB loaded in each of its processes and noting no request) passed; the build was then made again as the owner's
+settings make it, and on that one the devices' walk at 1440×900 (233 checks), this walk at 390×844 (116) and the
+signed-out shelf at 390×844 (29) passed once more. Not run: Spotify itself, and LRCLIB itself, so not whether its
+answers are as its documentation says, how many of a real library's songs have timed words there, or how long it
+takes; the reading of a cover's colours from Spotify's picture host (recorded as allowed on 23 December 2026: were
+it refused, the sheet would stay black); and a real phone.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

@@ -1,8 +1,9 @@
 # Spotify's API, as the web uses it
 
 What music-store-web reads from Spotify, how it calls it, what it caches, how a visitor signs in, and how a
-song is started. The paths are in `lib/api/endpoints.ts` and the shapes in `lib/api/contracts.ts`. This
-document and those two files describe the same contract.
+song is started; and the one thing it reads from somewhere else, a song's words. The paths are in
+`lib/api/endpoints.ts` and the shapes in `lib/api/contracts.ts`. This document and those two files describe
+the same contract.
 
 ## Status: the shop's shelf is the stand-in's; Spotify is asked only for a visitor who has logged in
 
@@ -76,6 +77,18 @@ single's own sleeve, failing that the sleeve of the album the song is a track of
 songs have a sleeve of their own. They are scans from the [Cover Art Archive](https://coverartarchive.org/),
 found by each record's release group on MusicBrainz, fetched once on 24 December 2026 and written again as
 WebP; the site calls the archive for nothing. The README's "The sleeves" says which records have none.
+
+**What else there is to see of a record** (27 December 2026): for 56 of them (51 albums and 5 songs), scans of
+the back, the disc, the booklet and the like, from the same archive: 111 in all, four to a record at most, as
+`public/covers/more/album/<name>-<n>.webp` and `public/covers/more/song/<name>-<n>.webp` (640 px at most).
+`covers.json` lists them under `more`: `{ "albums": { "<name>": [[what, width, height], …] }, "songs": … }`, in
+the order of the files' numbers, `what` being `back`, `disc`, `booklet`, `obi`, `tray`, `liner`, `poster` or
+`panel`. They are no part of what the stand-in answers as Spotify, whose album has one picture, its cover:
+`standInPictures` (`lib/mock-api/index.ts`) hands them to `lib/data/catalog.ts`, which puts them on the
+release (`pictures`), and a release's page shows them after its cover. They were taken from the archive's
+listings of each record's releases and fetched once, on 27 December 2026, then written again as WebP; a scan
+under 300 px on its shorter side, or more than 2.4 times as long as it is wide (a spine, a strip), was left
+out. The site calls the archive for none of this either.
 
 ## Spotify's rules this is built to
 
@@ -211,8 +224,10 @@ the changelog), for a player that goes on and back, shuffles, repeats and queues
   (`track`, `context` or `off`), in the address, each with an optional `device_id`; both need
   `user-modify-playback-state` and Premium.
 - **Going on and back** have endpoints as well (`POST /me/player/next` and `/previous`, `PUT /me/player/pause`).
-  The site calls none of them: the SDK's own player in the page does the same (`nextTrack`, `previousTrack`,
-  `togglePlay`, `seek`, `setVolume`) with no request to this site's server.
+  For music that plays in the tab the site calls none of them: the SDK's own player in the page does the same
+  (`nextTrack`, `previousTrack`, `pause`, `resume`, `seek`, `setVolume`) with no request to this site's server.
+  Since 27 December 2026 it calls them for music it has moved to another of the visitor's devices, which the
+  SDK can't reach ("Playing", "On another device").
 - **What the SDK's player says of itself** (`WebPlaybackState`): the track that is on, whether it is paused and
   where it is, `shuffle`, `repeat_mode` (0 nothing, 1 what it plays from, 2 the track), what it won't do just
   now (`disallows`), and the tracks either side of the one that is on (`track_window`; of those to come it
@@ -319,6 +334,92 @@ access tiers), when the shop's shelf stopped being read from Spotify (see "Statu
   that day ("Missing/invalid/expired access token"). The shelf is the stand-in's by the site's choice, not by a
   rule of Spotify's that these pages state.
 
+Read on 27 December 2026 (the Web Playback SDK's reference; the reference's pages for each of the player's
+fifteen endpoints; the pages on scopes, on API calls and on rate limits; the changelogs of February, March, May,
+July and December 2026), for everything Spotify's player offers a Premium account, and what of it the site
+uses:
+
+- **The SDK's player** is made with `name`, `getOAuthToken`, `volume` and `enableMediaSession`, and has
+  `connect`, `disconnect`, `addListener` (`on`), `removeListener`, `getCurrentState`, `setName`, `getVolume`,
+  `setVolume`, `pause`, `resume`, `togglePlay`, `seek`, `previousTrack`, `nextTrack` and `activateElement`. It
+  has nothing to start a given record with, to queue a track, or to move the music to another device: those
+  are the Web API's. Its events are `ready`, `not_ready`, `player_state_changed` (which "may be also executed
+  in random intervals"), `autoplay_failed` and four errors (initialization, authentication, account, playback).
+- **What its state says** (`WebPlaybackState`): `context` (the address of what it plays from, and
+  `metadata`), `disallows` (`pausing`, `peeking_next`, `peeking_prev`, `resuming`, `seeking`, `skipping_next`,
+  `skipping_prev`), `paused`, `position`, `repeat_mode`, `shuffle` and `track_window`. A track there has `uri`,
+  `id`, `type` (`track`, `episode` or `ad`), `media_type`, `name`, `is_playable`, `album` and `artists`.
+- **On an iPhone the volume is not a page's to set**: the reference says that it can't be set from JavaScript
+  there, and that reading it always gives 1.
+- **The Web API's player has fifteen endpoints**, none of them taken away by any of those changelogs. Five
+  read: `GET /me/player` (what plays, and where), `GET /me/player/devices`, `GET /me/player/currently-playing`,
+  `GET /me/player/recently-played` and `GET /me/player/queue`. Ten command: `PUT /me/player` (move the music
+  to a device), `PUT /me/player/play` (start something; with no body, go on with what was on), `PUT
+  /me/player/pause`, `POST /me/player/next`, `POST /me/player/previous`, `PUT /me/player/seek?position_ms=`,
+  `PUT /me/player/repeat?state=`, `PUT /me/player/volume?volume_percent=`, `PUT /me/player/shuffle?state=` and
+  `POST /me/player/queue?uri=`. Every command is for Premium accounts, needs `user-modify-playback-state`,
+  takes an optional `device_id`, and answers 204, 401, 403 or 429.
+- **`GET /me/player`** takes `market` and `additional_types` (the kinds of item the client takes besides a
+  track: `episode`), and answers `device`, `repeat_state`, `shuffle_state`, `smart_shuffle`, `context`,
+  `timestamp`, `progress_ms`, `is_playing`, `item`, `currently_playing_type` (`track`, `episode`, `ad` or
+  `unknown`) and `actions.disallows`, whose names are `interrupting_playback`, `pausing`, `resuming`, `seeking`,
+  `skipping_next`, `skipping_prev`, `toggling_repeat_context`, `toggling_shuffle`, `toggling_repeat_track` and
+  `transferring_playback`. The reference doesn't say what each keeps from, beyond its name.
+- **`PUT /me/player`** takes `device_ids`, a list of exactly one device, and `play` (true: it plays there;
+  false or left out: it stays as it was, playing or paused).
+- **A device** (`GET /me/player/devices`) is `id` (which may be null), `is_active`, `is_private_session`,
+  `is_restricted` (it takes no Web API commands), `name`, `type` (a computer, a smartphone, a speaker…),
+  `volume_percent` (which may be null) and `supports_volume`.
+- **No scope beyond those already asked for**: the reads need `user-read-playback-state` (the queue, the
+  devices, what plays) or `user-read-recently-played`, and every command `user-modify-playback-state`.
+- **What a refusal says** (the page on API calls): 403 is "Valid token, but it lacks the required scope, or the
+  action isn't allowed."; 404, "The resource doesn't exist. Verify the ID or URI."; 429, "You've hit a rate
+  limit or quota restriction." The body is `{ "error": { "status", "message" } }`, and "Some error responses
+  include a `reason` field with a machine-readable code (e.g. `QUOTA_EXCEEDED`)". "The `message` and
+  `error_description` text can change, so use them for logs, not for decisions." The reasons a player's command
+  can be refused with are listed nowhere any more, and nothing says what a command answers when the account
+  has no active device. Skipping on or back "can run twice if the first attempt reached Spotify, so don't retry
+  them automatically."
+- **Not there at all**: nothing turns smart shuffle on or off (`smart_shuffle` is only read), and nothing in
+  the player saves the track that is on (that is the library's, `PUT /me/library`, under a scope the site
+  doesn't ask for, `user-library-modify`).
+
+What the site does with each of these is under "Playing"; what it leaves alone, and why, under "What of
+Spotify's player the site doesn't use" there.
+
+Read on 27 December 2026 (the reference's pages for an album, a track and an artist; the Developer Policy,
+"Effective as of 7 January, 2027", and the Developer Terms, "Last Updated: December 8, 2026"; the page on design
+and branding; Spotify's guidelines for artists' Canvas; three threads of its developers' forum), for what else
+of a song Spotify has to show, and whether an app may have it:
+
+- **A record has one picture, and a track none.** An album's `images` are "The cover art for the album in
+  various sizes, widest first."; a track has no picture of its own, only its album's; an artist's are "Images
+  of the artist in various sizes, widest first." There is no back cover, no booklet, no gallery, nothing
+  promotional and nothing that moves. So of a record from Spotify a release's page shows its cover, whole, and
+  the picture of each artist it credits (four at most, `GET /artists/{id}`), each leading to that record or
+  artist on Spotify, as the policy asks of content shown ("must be accompanied by a link back to the applicable
+  album, content or playlist on the Spotify Service").
+- **A song's moving picture is not an app's to show.** What Spotify's own apps show behind a song is its
+  "Canvas": to artists, "an 8-second visual loop that shows in a vertical format to fill the screen", which
+  "appears in the Now Playing View instead of your album artwork". Neither the Web API nor the SDK has it. On
+  the forum: "Although some websites offer to display and download canvas videos, Spotify Web API does not
+  offer this feature."; and, from Spotify: "It's not something that we have available through the API today
+  but I will share your idea with other folks on the API team." The sites that do show it call an endpoint of
+  Spotify's own apps with a token taken from its web player. The site does not: the terms forbid
+  "reverse-engineering" the platform, and the policy says "Do not "crawl" or "scrape", whether manually or by
+  automated means".
+- **A cover is to be left as it is.** The design page: "Don't crop the artwork in any way."; "Don't overlay
+  images or text on top of the artwork. Don't cover the artwork with playback controls."; "Artwork must be kept
+  in its original form. Don't animate or distort it in any way. This includes applying overlays and blurring.";
+  and, for what goes behind it, "Extract artwork color for background" ("If not possible, use Spotify color
+  #191414."). So behind the player the sheet has a light of the cover's colours and nothing of the cover
+  itself ("Playing", "The light behind the player"), and a release's page shows the cover whole. The shop's
+  own idea, a cover printed on a disc that turns, crops it to a circle and moves it: that is older than this
+  reading and at odds with those lines, and is the owner's to weigh.
+- **Spotify gives an app no lyrics.** On the forum, from Spotify: "Unfortunately we do not have a public API
+  offering access to lyrics." What the site shows instead, and what Spotify's rules say of doing so, is under
+  "A song's words".
+
 ## How the web calls the API
 
 - **Only from its server** (`lib/api/http.ts`), with one exception Spotify imposes: its player runs in the
@@ -333,8 +434,10 @@ access tiers), when the shop's shelf stopped being read from Spotify (see "Statu
   the process: a call that comes meanwhile waits out a wait of 8 s or less, and fails at once without asking
   when it is longer. A 429 for a spent quota (`QUOTA_EXCEEDED`), or one asking for more than 8 s, is not tried
   again (`lib/api/http.ts`). A command to the player (the `PUT`
-  that starts playback, shuffle, repeat, a track for the queue) is never tried twice: a second "play" would
-  restart the song, and a second "queue" would queue it again.
+  that starts playback, shuffle, repeat, a track for the queue, and those for a device the page follows: pause,
+  go on, next, back, seek, volume, the move itself) is never tried twice: a second "play" would restart the
+  song, a second "queue" would queue it again, and a second "next" would skip a track, as Spotify's own page
+  on API calls warns.
 - **A try's time limit is handed to `fetch` beside the address** (`fetch(url, { signal })`), never inside a
   `Request`. While a page is drawn, Next.js gives equal `GET`s one shared answer, a refusal included, unless
   the call carries a signal of its own that way; a second try would otherwise be handed the very failure it is
@@ -365,15 +468,22 @@ Base URL `https://api.spotify.com/v1`.
 
 | Call | Token | Scope | Used for | Kept |
 | --- | --- | --- | --- | --- |
-| `GET /artists/{id}` | visitor | none | The singer's or band's name and picture on the page of a release from the visitor's library | only in the visitor's browser, 1 h |
+| `GET /artists/{id}` | visitor | none | The singer's or band's name and picture on the page of a release from the visitor's library; and, among that page's pictures, each artist the release credits (four at most) | only in the visitor's browser, 1 h |
 | `GET /me` | visitor | `user-read-private` | The visitor's name, in the header's account (the picture is read, not shown). A 403 here logs them out (`SPOTIFY_ACCOUNT_REFUSED`) | never |
 | `GET /me/albums` | visitor | `user-library-read` | The albums' shelf, with `added_at` for "Recent" | never |
 | `GET /me/tracks` | visitor | `user-library-read` | The songs' shelf, with `added_at` | never |
 | `GET /me/player/recently-played?limit=50` | visitor | `user-read-recently-played` | "Recently played" (each song once, its latest play; 24 kept) | never |
 | `GET /me/player` | visitor | `user-read-playback-state` | "Continue listening": the song and how far in. 204 when nothing is playing | never |
-| `PUT /me/player/play?device_id=…` | visitor | `user-modify-playback-state` | Starts a release on the browser's player | not applicable |
-| `POST /me/player/queue?uri=…&device_id=…` | visitor | `user-modify-playback-state` | Puts one track at the end of the queue of the browser's player | not applicable |
-| `GET /me/player/queue` | visitor | `user-read-playback-state` | What that player will go on to, for the sheet's list | never |
+| `GET /me/player?additional_types=episode` | visitor | `user-read-playback-state` | What the account is playing and on which device, while the page follows another device, and to find where the music went when the tab's player let go | never |
+| `GET /me/player/devices` | visitor | `user-read-playback-state` | The visitor's devices that are open, for the sheet's choice of where it plays | never |
+| `PUT /me/player` (body `{ device_ids: [one], play? }`) | visitor | `user-modify-playback-state` | Moves what is playing to one of those devices, or back to the tab | not applicable |
+| `PUT /me/player/play?device_id=…` | visitor | `user-modify-playback-state` | Starts a release on the device named: the browser's player, or the device the page follows. With no body, goes on with what that device had paused | not applicable |
+| `PUT /me/player/pause?device_id=…` | visitor | `user-modify-playback-state` | Pauses the device the page follows | not applicable |
+| `POST /me/player/next?device_id=…`, `POST /me/player/previous?device_id=…` | visitor | `user-modify-playback-state` | On and back, on the device the page follows | not applicable |
+| `PUT /me/player/seek?position_ms=…&device_id=…` | visitor | `user-modify-playback-state` | To a place in the track, there | not applicable |
+| `PUT /me/player/volume?volume_percent=…&device_id=…` | visitor | `user-modify-playback-state` | How loud that device is | not applicable |
+| `POST /me/player/queue?uri=…&device_id=…` | visitor | `user-modify-playback-state` | Puts one track at the end of the queue of the device named | not applicable |
+| `GET /me/player/queue` | visitor | `user-read-playback-state` | What the account's player will go on to, for the sheet's list | never |
 | `PUT /me/player/shuffle?state=…&device_id=…` | visitor | `user-modify-playback-state` | Shuffles what it plays from, or puts it back in order | not applicable |
 | `PUT /me/player/repeat?state=…&device_id=…` | visitor | `user-modify-playback-state` | What it repeats: `track`, `context` or `off` | not applicable |
 
@@ -394,7 +504,10 @@ and `lib/spotify` reads Spotify's shapes.
 
 - A **release** is an album or a song: id, title, artists, release date and year, the largest cover and a small
   one, length, tracks, discs, label, copyright lines, a barcode or a recording code, whether Spotify plays it,
-  when it was added, its page here and its page on Spotify.
+  when it was added, its page here and its page on Spotify. Its other **pictures** (`pictures`: an address,
+  what it shows, a width and a height) are always empty when it is made from Spotify's answer, which has one
+  picture of a record; the shop's shelf fills them in for the stand-in's records that have any ("The stand-in's
+  records").
 - A **track** is its id and address, title, artists and length, the disc it is on and its place there
   (`disc_number`, `track_number`), whether it carries an advisory (`explicit`), and whether Spotify plays it:
   not when `is_playable` is false (said only where a market is named) or it has a `restrictions.reason`; a
@@ -419,6 +532,21 @@ and `lib/spotify` reads Spotify's shapes.
   recording code, and not the album's label, copyright lines or barcode, which Spotify sends only with the
   album.
 - An **artist** is a name and the largest picture, or none.
+- A **device** (`DeviceInfo`) is its id, name and type, whether it is the active one, whether Spotify lets
+  another app command it (`restricted`), and its volume (`volumePercent`, null when Spotify gives none;
+  `supportsVolume`, taken to be true unless Spotify says false). A name is cut to 60 characters; an id that
+  isn't letters, digits, `_` and `-` (128 at most) is dropped, and the device is then listed but can't be
+  chosen; a device without a name is left out; one id is listed once; twenty at most.
+- **What the account is playing** (`PlaybackInfo`) is the device, whether it plays and where in the track,
+  shuffle and repeat, the address of what it plays from (`contextUri`, only when it is shaped as one), what
+  kind of thing is on (`track`, `episode`, `ad`, anything else `unknown`), the item (a track as above, by the
+  address it was asked for when Spotify plays another pressing of it; a podcast's episode with its show for
+  artist and album; null for anything else), and the names of what Spotify won't do just now (`disallows`:
+  those marked true, kept by Spotify's own names where they are plain words). An empty answer is null: nothing
+  is playing anywhere.
+
+`lib/lyrics/map.ts` does the same for the one answer that isn't Spotify's, LRCLIB's ("A song's words"): a
+song's words become `Lyrics`, and what isn't the text it should be is dropped.
 
 ## This site's routes
 
@@ -435,11 +563,18 @@ What the browser calls (`SITE_API` in `lib/api/endpoints.ts`, used through `lib/
 | `GET /api/me/library` | `Library`: `{ connected, profile, albums, songs, recent, resume }`. Signed out: `connected: false` and empty lists, with a 200 | 403 `SPOTIFY_ACCOUNT_REFUSED` (Spotify refused the account; its cookies are cleared), 403 `OWNER_PREMIUM_REQUIRED` (Spotify refuses the app itself until it sees its owner's Premium; the visitor stays signed in), 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
 | `GET /api/albums/{id}` | `Release`: an album of the shop's shelf, with its tracks and its copyright lines | 400 `BAD_ALBUM_ID`, 404 `ALBUM_NOT_FOUND`, 502 `SHELF_UNAVAILABLE` | public 1 h (shared caches 1 day) |
 | `GET /api/artists/{id}` | `Artist`: `{ id, name, image, externalUrl }` | 400 `BAD_ARTIST_ID`, 401 `SIGNED_OUT` (an artist not of the stand-in's, asked without a visitor), 404 `ARTIST_NOT_FOUND`, 502 `SPOTIFY_UNAVAILABLE` | public 1 h (shared caches 1 day) for the stand-in's; `private` 1 h with the visitor's |
-| `PUT /api/player/play` | 204 | 400 `BAD_BODY` / `BAD_PLAY_REQUEST`, 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 | `no-store` |
+| `GET /api/lyrics?title=&artist=&album=&durationMs=` | `Lyrics`: `{ kind: "synced", lines: [{ atMs, text }] }`, `{ kind: "plain", lines: [text] }` or `{ kind: "instrumental" }` ("A song's words") | 400 `BAD_LYRICS_REQUEST`, 401 `SIGNED_OUT`, 404 `LYRICS_NOT_FOUND` (LRCLIB has none) / `LYRICS_OFF` (`LYRICS=off`), 502 `LYRICS_UNAVAILABLE` | `private` 1 h |
+| `PUT /api/player/play` | 204 | 400 `BAD_BODY` / `BAD_PLAY_REQUEST`, 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED` / `NOT_ALLOWED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 | `no-store` |
 | `POST /api/player/queue` | `QueueAdded`: `{ added }`, how many of the tracks Spotify took | 400 `BAD_BODY` / `BAD_QUEUE_REQUEST`, 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
 | `GET /api/player/queue` | `QueuedTrack[]`: `{ uri, title, artists, cover, durationMs }`, thirty at most | 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
 | `PUT /api/player/shuffle` | 204 | 400 `BAD_BODY` / `BAD_SHUFFLE_REQUEST`, then as `play` | `no-store` |
 | `PUT /api/player/repeat` | 204 | 400 `BAD_BODY` / `BAD_REPEAT_REQUEST`, then as `play` | `no-store` |
+| `GET /api/player/state` | `PlaybackInfo` (`{ device, playing, progressMs, shuffle, repeat, contextUri, kind, item, disallows }`), or `null` when nothing is playing anywhere | as the queue's `GET` | `private, no-store` |
+| `GET /api/player/devices` | `DeviceInfo[]`: `{ id, name, type, active, restricted, volumePercent, supportsVolume }`, twenty at most | as the queue's `GET` | `private, no-store` |
+| `PUT /api/player/transfer` | 204 | 400 `BAD_BODY` / `BAD_TRANSFER_REQUEST`, then as `play` | `no-store` |
+| `PUT /api/player/pause`, `PUT /api/player/resume`, `POST /api/player/next`, `POST /api/player/previous` | 204 | 400 `BAD_BODY` / `BAD_DEVICE_REQUEST`, then as `play` | `no-store` |
+| `PUT /api/player/seek` | 204 | 400 `BAD_BODY` / `BAD_SEEK_REQUEST`, then as `play` | `no-store` |
+| `PUT /api/player/volume` | 204 | 400 `BAD_BODY` / `BAD_VOLUME_REQUEST`, then as `play` | `no-store` |
 | `GET /api/art/{id}` | The cover drawn for a stand-in record that has no sleeve, `image/svg+xml` | 404 `ART_NOT_FOUND` | `immutable`, a year |
 
 Beside the routes, two things the browser asks this site for by address. **The stand-in's sleeves** are files:
@@ -479,9 +614,25 @@ keeps the queue itself ("Playing", below). `PUT /api/player/shuffle` takes
 `state` one of `track`, `context` and `off`. `GET /api/player/queue` takes nothing: it lists what Spotify says
 is to come, leaving out what is not a whole track (an episode), and is one visitor's own, never cached.
 
-Routes that change something or hand out a token (`logout`, `token`, `play`, `shuffle`, `repeat`, and `queue`
-when it is added to) refuse requests that didn't come from this site's own pages (`Sec-Fetch-Site`, or the
-`Origin` in browsers that don't send it).
+The device a command names is the browser's own player or, since 27 December 2026, another of the visitor's
+devices that the page follows ("Playing", "On another device"). The commands only such a device needs take
+that device and little more: `PUT /api/player/pause`, `PUT /api/player/resume`, `POST /api/player/next` and
+`POST /api/player/previous` take `{ deviceId }`; `PUT /api/player/seek` takes `{ deviceId, positionMs }`, a
+whole number of milliseconds up to a day's; `PUT /api/player/volume` takes `{ deviceId, percent }`, a whole
+number from 0 to 100; `PUT /api/player/transfer` takes `{ deviceId, play? }`, and sends Spotify that one device
+with `play: true` only when the music was playing. A device's id is letters, digits, `_` and `-`, 128 at most:
+anything else is refused before Spotify is asked. `GET /api/player/state` and `GET /api/player/devices` take
+nothing, read with the visitor's token, and are one visitor's own, never cached.
+
+**A 403 is told apart by Spotify's own reason for it**, where it gives one (`lib/spotify/command.ts`): the
+owner's Premium by its words (`OWNER_PREMIUM_REQUIRED`), then any `reason` other than `PREMIUM_REQUIRED` as
+something Spotify won't do just now (`NOT_ALLOWED`: an advertisement is on, there is no track before, the
+device takes no commands), and a 403 with that reason, or with none, as the account's plan
+(`PREMIUM_REQUIRED`). Spotify's message is logged by the route and never decided by.
+
+Routes that change something or hand out a token (`logout`, `token`, `play`, `shuffle`, `repeat`, `transfer`,
+`pause`, `resume`, `next`, `previous`, `seek`, `volume`, and `queue` when it is added to) refuse requests that
+didn't come from this site's own pages (`Sec-Fetch-Site`, or the `Origin` in browsers that don't send it).
 
 ## Signing in
 
@@ -533,7 +684,9 @@ whatever the browser asked for.
 4. From then on the SDK reports what is playing, and the page follows: the plate of what is playing, the
    sheet's timeline, the CD player's little screen, the turning disc. Pause, seek and volume go to the SDK
    directly, and so do on and back (`nextTrack`, `previousTrack`; back, past a track's first three seconds, is a
-   seek to its start). So does resume, when the SDK still holds what it played (below).
+   seek to its start). So does resume, when the SDK still holds what it played (below). While the music is on
+   another of the visitor's devices the SDK says nothing of it: Spotify's Web API is asked what plays, and the
+   commands go to it ("On another device").
 
 **The tab's player, over time** (`lib/player/spotifyEngine.ts`). A tab has one player while it is open, so the
 visitor's devices list it once:
@@ -609,6 +762,9 @@ each with the device's id:
   and its page only if it is one of the visitor's songs.
 - A track of the list can be gone straight to only if it is one of what is being played from (the album is then
   asked for again from that track): Spotify has no "go to this place in the queue", so a queued row doesn't play.
+  Pressed, it says so ("Spotify plays this in its turn: it can’t be sent straight to a track in its queue."):
+  no press goes unanswered. A row that is gone to is shown to have been pressed: the list goes back to its head,
+  where that track now stands as the one that is on, lit for a moment, its bars waiting until it plays.
 
 Spotify's tracks and the stand-in's each have an order of their own and cannot share a queue. The stand-in's
 (`lib/player/sequence.ts`) is kept in the page and goes by the same rules: what is queued plays first and the
@@ -618,6 +774,99 @@ the queue. The stand-in's music stops. Spotify's player is paused and nothing mo
 it was given stays in its queue, since nothing empties one: it is passed over if it comes on in this tab, and
 plays if the visitor goes on in another of their apps.
 
+### On another device
+
+Since 27 December 2026 the sheet's foot has a cell for where Spotify's music plays (Spotify Connect;
+`components/player/DeviceChoice.tsx`). It lists this browser, then the visitor's devices that are open just
+now (their apps, their speakers) as `GET /api/player/devices` gives them, read as the sheet opens and again as
+the choice does. A device Spotify lets no other app command (`restricted`) and one that came without an id are
+listed, and can't be chosen. A press on a device sends `PUT /api/player/transfer` with it, and with `play:
+true` only if the music was playing; a word says where it now is ("Now on Kitchen."), and the sheet's first
+line names the device.
+
+While the music is on another device the tab's own player holds nothing and says nothing, so the page follows
+that device (`lib/player/spotifyEngine.ts`, `remote`):
+
+- **It asks what the account plays** (`GET /api/player/state`): every 5 s while it plays, every 10 s while it
+  is paused, every 20 s while the page isn't seen, 0.6 s after the track should have ended, and 0.7 s and again
+  1.3 s after each command. An answer that a later question has overtaken is dropped; told to slow down (429),
+  it leaves Spotify alone for 30 s.
+- **What the visitor presses goes to that device** through the Web API, each command once: pause, resume, on,
+  back, a place in the track and the volume by their own routes, and play, shuffle, repeat and the queue by
+  naming that device. A pause, a resume and a seek are shown at once and held until the device's own word has
+  caught up; a track just asked for is waited for 3 s before what the device says instead is believed.
+- **The queue is still the page's**: its first track is given to that device, as it was to the tab's player.
+
+The page comes to follow a device in two ways. The visitor chose it. Or the tab's player says it holds nothing
+after having held something, which is how it says the music was taken over in another of the visitor's apps:
+Spotify is asked 0.3 s and again 1.2 s later where it went, and a device that is playing is followed. One that
+isn't is left alone, and the page shows the record paused, as it did before any of this.
+
+It stops following when the tab's player says it has the music again, when Spotify names this tab as the
+active device, when nothing plays anywhere any more, when the device is gone (a command's 404: "Kitchen is no
+longer there. Press play to listen here."), when the visitor chooses this browser (a transfer back), on
+**Eject**, and when a demo record is played (the device is paused first: the synthesiser and Spotify don't play
+together).
+
+### What Spotify won't do just now
+
+Spotify's player says what it won't do at the moment (`disallows`: an advertisement is on, there is no track
+before, what it plays from can't be shuffled), the SDK for the tab's player and `GET /me/player` for another
+device. What it names is not offered: **Next** goes (`skipping_next`); **Back** stays while the track can be
+gone about in, since back is then a seek to its start, and goes when neither is allowed (`skipping_prev` and
+`seeking`); the timeline has no handle (`seeking`); **Shuffle** goes (`toggling_shuffle`); **Repeat** goes when
+neither kind is allowed (`toggling_repeat_context`, `toggling_repeat_track`), and steps past the one kind that
+isn't. `pausing` and `resuming` are not acted on: the play button is always there, and a refusal is said if it
+comes. Nor are `transferring_playback`, `interrupting_playback`, `peeking_next` and `peeking_prev`, which the
+reference names and doesn't explain. A command Spotify refuses all the same (403 with a reason other than its
+plan's) is told as "Spotify won't do that just now." (`NOT_ALLOWED`).
+
+### How loud, and what is on
+
+**The volume** shown is the page's own while the tab plays, set through the SDK and read back from it
+(`getVolume`), so that a change made in another of the visitor's apps shows here. On an iPhone or an iPad a
+page can't set it, and the SDK always reads 1: there (and only there: the test is made on Apple's touch devices
+alone) a player that reads 1 where the page had made it quieter is taken to be such a one, and the sound's cell
+and bar are no longer offered. While another device is followed, the volume is that device's
+(`volume_percent`), a drag asks for it at most once every 250 ms, and a device that says it has none to set
+(`supports_volume` false), or that takes no commands, is offered none.
+
+**What Spotify plays that wasn't asked for here.** Spotify names what it plays from (`context`). When that is
+another album or list than the page asked for, and the track is none of the page's, the page stops speaking of
+its own record's tracks as what is to come: the sheet says "Playing from Spotify", and lists what Spotify says
+is next. A **podcast's episode** is shown as itself ("Playing a podcast", its show for artist), and leads to
+Spotify as an episode; an **advertisement** as "An advertisement", with whatever Spotify disallows during it
+taken away. Neither has words to look up, and neither is listed in what is to come.
+
+### The light behind the player
+
+Spotify's own apps show a song's moving picture behind it (its "Canvas"), which an app can't have ("Spotify's
+rules this is built to", 27 December 2026). In its place the sheet has a light made here
+(`components/player/Backdrop.tsx`): the cover is read once in the browser, 24 pixels a side, three colours are
+kept of it (`lib/player/palette.ts`; Spotify's picture host allows the read), and three soft pools of those
+colours go slowly round one another behind the player for as long as the music plays, each track starting them
+at a place of its own. Nothing of the cover's drawing is shown, and nothing is asked of Spotify for it. It is
+the player's: the queue, beside it or in its place, has none; paused, it holds still and nothing is drawn; with
+reduced motion it never moves. It is no picture of the song, and doesn't claim to be.
+
+### What of Spotify's player the site doesn't use
+
+- **Saving the track that is on** (the heart): not the player's but the library's (`PUT /me/library`), under
+  `user-library-modify`, a scope the site doesn't ask for. Adding it would send every visitor through the
+  sign-in again.
+- **Smart shuffle**: Spotify says whether it is on (`smart_shuffle`) and gives nothing to turn it on or off
+  with.
+- **`GET /me/player/currently-playing`**: `GET /me/player` says the same and the device as well.
+- **`setName`**, **`removeListener`**, **`enableMediaSession`** and **`autoplay_failed`** of the SDK: the
+  tab's player keeps the site's name; its listeners live as long as it does; the browser's own media keys and
+  lock-screen controls are left as the SDK sets them; and a sound held back by the browser is caught by the
+  press that follows (`BLOCKED`, below).
+- **A playlist as what is played from**: the shelves hold albums and songs. A playlist begun in another of the
+  visitor's apps is followed like anything else that wasn't asked for here.
+- **Going straight to a queued track**: Spotify has no such command ("The order of play", above).
+- **A song's moving picture and its words**: not in the Web API or the SDK at all ("Spotify's rules this is
+  built to"); see "The light behind the player" and "A song's words".
+
 What can go wrong, and what the visitor is told (`PlayerErrorCode` in `lib/player/types.ts`):
 
 | Code | When | The sheet offers |
@@ -626,7 +875,8 @@ What can go wrong, and what the visitor is told (`PlayerErrorCode` in `lib/playe
 | `PREMIUM_REQUIRED` | The account isn't Premium | (the link below) |
 | `OWNER_PREMIUM_REQUIRED` | Spotify refuses the app itself until it sees its owner's Premium: a command's 403 says so (or the SDK's account error, should its words say so) | (the link below) |
 | `UNSUPPORTED` | The browser can't run the player (no encrypted media, the script blocked) | (the link below) |
-| `NO_DEVICE` | The player wasn't ready when asked, or Spotify no longer knows it (it is then replaced) | Try again |
+| `NO_DEVICE` | The player wasn't ready when asked, or Spotify no longer knows it (it is then replaced); or the device the page was following is gone (the page stops following, and the next press plays here) | Try again |
+| `NOT_ALLOWED` | Spotify refuses the command for a reason other than the account's plan (an advertisement is on, there is nothing before). Said as a passing word; the sheet is not opened and the music goes on | nothing |
 | `RATE_LIMITED` | Spotify asks to slow down (a spent quota comes the same way: the server's log says which) | Try again |
 | `BLOCKED` | The browser held the sound back | Try again |
 | `UNAVAILABLE` | Spotify has said it won't play the release (`restricted`) or any of its tracks from the one asked for. Nothing is sent to Spotify | (the link below) |
@@ -656,15 +906,79 @@ Listening is also noted in the browser (`lib/player/history.ts`, `localStorage`)
 here and where the visitor left off. That is what the highlights show without an account, and what puts a song
 played a moment ago at the head of "Recently played" before Spotify's own record has caught up.
 
+## A song's words
+
+Since 27 December 2026 the sheet's foot has a cell, **Lyrics**, that puts a song's words where the CD player
+stands, the line being sung lit and kept in view (`components/player/Lyrics.tsx`). They are not Spotify's.
+
+**Spotify has none to give.** Its own apps show lyrics; the Web API and the SDK have no field and no endpoint
+for them ("Unfortunately we do not have a public API offering access to lyrics.", Spotify on its developers'
+forum; a track's page in the reference, read 27 December 2026, has none either). So the words come from
+[LRCLIB](https://lrclib.net), a free catalogue of lyrics kept by its users, which needs no key. Read on 27
+December 2026 (its documentation, `lrclib.net/docs`):
+
+- **`GET https://lrclib.net/api/get`** takes `track_name` and `artist_name`, and, "recommended", `album_name`
+  and `duration` (seconds, "must be between 1 and 3600"); it answers with the one record that matches, the
+  length within two seconds, or 404 (`TrackNotFound`). **`GET /api/search`** takes `track_name` (or `q`) with
+  `artist_name` and `album_name`, and answers a list, twenty at most.
+- **A record** has `trackName`, `artistName`, `albumName`, `duration` (seconds), `instrumental`,
+  `plainLyrics` and `syncedLyrics` (either may be null). Timed words are LRC: a line to a line of the song,
+  led by when it is sung, `[mm:ss.xx]`.
+- **Who asks must say so**: "Set the User-Agent header with your application's name, version, and a link to
+  its homepage or project page, or an email address". It asks for requests one at a time, gives about 90 a
+  minute to a caller that names itself, and "Your client must honor Retry-After".
+- **It states no licence for the words.** Its code is MIT-licensed; its documentation has no terms and says
+  nothing of who owns what its users put in. Lyrics are their writers' and publishers'.
+
+**What the site does** (`lib/data/lyrics.ts`, `lib/lyrics/map.ts`, `GET /api/lyrics`):
+
+- **Asked only when a visitor asks to see them**, for the track that is on, and only for a track that Spotify
+  plays: not the stand-in's (a synthesiser plays those, and they are no song's recording), not a podcast, not
+  an advertisement. The cell is there and can't be pressed for those.
+- **The browser asks this site's server**, which asks LRCLIB: with the track's title, its first artist, its
+  album and its length, and the site's name, version and address in `User-Agent` (`NEXT_PUBLIC_SITE_URL`).
+  Nothing of the visitor goes: no token, no cookie, no address of theirs. Only a signed-in visitor is answered
+  (401 otherwise), so the route is no open way to LRCLIB.
+- **By the recording first** (`/api/get`, with the album and the length), **then by the song**: `/api/search`
+  with the title shorn of what marks an issue ("- Remastered 2011", "(feat. …)"), of whose records the one
+  within three seconds of the track's length is taken, timed words before untimed.
+- **What comes back is taken for nothing**: lines are text, shown as text, 300 characters at most and 800 lines
+  at most; a time past an hour is not believed. Timed words follow the track's own clock, wherever it plays
+  (this tab, or a device that is followed), and a press on a line goes to it where Spotify allows a seek. Words
+  nobody timed are shown as they are and say so; an instrumental says so; a song LRCLIB doesn't have says so.
+- **Kept by the server**, since a song's words are the same for whoever asks: a day when found (profile
+  `lyrics`), a quarter of an hour when not (`lyricsMissing`: LRCLIB may have them by then). A failure is kept
+  by nobody: the sheet says "The words couldn’t be read just now." and offers to try again. The visitor's
+  browser keeps an answer for an hour (`Cache-Control: private`).
+- **One request at a time is not enforced**: each track asks once (twice when the search is needed), at the
+  pace a visitor plays tracks. After a 429 LRCLIB is left alone for as long as `Retry-After` says (a minute
+  when it doesn't say, ten at most), by every request of that server process; a request takes 8 s at most and
+  is never tried twice.
+- **They say where they are from**: "Words from LRCLIB, not from Spotify", under the words, with a link.
+
+**Turning it off.** `LYRICS=off` (`.env.example`), set before the build: the cell is not drawn, and `GET
+/api/lyrics` answers 404 `LYRICS_OFF` and asks LRCLIB nothing.
+
+**What Spotify's rules say of it**, for the owner to weigh (the Developer Policy read on 27 December 2026):
+"Do not create any product or service which is integrated with streams or any other content from another
+service" (III.5), and "Do not synchronize any sound recordings with any visual media, including any
+advertising, film" (III.6). The site shows another service's content beside Spotify's playback, timed to it;
+whether those lines are meant for lyrics is Spotify's to say, and the site has not asked. The words themselves
+are in copyright, and LRCLIB claims no licence to pass on. A site shown to the public should have this settled,
+or the feature off.
+
 ## The cache
 
-Only what is the same for every visitor is cached (`lib/data/*`, profiles in `next.config.ts`), and since 26
-December 2026 that is only the stand-in's, which Spotify is asked nothing for:
+Only what is the same for every visitor is cached (`lib/data/*`, profiles in `next.config.ts`): since 26
+December 2026 that is the stand-in's, which Spotify is asked nothing for, and since 27 December 2026 a song's
+words, which are LRCLIB's:
 
 | Profile | Refreshed | Kept at most | What |
 | --- | --- | --- | --- |
 | `catalog` | hourly | a day | Each album and song of the shop's shelf (tags `shelf`, `album:<id>`, `track:<id>`) |
 | `artists` | daily | a week | Each of the stand-in's artists (tag `artist:<id>`) |
+| `lyrics` | daily | a week | A track's words, found at LRCLIB (by its title, artist, album and length in seconds) |
+| `lyricsMissing` | every quarter of an hour | an hour | That LRCLIB has no words for a track |
 
 A refresh runs behind the reader, who gets the copy the server has. A visitor's library, their listens, the
 artists of their records and their tokens are read on every request and never stored on the server. There is

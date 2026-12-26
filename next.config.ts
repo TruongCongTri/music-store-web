@@ -20,13 +20,18 @@ const nextConfig: NextConfig = {
   // http://localhost:3000: docs/api.md), so that is where the site is opened in development. `next dev` serves
   // its own scripts to `localhost` only unless told otherwise, and a page opened at the IP would never come alive.
   allowedDevOrigins: ["127.0.0.1"],
-  // How long the server keeps the shop's own shelf and its artists, the stand-in's (lib/api/cache.ts): the same
-  // for every visitor. A visitor's library is read from Spotify on every request and never kept.
+  // How long the server keeps the shop's own shelf and its artists, the stand-in's, and the words of songs,
+  // LRCLIB's (lib/api/cache.ts): the same for every visitor. A visitor's library is read from Spotify on every
+  // request and never kept.
   cacheLife: {
     /** The shop's shelf (albums and songs): refreshed hourly, served stale for up to a day. */
     catalog: { stale: 300, revalidate: 3600, expire: 86400 },
     /** Artists' names and pictures: refreshed daily, kept a week. */
     artists: { stale: 3600, revalidate: 86400, expire: 604800 },
+    /** A song's words, from LRCLIB (lib/data/lyrics.ts): refreshed daily, kept a week. */
+    lyrics: { stale: 3600, revalidate: 86400, expire: 604800 },
+    /** Words LRCLIB didn't have: asked for again after a quarter of an hour, since it may find them meanwhile. */
+    lyricsMissing: { stale: 300, revalidate: 900, expire: 3600 },
   },
   // The stand-in's sleeves (public/covers). A file under `public` is served to be asked for again every time; a
   // sleeve goes by its record's name and is seldom replaced, so a browser keeps one for a day.

@@ -64,7 +64,8 @@ export function DockPlayer() {
         <button type="button" className="dock-player_open" onClick={player.openSheet} aria-label={`Open the player: ${shown.title}, ${shown.artists}`} disabled={!loaded}>
           <span className="dock-player_text">
             <span className="dock-player_label eyebrow">
-              {loaded ? (going ? "Playing" : "Paused") : "Taken out"}
+              {/* Moved to another of the visitor's Spotify devices, it says where. */}
+              {loaded ? (p.device ? `On ${p.device.name}` : going ? "Playing" : "Paused") : "Taken out"}
               {shown.artists ? ` · ${shown.artists}` : ""}
             </span>
             <span className="dock-player_title heading-xs">{shown.title}</span>
@@ -73,7 +74,7 @@ export function DockPlayer() {
             0:00
           </span>
         </button>
-        <button type="button" className="dock-player_key" data-wide onClick={player.previous} aria-label="Back" disabled={!loaded}>
+        <button type="button" className="dock-player_key" data-wide onClick={player.previous} aria-label="Back" disabled={!loaded || !p.canBack}>
           <PreviousIcon />
         </button>
         <button type="button" className="dock-player_key" onClick={player.next} aria-label="Next track" disabled={!loaded || !p.canNext}>

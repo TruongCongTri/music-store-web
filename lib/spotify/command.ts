@@ -1,6 +1,8 @@
 import "server-only";
+import type { DeviceRequest } from "@/lib/api/contracts";
 import { isApiError, OWNER_PREMIUM_REQUIRED } from "@/lib/api/errors";
 import { problem, sameSite } from "@/lib/api/problem";
+import { DEVICE_ID } from "./map";
 import { isSecure, visitorToken } from "./session";
 
 /*
@@ -8,15 +10,30 @@ import { isSecure, visitorToken } from "./session";
  * own pages, its body is checked against patterns before anything is asked of Spotify, it is sent with the
  * visitor's token, and Spotify's refusals are said in this site's own words. Spotify obeys these commands for
  * Premium accounts only: anything else is a 403 the page explains. So is the 403 Spotify gives every call while
- * the app's owner has no Premium, which says so and has nothing to do with the visitor's account.
+ * the app's owner has no Premium, which says so and has nothing to do with the visitor's account. A 403 that
+ * gives another reason is of the command itself, just now (an advertisement is on, there is no track before, the
+ * device takes no commands): the page says that in passing.
  */
 
 /** A device's id, as Spotify's player hands it over. */
-export const DEVICE = /^[A-Za-z0-9_-]{1,128}$/;
+export const DEVICE = DEVICE_ID;
 export const TRACK = /^spotify:track:[A-Za-z0-9]{1,64}$/;
 
 /** A request body as a record of fields, or null when it isn't one. */
 export const fieldsOf = (body: unknown): Record<string, unknown> | null => (body && typeof body === "object" ? (body as Record<string, unknown>) : null);
+
+/** A whole number from 0 to `max`. */
+export const whole = (v: unknown, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
+
+/** A command that names only the device it is for (pause, go on, next, back): its body, or null when it isn't one. */
+export function deviceOf(body: unknown): DeviceRequest | null {
+  const b = fieldsOf(body);
+  if (!b || typeof b.deviceId !== "string" || !DEVICE.test(b.deviceId)) return null;
+  return { deviceId: b.deviceId };
+}
+
+/** What a command that names only its device is told when its body isn't that. */
+export const DEVICE_EXPECTED = { detail: "Expected a deviceId", code: "BAD_DEVICE_REQUEST" };
 
 /** The answer to a command that was carried out. */
 export const done = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
@@ -26,6 +43,8 @@ export function refusalOf(e: unknown): Response | null {
   if (!isApiError(e)) return null;
   if (e.unauthorized) return problem(401, "Unauthorized", "Not signed in with Spotify", "SIGNED_OUT");
   if (e.ownerPremium) return problem(403, "Forbidden", "Spotify is not yet letting this site play", OWNER_PREMIUM_REQUIRED);
+  // Spotify's own reason, where it gives one, says whether it is the account's plan; with none, it is taken to be.
+  if (e.status === 403 && e.code && e.code !== "PREMIUM_REQUIRED") return problem(403, "Forbidden", "Spotify won't do that just now", "NOT_ALLOWED");
   if (e.status === 403) return problem(403, "Forbidden", "Spotify plays here for Premium accounts only", "PREMIUM_REQUIRED");
   if (e.notFound) return problem(404, "Not Found", "The player is not ready yet", "NO_DEVICE");
   if (e.status === 429) return problem(429, "Too Many Requests", "Spotify asks to slow down", "RATE_LIMITED");

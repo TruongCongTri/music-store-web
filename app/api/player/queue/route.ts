@@ -20,10 +20,11 @@ function parse(body: unknown): QueueRequest | null {
 }
 
 /*
- * POST /api/player/queue: puts tracks at the end of the visitor's queue, on the browser's own player. Spotify
- * takes one track a request and does not promise their order across requests made at once, so they are sent one
- * after another. A refusal part-way leaves what was taken in the queue: the answer says how many that was, and
- * only a refusal of the first is an error.
+ * POST /api/player/queue: puts tracks at the end of the visitor's queue, on the device named (the browser's own
+ * player, or another of their devices that the page follows). Spotify takes one track a request and does not
+ * promise their order across requests made at once, so they are sent one after another. A refusal part-way
+ * leaves what was taken in the queue: the answer says how many that was, and only a refusal of the first is an
+ * error.
  */
 export function POST(request: Request) {
   return playerCommand(

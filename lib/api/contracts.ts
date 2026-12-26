@@ -45,9 +45,23 @@ export interface SpotifyTrack {
   type?: string;
   /** A track that was saved from a local file has no page on Spotify and cannot be played here. */
   is_local?: boolean;
+  /** The track that was asked for, when Spotify plays another pressing of it in its place. */
+  linked_from?: { uri?: string } | null;
   artists?: SpotifyArtistRef[];
   album?: SpotifyAlbum;
   external_urls?: { spotify?: string };
+}
+
+/** A podcast's episode, which the player's state names when asked to (`additional_types=episode`). */
+export interface SpotifyEpisode {
+  id?: string;
+  uri?: string;
+  name?: string;
+  duration_ms?: number;
+  /** `episode`. */
+  type?: string;
+  images?: SpotifyImage[];
+  show?: { name?: string };
 }
 
 /** An album as it comes on its own, with its tracks; in a list (an artist's albums) it comes without them. */
@@ -102,11 +116,42 @@ export interface SpotifyPlayHistory {
   context?: { uri?: string } | null;
 }
 
+/** One of the account's devices: an app, a speaker, a browser tab that Spotify's player runs in. */
+export interface SpotifyDevice {
+  /** Not promised to stay the same, and may be missing: such a device can't be named in a command. */
+  id?: string | null;
+  is_active?: boolean;
+  is_private_session?: boolean;
+  /** No command of the Web API is taken by it. */
+  is_restricted?: boolean;
+  name?: string;
+  /** `computer`, `smartphone`, `speaker`… */
+  type?: string;
+  /** 0 to 100; null where it doesn't say. */
+  volume_percent?: number | null;
+  supports_volume?: boolean;
+}
+
+/** GET /me/player/devices. */
+export interface SpotifyDevices {
+  devices?: SpotifyDevice[];
+}
+
+/** GET /me/player: what the account is playing, and on which of its devices. */
 export interface SpotifyPlayback {
+  device?: SpotifyDevice | null;
+  /** `off`, `track` or `context`. */
+  repeat_state?: string;
+  shuffle_state?: boolean;
   is_playing?: boolean;
   progress_ms?: number | null;
-  item?: SpotifyTrack | null;
+  /** A track; an episode where those were asked for; null for an advertisement, and for what Spotify can't name. */
+  item?: SpotifyTrack | SpotifyEpisode | null;
+  /** `track`, `episode`, `ad` or `unknown`. */
+  currently_playing_type?: string;
   context?: { uri?: string } | null;
+  /** What Spotify won't do just now, each by name (`skipping_next`, `seeking`, `toggling_shuffle`…): true for those. */
+  actions?: { disallows?: Record<string, boolean | null | undefined> | null } | null;
 }
 
 /** What the visitor's player is on and will go on to: what they queued first, then the rest of what it plays from. */
@@ -135,6 +180,23 @@ export interface SpotifyTokens {
 export interface SpotifyErrorBody {
   error?: { status?: number; message?: string; reason?: string } | string;
   error_description?: string;
+}
+
+/* ---- Not Spotify's: a song's words ---- */
+
+/**
+ * A track's record at LRCLIB (https://lrclib.net/docs), which the site asks for a song's words: Spotify gives
+ * developers none. Only what the site uses, every field optional, as above. `syncedLyrics` is LRC: a line to a
+ * line of the song, each led by when it is sung (`[mm:ss.xx]`).
+ */
+export interface LrclibRecord {
+  trackName?: string;
+  artistName?: string;
+  /** In seconds. */
+  duration?: number;
+  instrumental?: boolean;
+  plainLyrics?: string | null;
+  syncedLyrics?: string | null;
 }
 
 /* ---- This site's own routes ---- */
@@ -203,4 +265,95 @@ export interface ShuffleRequest {
 export interface RepeatRequest {
   deviceId: string;
   state: "track" | "context" | "off";
+}
+
+/** One of the visitor's Spotify devices (GET /api/player/devices, and in GET /api/player/state). */
+export interface DeviceInfo {
+  /** Empty when Spotify gives none: nothing can then be sent to it. */
+  id: string;
+  name: string;
+  /** Its kind as Spotify names it, in lower case: `computer`, `smartphone`, `speaker`… */
+  type: string;
+  /** The one the account is playing on. */
+  active: boolean;
+  /** It takes no commands from the Web API. */
+  restricted: boolean;
+  /** How loud it is, 0 to 100; null when it doesn't say. */
+  volumePercent: number | null;
+  /** Whether how loud it is can be set from here. */
+  supportsVolume: boolean;
+}
+
+/** What is on, as Spotify names it. */
+export interface PlayingItem {
+  uri: string;
+  title: string;
+  /** Its artists as one line; for a podcast's episode, the podcast's name. */
+  artists: string;
+  album: string;
+  /** A picture of its cover; empty when Spotify has none. */
+  cover: string;
+  durationMs: number;
+}
+
+/** GET /api/player/state: what the visitor's account is playing, and on which of its devices. */
+export interface PlaybackInfo {
+  device: DeviceInfo | null;
+  playing: boolean;
+  progressMs: number;
+  shuffle: boolean;
+  repeat: RepeatRequest["state"];
+  /** What it plays from (`spotify:album:…`, a playlist's…); null when Spotify names nothing. */
+  contextUri: string | null;
+  /** A track, a podcast's `episode` or an `ad`; `unknown` when Spotify doesn't say. */
+  kind: "track" | "episode" | "ad" | "unknown";
+  /** The track or episode that is on; null for an advertisement, and when nothing is. */
+  item: PlayingItem | null;
+  /** What Spotify won't do just now, by its own names: `skipping_next`, `seeking`, `toggling_shuffle`… */
+  disallows: string[];
+}
+
+/** PUT /api/player/transfer: moves what is playing to another of the visitor's devices. */
+export interface TransferRequest {
+  deviceId: string;
+  /** True: it plays there, whatever it was doing. Left out: it goes on as it was, playing or paused. */
+  play?: boolean;
+}
+
+/** PUT /api/player/pause and /resume, POST /api/player/next and /previous: the device the command is for. */
+export interface DeviceRequest {
+  deviceId: string;
+}
+
+/** PUT /api/player/seek. */
+export interface SeekRequest {
+  deviceId: string;
+  positionMs: number;
+}
+
+/** PUT /api/player/volume. */
+export interface VolumeRequest {
+  deviceId: string;
+  /** 0 to 100. */
+  percent: number;
+}
+
+/** One line of a song's words, and when in the track it is sung. A line with no words is a stretch without singing. */
+export interface LyricLine {
+  atMs: number;
+  text: string;
+}
+
+/**
+ * GET /api/lyrics: a track's words. `synced`: each line with its time, so the one being sung can be told; `plain`:
+ * the words alone, where nobody has timed them; `instrumental`: the track has none.
+ */
+export type Lyrics = { kind: "synced"; lines: LyricLine[] } | { kind: "plain"; lines: string[] } | { kind: "instrumental" };
+
+/** What GET /api/lyrics is asked with, in its address: the track as Spotify names it, and how long it is. */
+export interface LyricsQuery {
+  title: string;
+  artist: string;
+  album: string;
+  durationMs: number;
 }

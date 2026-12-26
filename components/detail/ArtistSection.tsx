@@ -23,7 +23,7 @@ const COUNTED = ["", "One", "Two", "Three", "Four"];
  * past: the foot of the page's head gives way to it, so some of it already shows there. It is ruled across five
  * times; their name stands on the rules, a line to a rule, and the button that plays the record hangs from one
  * (ruled.ts). Under it, a line about the record, where else to hear it, and whatever else of theirs is on the
- * shelves, a row each. The picture comes from Spotify's page for the artist (GET /api/artists/[id]); where there
+ * shelves, a row each with its sleeve at its head. The picture comes from Spotify's page for the artist (GET /api/artists/[id]); where there
  * is none, as for every artist of the stand-in, the release's own cover stands in for it, and failing that the
  * name stands on the dark.
  */
@@ -191,8 +191,11 @@ export function ArtistSection({ release }: { release: Release }) {
               </span>
             </p>
             {also.map((r) => (
-              <PageLink key={`${r.kind}-${r.id}`} href={r.href} className="detail-row" data-hover>
+              <PageLink key={`${r.kind}-${r.id}`} href={r.href} className="detail-row detail-row--pictured" data-hover>
                 <span className="divider" data-rule />
+                <span className="detail-row_cover" data-fade>
+                  {r.coverSmall ? <img src={r.coverSmall} alt="" loading="lazy" decoding="async" draggable={false} /> : null}
+                </span>
                 <span className="eyebrow">
                   <span className="mask">
                     <span data-line>

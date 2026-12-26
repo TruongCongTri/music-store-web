@@ -1,4 +1,21 @@
-import type { ApiItem, PlayRequest, QueueAdded, QueuedTrack, QueueRequest, RepeatRequest, SessionToken, ShuffleRequest } from "./contracts";
+import type {
+  ApiItem,
+  DeviceInfo,
+  DeviceRequest,
+  Lyrics,
+  LyricsQuery,
+  PlaybackInfo,
+  PlayRequest,
+  QueueAdded,
+  QueuedTrack,
+  QueueRequest,
+  RepeatRequest,
+  SeekRequest,
+  SessionToken,
+  ShuffleRequest,
+  TransferRequest,
+  VolumeRequest,
+} from "./contracts";
 import { SITE_API } from "./endpoints";
 import { ApiError, problemOf } from "./errors";
 import type { Artist, Library, Release } from "@/lib/music/types";
@@ -58,7 +75,7 @@ export async function sessionToken(force = false): Promise<string> {
   return tokenPending;
 }
 
-/** Starts playback on the browser's own player. */
+/** Starts playback on one of the visitor's devices: the browser's own player, or another the page follows. */
 export const startPlayback = (play: PlayRequest) => request<null>("PUT", SITE_API.play, play);
 
 /** Puts tracks at the end of the visitor's queue, in order; resolves with how many of them Spotify took. */
@@ -75,6 +92,29 @@ export async function fetchQueue(): Promise<QueuedTrack[]> {
 
 export const setShuffle = (order: ShuffleRequest) => request<null>("PUT", SITE_API.shuffle, order);
 export const setRepeat = (order: RepeatRequest) => request<null>("PUT", SITE_API.repeat, order);
+
+/** What the visitor's account is playing and on which device; null when nothing is playing anywhere. Never kept. */
+export async function fetchPlayback(): Promise<PlaybackInfo | null> {
+  const body = await request<ApiItem<PlaybackInfo | null>>("GET", SITE_API.state);
+  return body?.data ?? null;
+}
+
+/** The visitor's Spotify devices that are open just now. Asked for afresh each time: never kept. */
+export async function fetchDevices(): Promise<DeviceInfo[]> {
+  const body = await request<ApiItem<DeviceInfo[]>>("GET", SITE_API.devices);
+  return Array.isArray(body?.data) ? body.data : [];
+}
+
+/** Moves what is playing to another of the visitor's devices, or back to the browser's own player. */
+export const transferPlayback = (order: TransferRequest) => request<null>("PUT", SITE_API.transfer, order);
+
+// Commands for a device that isn't the browser's own player, which is told directly (the SDK).
+export const pausePlayback = (order: DeviceRequest) => request<null>("PUT", SITE_API.pause, order);
+export const resumePlayback = (order: DeviceRequest) => request<null>("PUT", SITE_API.resume, order);
+export const skipToNext = (order: DeviceRequest) => request<null>("POST", SITE_API.next, order);
+export const skipToPrevious = (order: DeviceRequest) => request<null>("POST", SITE_API.previous, order);
+export const seekPlayback = (order: SeekRequest) => request<null>("PUT", SITE_API.seek, order);
+export const setDeviceVolume = (order: VolumeRequest) => request<null>("PUT", SITE_API.volume, order);
 
 /** Forgets the visitor's tokens, here and on the server. */
 export async function signOut(): Promise<void> {
@@ -99,6 +139,28 @@ export function fetchAlbum(id: string): Promise<Release | null> {
         throw e;
       });
     albums.set(id, pending);
+  }
+  return pending;
+}
+
+const lyrics = new Map<string, Promise<Lyrics | null>>();
+
+/**
+ * The words of a track that Spotify plays (from LRCLIB, through this site's server); null when there are none to be
+ * had. Asked for once per page load and track; a failure is not kept, so that it can be asked again.
+ */
+export function fetchLyrics(of: LyricsQuery): Promise<Lyrics | null> {
+  const query = new URLSearchParams({ title: of.title, artist: of.artist, album: of.album, durationMs: String(Math.round(of.durationMs)) }).toString();
+  let pending = lyrics.get(query);
+  if (!pending) {
+    pending = request<ApiItem<Lyrics>>("GET", `${SITE_API.lyrics}?${query}`)
+      .then((body) => body?.data ?? null)
+      .catch((e: unknown) => {
+        if (e instanceof ApiError && e.notFound) return null;
+        lyrics.delete(query);
+        throw e;
+      });
+    lyrics.set(query, pending);
   }
   return pending;
 }

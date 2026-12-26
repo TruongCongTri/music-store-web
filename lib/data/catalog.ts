@@ -30,6 +30,13 @@ async function savedAt(id: string): Promise<string | null> {
   return standInAddedAt(id);
 }
 
+/** A release with what else the stand-in has to show of it (scans of its back, its disc, its booklet), for its page. */
+async function pictured(release: Release | null): Promise<Release | null> {
+  if (!release) return null;
+  const { standInPictures } = await import("@/lib/mock-api");
+  return { ...release, pictures: standInPictures(release.id) };
+}
+
 /**
  * An album as the stand-in answered for it, with the tracks it didn't come with: asked for a page at a time from
  * where the last stopped, until there are as many as `total_tracks` says (or `TRACKS_AT_MOST`). If a page can't
@@ -60,7 +67,7 @@ async function shelfAlbum(id: string): Promise<Release | null> {
   cacheLife("catalog");
   cacheTag(TAGS.shelf, TAGS.album(id));
   const dto = await apiGetOrNull<SpotifyAlbum>(API.albums.byId(id), STAND_IN);
-  return albumFrom(await wholeAlbum(dto, STAND_IN), await savedAt(id));
+  return pictured(albumFrom(await wholeAlbum(dto, STAND_IN), await savedAt(id)));
 }
 
 async function shelfSong(id: string): Promise<Release | null> {
@@ -68,7 +75,7 @@ async function shelfSong(id: string): Promise<Release | null> {
   cacheLife("catalog");
   cacheTag(TAGS.shelf, TAGS.track(id));
   const dto = await apiGetOrNull<SpotifyTrack>(API.tracks.byId(id), STAND_IN);
-  return songFrom(dto, await savedAt(id));
+  return pictured(songFrom(dto, await savedAt(id)));
 }
 
 /** The releases of a list that are to be had, in its order. */

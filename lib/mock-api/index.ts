@@ -2,6 +2,7 @@ import "server-only";
 import type { SpotifyAlbum, SpotifyArtist, SpotifyArtistRef, SpotifyImage, SpotifyPaging, SpotifyTrack } from "@/lib/api/contracts";
 import { API, apiBaseFor, SITE_API } from "@/lib/api/endpoints";
 import { TRACKS_PER_ALBUM } from "@/lib/music/tracks";
+import type { Picture } from "@/lib/music/types";
 import { coverSvg, hueOf } from "./art";
 import covers from "./covers.json";
 import { addedAt, ALBUMS, ARTISTS, SONGS, type SeedAlbum, type SeedArtist, type SeedSong, type SeedTrack } from "./seeds";
@@ -148,6 +149,26 @@ export const STAND_IN_SHELF = { albums: ALBUMS.map((a) => a.id), songs: SONGS.ma
 /** When a stand-in release was "saved", for the Recent order; null for an id that isn't one. */
 export function standInAddedAt(id: string): string | null {
   return albumById.has(id) || songById.has(id) ? addedAt(id) : null;
+}
+
+/*
+ * What else there is to see of a record: scans of its back, its disc, its booklet, from the same archive its sleeve
+ * came from (public/covers/more; covers.json lists them under `more` by the record's name, each with what it
+ * shows and its width and height, in the order of their files' numbers).
+ */
+const SCANS: Record<"album" | "song", Record<string, (string | number)[][] | undefined>> = { album: covers.more.albums, song: covers.more.songs };
+
+/**
+ * The other pictures of a stand-in release, for its page; none for most, and for an id that isn't one. They are
+ * not part of what the stand-in answers as Spotify: Spotify's album has one picture, its cover.
+ */
+export function standInPictures(id: string): Picture[] {
+  const shelf = albumById.has(id) ? "album" : songById.has(id) ? "song" : null;
+  if (!shelf) return [];
+  const name = id.replace(shelf === "album" ? "demo-al-" : "demo-so-", "");
+  return (SCANS[shelf][name] ?? []).flatMap(([kind, width, height], i) =>
+    typeof kind === "string" && typeof width === "number" && typeof height === "number" ? [{ url: `/covers/more/${shelf}/${name}-${i + 1}.webp`, kind, width, height }] : [],
+  );
 }
 
 /** The cover drawn for a stand-in release whose sleeve wasn't to be had, as SVG; null for an id that isn't one. */

@@ -1,3 +1,4 @@
+import type { DeviceInfo } from "@/lib/api/contracts";
 import type { Release } from "@/lib/music/types";
 
 /**
@@ -6,6 +7,18 @@ import type { Release } from "@/lib/music/types";
  * site ships with, so that everything can be tried with no account at all.
  */
 export type EngineId = "demo" | "spotify";
+
+/** One of the visitor's Spotify devices, as the player's sheet offers it. */
+export interface PlayerDevice extends DeviceInfo {
+  /** This tab's own player. */
+  here: boolean;
+}
+
+/**
+ * What Spotify says it won't do just now (its `disallows`: an advertisement is on, there is no track before, what
+ * it plays from can't be shuffled): the control for each is then not offered, or does the next best thing.
+ */
+export type Refusal = "back" | "seek" | "shuffle" | "repeat-all" | "repeat-one";
 
 /** What happens when what was asked for runs out: nothing, it starts again (`all`), or the track that is on plays again (`one`). */
 export type RepeatMode = "off" | "all" | "one";
@@ -32,8 +45,20 @@ export interface EngineOrder {
   repeat: RepeatMode;
   /** There is something for "next" to go to. */
   canNext: boolean;
+  /** What else it says it won't do just now. */
+  refuses: readonly Refusal[];
   /** The tracks its player says come next: a couple at most, where the whole queue has to be asked for. */
   next: UpNext[];
+}
+
+/** Where an engine plays and how loud, when that is not simply here: Spotify's may play on another device. */
+export interface EngineOutput {
+  /** The device the music plays on; null when it plays here. */
+  device: PlayerDevice | null;
+  /** How loud it is there, 0 to 1; null when the device doesn't say. */
+  volume: number | null;
+  /** Whether that can be set from here: not on an iPhone, nor on every speaker. */
+  canVolume: boolean;
 }
 
 /** What an engine says about itself, whenever it changes. */
@@ -47,8 +72,16 @@ export interface EngineSnapshot {
   durationMs: number;
   /** The track that is playing, as the engine names it. */
   uri: string | null;
-  /** What the engine itself knows of the track (Spotify's player may go on to tracks the shelf doesn't carry). */
-  meta?: { title: string; artists: string; cover: string | null; album: string };
+  /**
+   * What the engine itself knows of the track (Spotify's player may go on to tracks the shelf doesn't carry).
+   * `kind`: it is no track but a podcast's episode, or an advertisement.
+   */
+  meta?: { title: string; artists: string; cover: string | null; album: string; kind?: "episode" | "ad" };
+  /**
+   * What the engine says it plays from (`spotify:album:…`, a playlist's…), where it says: null when it names
+   * nothing (tracks asked for on their own), and left out by an engine that plays only what it is given.
+   */
+  contextUri?: string | null;
   /** Said by an engine that keeps the order of play itself; the player keeps it for the other (./sequence.ts). */
   order?: EngineOrder;
 }
@@ -68,6 +101,8 @@ export type PlayerErrorCode =
   | "BLOCKED"
   /** Spotify has said it won't play this (`Release.restricted`, a track's `playable`): nothing was asked of it. */
   | "UNAVAILABLE"
+  /** Spotify won't do what was asked just now (an advertisement is on, the device takes no commands): the music goes on. */
+  | "NOT_ALLOWED"
   | "FAILED";
 
 export interface PlayerError {
@@ -88,6 +123,8 @@ export interface EngineEvents {
   /** What it was given has played to its end. */
   onEnded(): void;
   onError(error: PlayerError): void;
+  /** Where it plays, or how loud, has changed. */
+  onOutput(output: EngineOutput): void;
 }
 
 /** What to play: a release, the track of it to start at (from 0), and where in that track. */

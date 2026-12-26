@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Experience } from "@/components/home/Experience";
 import { TransitionDriver } from "@/components/transitions/TransitionDriver";
-import { signInConfigured } from "@/lib/api/endpoints";
+import { lyricsConfigured, signInConfigured } from "@/lib/api/endpoints";
 import { getCatalog, shelfForPage } from "@/lib/data/catalog";
 
 /**
@@ -19,7 +19,7 @@ export default async function StoreLayout({ children }: LayoutProps<"/">) {
     // The experience reads the address; a release's page whose id wasn't known at build time (one from a
     // visitor's own library) renders this empty fallback until the browser takes over.
     <Suspense fallback={null}>
-      <Experience catalog={shelfForPage(catalog)} signIn={signInConfigured()}>
+      <Experience catalog={shelfForPage(catalog)} signIn={signInConfigured()} lyrics={lyricsConfigured()}>
         {children}
       </Experience>
       {/* After the experience, so its layout effect runs once the experience has placed the new page. */}

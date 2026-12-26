@@ -1,10 +1,17 @@
 import type {
+  DeviceInfo,
+  PlaybackInfo,
+  PlayingItem,
   QueuedTrack,
   SpotifyAlbum,
   SpotifyArtist,
   SpotifyArtistRef,
   SpotifyCopyright,
+  SpotifyDevice,
+  SpotifyDevices,
+  SpotifyEpisode,
   SpotifyImage,
+  SpotifyPlayback,
   SpotifyQueue,
   SpotifyRestrictions,
   SpotifyTrack,
@@ -102,6 +109,8 @@ export function albumFrom(a: SpotifyAlbum | undefined, addedAt: string | null = 
     year: releaseDate.slice(0, 4),
     cover: large,
     coverSmall: small,
+    // Spotify has one picture of a record, in several sizes: its cover.
+    pictures: [],
     // The sum of its tracks' lengths, which an album with more tracks than came with it doesn't have.
     durationMs: trackCount > tracks.length ? 0 : tracks.reduce((sum, t) => sum + t.durationMs, 0),
     trackCount,
@@ -140,6 +149,7 @@ export function songFrom(t: SpotifyTrack | undefined | null, addedAt: string | n
     year: releaseDate.slice(0, 4),
     cover: large,
     coverSmall: small,
+    pictures: [],
     durationMs: row.durationMs,
     trackCount: 1,
     discs: 1,
@@ -170,6 +180,91 @@ export function queueFrom(body: SpotifyQueue | null | undefined, most = 30): Que
     if (song) out.push({ uri: song.uri, title: song.title, artists: song.artists.map((a) => a.name).join(", "), cover: song.coverSmall, durationMs: song.durationMs });
   }
   return out;
+}
+
+/** A device's id, as Spotify gives it and as a command names it: nothing is sent to one shaped otherwise. */
+export const DEVICE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** The longest a device's name is shown at: what is longer is cut. */
+const NAME_MAX = 60;
+
+/** One of the visitor's devices; null for one without a name, which could not be told from the others. */
+function deviceFrom(d: SpotifyDevice | null | undefined): DeviceInfo | null {
+  const name = str(d?.name).replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+  if (!d || !name) return null;
+  const id = str(d.id);
+  const volume = d.volume_percent;
+  return {
+    id: DEVICE_ID.test(id) ? id : "",
+    name,
+    type: /^[A-Za-z_]{1,24}$/.test(str(d.type)) ? str(d.type).toLowerCase() : "",
+    active: d.is_active === true,
+    restricted: d.is_restricted === true,
+    volumePercent: typeof volume === "number" && volume >= 0 && volume <= 100 ? Math.round(volume) : null,
+    // Taken to be settable unless Spotify says it isn't: a command it then refuses is said in passing.
+    supportsVolume: d.supports_volume !== false,
+  };
+}
+
+/** The visitor's devices that are open just now, each once, twenty at most. */
+export function devicesFrom(body: SpotifyDevices | null | undefined, most = 20): DeviceInfo[] {
+  const out: DeviceInfo[] = [];
+  for (const d of Array.isArray(body?.devices) ? body.devices : []) {
+    const device = deviceFrom(d);
+    if (!device || (device.id && out.some((o) => o.id === device.id))) continue;
+    out.push(device);
+    if (out.length >= most) break;
+  }
+  return out;
+}
+
+/** What is on, as the player names it: a track, or a podcast's episode; null for anything else. */
+function playingFrom(item: SpotifyTrack | SpotifyEpisode | null | undefined): PlayingItem | null {
+  if (!item) return null;
+  if (item.type === "episode") {
+    const e: SpotifyEpisode = item;
+    if (!str(e.uri) || !str(e.name)) return null;
+    const show = str(e.show?.name);
+    return { uri: str(e.uri), title: str(e.name), artists: show, album: show, cover: pictures(e.images).small, durationMs: num(e.duration_ms) };
+  }
+  const t: SpotifyTrack = item;
+  const song = songFrom(t);
+  if (!song) return null;
+  // The track that was asked for, where Spotify plays another pressing of it: the page knows it by that address.
+  const asked = str(t.linked_from?.uri);
+  return {
+    uri: /^spotify:track:[A-Za-z0-9]{1,64}$/.test(asked) ? asked : song.uri,
+    title: song.title,
+    artists: song.artists.map((a) => a.name).join(", "),
+    album: song.album?.title ?? "",
+    cover: song.coverSmall,
+    durationMs: song.durationMs,
+  };
+}
+
+const KINDS = ["track", "episode", "ad"] as const;
+
+/**
+ * What the visitor's account is playing and on which of its devices, as the page follows it; null when Spotify says
+ * nothing is playing anywhere (an empty answer). What Spotify won't do just now is kept by its own names, those
+ * that are plain words.
+ */
+export function playbackFrom(body: SpotifyPlayback | null | undefined): PlaybackInfo | null {
+  if (!body) return null;
+  const refused = body.actions?.disallows;
+  const repeat = body.repeat_state;
+  const context = str(body.context?.uri);
+  return {
+    device: deviceFrom(body.device),
+    playing: body.is_playing === true,
+    progressMs: num(body.progress_ms),
+    shuffle: body.shuffle_state === true,
+    repeat: repeat === "track" || repeat === "context" ? repeat : "off",
+    contextUri: /^spotify:[A-Za-z0-9:_-]{1,200}$/.test(context) ? context : null,
+    kind: KINDS.find((k) => k === body.currently_playing_type) ?? "unknown",
+    item: playingFrom(body.item),
+    disallows: refused && typeof refused === "object" ? Object.keys(refused).filter((k) => refused[k] === true && /^[a-z_]{1,40}$/.test(k)) : [],
+  };
 }
 
 export function artistFrom(a: SpotifyArtist | undefined | null): Artist | null {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
 import { useLenis } from "@/components/home/SmoothScroll";
 import { useShop } from "@/components/home/store";
 import { PageLink } from "@/components/transitions/PageLink";
@@ -9,6 +9,7 @@ import { Cd } from "@/components/ui/Cd";
 import {
   CloseIcon,
   EjectIcon,
+  LyricsIcon,
   MuteIcon,
   NextIcon,
   PageIcon,
@@ -28,9 +29,15 @@ import { gsap, reducedMotion, useGSAP } from "@/lib/gsap";
 import { EASE, MOTION } from "@/lib/motion";
 import { player, usePlayer, type PlayerState } from "@/lib/player/store";
 import type { UpNext } from "@/lib/player/types";
+import { Backdrop } from "./Backdrop";
+import { useDeviceChoice } from "./DeviceChoice";
+import { Lyrics } from "./Lyrics";
 
-/** The timeline: where the track is, drawn per frame, and a handle to drag it somewhere else. */
-function Timeline({ live }: { live: boolean }) {
+/**
+ * The timeline: where the track is, drawn per frame, and a handle to drag it somewhere else. `held`: Spotify won't
+ * move about in what is on just now (an advertisement), so there is no handle, and nothing to drag.
+ */
+function Timeline({ live, held }: { live: boolean; held: boolean }) {
   const track = useRef<HTMLDivElement>(null);
   const elapsed = useRef<HTMLSpanElement>(null);
   const total = useRef<HTMLSpanElement>(null);
@@ -65,7 +72,9 @@ function Timeline({ live }: { live: boolean }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={0}
+        aria-disabled={held || undefined}
         onPointerDown={(e) => {
+          if (held) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           e.currentTarget.setAttribute("data-dragging", "");
           drag.current = ratio(e);
@@ -85,7 +94,7 @@ function Timeline({ live }: { live: boolean }) {
         }}
         onKeyDown={(e) => {
           const step = e.key === "ArrowRight" ? 5000 : e.key === "ArrowLeft" ? -5000 : 0;
-          if (!step) return;
+          if (!step || held) return;
           e.preventDefault();
           player.seek(player.position() + step);
         }}
@@ -102,8 +111,11 @@ function Timeline({ live }: { live: boolean }) {
   );
 }
 
-/** How loud, on a wide screen: a phone has buttons of its own for that (and on an iPhone a page can't set it). */
-function Volume({ level }: { level: number }) {
+/**
+ * How loud, on a wide screen: a phone has buttons of its own for that (and on an iPhone a page can't set it). It is
+ * this browser's, or the device's that the music was moved to. `held`: it can't be set from here.
+ */
+function Volume({ level, held }: { level: number; held: boolean }) {
   const barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     barRef.current?.style.setProperty("--p", String(level));
@@ -125,7 +137,9 @@ function Volume({ level }: { level: number }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(level * 100)}
+      aria-disabled={held || undefined}
       onPointerDown={(e) => {
+        if (held) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         e.currentTarget.setAttribute("data-dragging", "");
         set(e);
@@ -181,10 +195,28 @@ function Notice({ p, signIn, path }: { p: PlayerState; signIn: boolean; path: st
 
 /**
  * A track in the list of what is on and what is to come. With `onPlay` a press goes straight to it; with
- * `onRemove` a cross takes it out of the queue. `on`: it is the one that is playing (`"paused"`: and holds still).
- * `numbered`: it stands under its album, so its place on the disc stands for its cover.
+ * `onRefuse` it can't be gone to, and a press says why, so that no press goes unanswered; with `onRemove` a cross
+ * takes it out of the queue. `on`: it is the one that is playing (`"paused"`: and holds still; `"loading"`: and is
+ * on its way). `chosen`: it was just pressed in this list, and is lit for a moment to say so. `numbered`: it stands
+ * under its album, so its place on the disc stands for its cover.
  */
-function Listed({ item, on, onPlay, onRemove, numbered }: { item: UpNext; on?: boolean | "paused"; onPlay?: () => void; onRemove?: () => void; numbered?: boolean }) {
+function Listed({
+  item,
+  on,
+  chosen,
+  onPlay,
+  onRefuse,
+  onRemove,
+  numbered,
+}: {
+  item: UpNext;
+  on?: boolean | "paused" | "loading";
+  chosen?: boolean;
+  onPlay?: () => void;
+  onRefuse?: () => void;
+  onRemove?: () => void;
+  numbered?: boolean;
+}) {
   const face = (
     <>
       {numbered && item.number !== undefined ? <span className="queue-row_no tabular">{item.number}</span> : <Cd className="queue-row_cd" cover={item.cover} />}
@@ -193,7 +225,7 @@ function Listed({ item, on, onPlay, onRemove, numbered }: { item: UpNext; on?: b
         <span className="queue-row_artists">{item.artists}</span>
       </span>
       {on ? (
-        <span className="eq" data-paused={on === "paused" ? "" : undefined} aria-hidden>
+        <span className="eq" data-paused={on === "paused" ? "" : undefined} data-loading={on === "loading" ? "" : undefined} aria-hidden>
           <i />
           <i />
           <i />
@@ -204,9 +236,13 @@ function Listed({ item, on, onPlay, onRemove, numbered }: { item: UpNext; on?: b
     </>
   );
   return (
-    <li className="queue-row" aria-current={on ? "true" : undefined}>
+    <li className="queue-row" aria-current={on ? "true" : undefined} data-chosen={chosen ? "" : undefined}>
       {onPlay ? (
         <button type="button" className="queue-row_main" onClick={onPlay} aria-label={`Play ${item.title}, ${item.artists}`}>
+          {face}
+        </button>
+      ) : onRefuse ? (
+        <button type="button" className="queue-row_main" aria-disabled="true" onClick={onRefuse} aria-label={`${item.title}, ${item.artists}: plays in its turn`}>
           {face}
         </button>
       ) : (
@@ -234,15 +270,32 @@ function runsOf(queue: readonly UpNext[]): { key: string; group: UpNext["group"]
 
 /**
  * What is to come: what was queued, which plays first, then the rest of what the player plays from, and whether
- * Spotify then goes on with picks of its own (which are not listed: they were neither queued nor asked for). It is
- * drawn again only when one of those changes, not with every second of the track. Anything queued can be taken out:
- * a track, an album's tracks together under its name, or all of it.
+ * Spotify then goes on with picks of its own (which are not listed: they were neither queued nor asked for). Where
+ * Spotify plays from something that wasn't asked for here (begun in another of the visitor's apps), the rest is its
+ * own list. It is drawn again only when one of those changes, not with every second of the track. Anything queued
+ * can be taken out: a track, an album's tracks together under its name, or all of it. `onChoose`: a row was pressed
+ * that can be gone to; one that can't says so (`player.explainListed`).
  */
-const Upcoming = memo(function Upcoming({ queue, upNext, picks, context, direct, repeat }: Pick<PlayerState, "queue" | "upNext" | "picks" | "context" | "direct" | "repeat">) {
+const Upcoming = memo(function Upcoming({
+  queue,
+  upNext,
+  picks,
+  context,
+  direct,
+  repeat,
+  onChoose,
+}: Pick<PlayerState, "queue" | "upNext" | "picks" | "context" | "direct" | "repeat"> & { onChoose: (item: UpNext) => void }) {
   // Spotify can be asked again for a track of what it plays from, and for nothing else in its list.
   const reachable = (item: UpNext) => direct || (context !== null && context.tracks.some((t) => t.uri === item.uri));
   const row = (item: UpNext, numbered = false) => (
-    <Listed key={item.key} item={item} numbered={numbered} onPlay={direct ? () => player.playListed(item.key) : undefined} onRemove={() => player.removeQueued(item.key)} />
+    <Listed
+      key={item.key}
+      item={item}
+      numbered={numbered}
+      onPlay={direct ? () => onChoose(item) : undefined}
+      onRefuse={direct ? undefined : player.explainListed}
+      onRemove={() => player.removeQueued(item.key)}
+    />
   );
   return (
     <>
@@ -293,7 +346,7 @@ const Upcoming = memo(function Upcoming({ queue, upNext, picks, context, direct,
           {upNext.length ? (
             <ol>
               {upNext.map((item) => (
-                <Listed key={item.key} item={item} onPlay={reachable(item) ? () => player.playListed(item.key) : undefined} />
+                <Listed key={item.key} item={item} onPlay={reachable(item) ? () => onChoose(item) : undefined} onRefuse={reachable(item) ? undefined : player.explainListed} />
               ))}
             </ol>
           ) : null}
@@ -304,6 +357,16 @@ const Upcoming = memo(function Upcoming({ queue, upNext, picks, context, direct,
           ) : !upNext.length ? (
             <p className="sheet_list-empty">Nothing after this.</p>
           ) : null}
+        </>
+      ) : upNext.length ? (
+        // Spotify plays from something that wasn't asked for here: what it has next is its own list, as it gives it.
+        <>
+          <h3 className="sheet_list-head eyebrow">Next from Spotify</h3>
+          <ol>
+            {upNext.map((item) => (
+              <Listed key={item.key} item={item} onRefuse={player.explainListed} />
+            ))}
+          </ol>
         </>
       ) : null}
     </>
@@ -316,12 +379,20 @@ const REPEAT_SAYS = { off: "Repeat: off", all: "Repeat: everything", one: "Repea
  * The player, full screen: five strips rise to cover the page and the CD player stands in the middle of them, in
  * 3D (components/player/Deck.tsx; where that can't be had, a disc drawn flat). Under it the track and where it
  * has got to, then what a player has on its face: shuffle, back, play, on, repeat. At the sheet's foot, the queue,
- * the sound, the release's page, and Eject, which takes the disc out and puts the player away.
+ * the sound, the device it plays on (components/player/DeviceChoice.tsx), the release's page, and Eject, which
+ * takes the disc out and puts the player away. What Spotify says it won't do just now is not offered: no going
+ * back from an advertisement or about in it, no shuffling what it won't shuffle; and the sound is not the page's
+ * to set where it isn't (an iPhone, some speakers).
  *
  * The queue is the sheet's other pane: what is on, what was queued (it plays first), and the rest of what the
  * player plays from. On a wide screen it stands beside the player; on a narrow one the two change places. What was
  * queued can be taken out, a track or an album at a time, or cleared. A row of the demo shelf's goes straight to
- * its track; of Spotify's, only a track of what it plays from does.
+ * its track; of Spotify's, only a track of what it plays from does, and any other says so when pressed. A row that
+ * was pressed is shown to have been: the list goes back to its head, where that track now stands, lit for a moment.
+ *
+ * Behind the player, the cover's colours drift for as long as the music plays (components/player/Backdrop.tsx).
+ * A song's words can take the CD player's place (components/player/Lyrics.tsx), following the track; the title,
+ * the timeline and the controls stay under them.
  *
  * It opens from the plate of what is playing (components/player/DockPlayer.tsx); Hide or Escape shuts it.
  */
@@ -331,7 +402,10 @@ export function PlayerSheet() {
   const lenis = useLenis();
   const root = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const [pane, setPane] = useState<"now" | "queue">("now");
+  const listRef = useRef<HTMLDivElement>(null);
+  const [pane, setPane] = useState<"now" | "queue" | "lyrics">("now");
+  // The track of the list that was last pressed, and which press it was: its row, at the list's head, says so.
+  const [chosen, setChosen] = useState<{ uri: string; press: number } | null>(null);
   const open = p.sheet;
   // Opened again, it shows the player.
   const [wasOpen, setWasOpen] = useState(open);
@@ -348,11 +422,35 @@ export function PlayerSheet() {
   const page = release && shop.find(release.kind, release.id) ? release.href : null;
   const queued = p.queue.length;
   const fromQueue = release !== null && context !== null && release !== context;
-  // A track this page didn't ask for (queued in another of the visitor's Spotify apps, or Spotify's own choice) is
-  // named as itself, with its album.
-  const from = p.leaving ? "Disc out" : !context ? "Player" : p.elsewhere ? "Playing from Spotify" : fromQueue ? "Playing from the queue" : `Playing from the ${context.kind}`;
-  const through = p.elsewhere ? null : p.engine === "demo" ? "Demo synth" : p.engine === "spotify" ? "Spotify" : null;
-  const fromTitle = p.elsewhere && release ? release.album?.title || release.title : fromQueue ? release.title : (context?.title ?? shown.title);
+  // What this page didn't ask for (queued, or begun, in another of the visitor's Spotify apps, or Spotify's own
+  // choice) is named as itself, with its album; Spotify may also have a podcast on, or an advertisement.
+  const theirs = release !== null && (p.elsewhere || !context);
+  const what =
+    p.item === "ad" ? "An advertisement" : p.item === "episode" ? "Playing a podcast" : theirs || !context ? "Playing from Spotify" : fromQueue ? "Playing from the queue" : `Playing from the ${context.kind}`;
+  // Moved to another of the visitor's devices, it says where: the line under it still names what it plays from.
+  const from = p.leaving ? "Disc out" : !release ? "Player" : p.device ? `On ${p.device.name}` : what;
+  const through = p.device || theirs ? null : p.engine === "demo" ? "Demo synth" : p.engine === "spotify" ? "Spotify" : null;
+  const fromTitle = theirs ? release.album?.title || release.title : fromQueue ? release.title : (context?.title ?? shown.title);
+  const devices = useDeviceChoice(p, open);
+  const track = release?.tracks[p.index];
+  // A song's words are looked up for Spotify's tracks alone: the synthesiser plays no song, and a podcast or an
+  // advertisement has none. By the track's own names: Spotify's player gives a track's artists as one line.
+  const sung = shop.lyrics && p.engine === "spotify" && p.item === "track" && release !== null && !p.leaving;
+  const by = track?.artists[0]?.name ?? p.artists;
+  const words = sung
+    ? { title: p.title, artist: p.elsewhere ? by.split(", ")[0] : by, album: release.kind === "album" ? release.title : (release.album?.title ?? ""), durationMs: track?.durationMs || p.durationMs }
+    : null;
+
+  // A row of the list was pressed: it is played, and the list goes to its head, where that track now stands.
+  const choose = useCallback((item: UpNext) => {
+    setChosen((was) => ({ uri: item.uri, press: (was?.press ?? 0) + 1 }));
+    player.playListed(item.key);
+    const list = listRef.current;
+    if (!list) return;
+    if (reducedMotion()) list.scrollTop = 0;
+    else gsap.to(list, { scrollTop: 0, duration: MOTION.duration.ui, ease: EASE.ui.gsap, overwrite: true });
+  }, []);
+  const lit = chosen !== null && track?.uri === chosen.uri;
 
   // Up come the strips, then the frame and the controls; down they go the other way.
   useGSAP(
@@ -362,20 +460,23 @@ export function PlayerSheet() {
       const strips = el.querySelectorAll(".sheet_strips i");
       const ui = el.querySelectorAll("[data-ui]");
       const disc = el.querySelector(".sheet_stage");
+      const light = el.querySelector(".sheet_backdrop");
       const m = MOTION.player;
       if (open) {
         el.setAttribute("data-open", "");
         gsap.set(strips, { scaleY: 1 });
         // With less motion it is simply there: the strips cover the page, and what stands on them is as styled.
-        if (reducedMotion()) return void gsap.set([ui, disc], { clearProps: "all" });
+        if (reducedMotion()) return void gsap.set([ui, disc, light], { clearProps: "all" });
         const tl = gsap.timeline();
         tl.fromTo(strips, { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: m.strip, ease: EASE.energy.gsap, stagger: 0.05, overwrite: true }, 0);
         tl.fromTo(disc, { scale: m.stageScaleFrom, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: m.open * 0.8, ease: EASE.energy.gsap, overwrite: true }, m.strip * 0.55);
         tl.fromTo(ui, { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: m.uiFade, ease: "power2.out", stagger: 0.04, overwrite: true }, m.uiAt);
+        // The light behind it comes up once the strips are there to carry it.
+        tl.fromTo(light, { autoAlpha: 0 }, { autoAlpha: 1, duration: m.uiFade, ease: "none", overwrite: true }, m.uiAt);
       } else if (el.hasAttribute("data-open")) {
         if (reducedMotion()) return void el.removeAttribute("data-open");
         const tl = gsap.timeline({ onComplete: () => el.removeAttribute("data-open") });
-        tl.to([ui, disc], { autoAlpha: 0, duration: 0.22, ease: "power1.in", overwrite: true }, 0);
+        tl.to([ui, disc, light], { autoAlpha: 0, duration: 0.22, ease: "power1.in", overwrite: true }, 0);
         tl.to(strips, { scaleY: 0, transformOrigin: "50% 0%", duration: m.strip, ease: EASE.ui.gsap, stagger: 0.04, overwrite: true }, 0.12);
       }
     },
@@ -389,7 +490,8 @@ export function PlayerSheet() {
     document.documentElement.setAttribute("data-lock", "");
     close.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") player.closeSheet();
+      // A choice that stands open over the sheet (where it plays) is what Escape shuts first: the browser sees to that.
+      if (e.key === "Escape" && !root.current?.querySelector(":popover-open")) player.closeSheet();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -408,6 +510,7 @@ export function PlayerSheet() {
         <i />
         <i />
       </div>
+      <Backdrop cover={release?.coverSmall || shown.cover} seed={track?.uri ?? ""} shown={open} moving={p.status === "playing"} />
       <div className="sheet_inner">
         <div className="sheet_top" data-ui>
           <p className="sheet_meta">
@@ -424,16 +527,17 @@ export function PlayerSheet() {
 
         <div className="sheet_body">
           {/* As this pane fades for the other (a narrow screen), the 3D player fades with it. */}
-          <div className="sheet_now" data-deck-veil>
+          <div className="sheet_now">
             <div className="sheet_stage">
-              {/* The 3D player stands here. */}
-              <div className="sheet_frame" data-deck-slot="hero">
+              {/* The 3D player stands here, and is as faint as this frame is: it fades for the queue, and for a song's words. */}
+              <div className="sheet_frame" data-deck-slot="hero" data-deck-veil>
                 <i className="plus" data-at="tl" />
                 <i className="plus" data-at="tr" />
                 <i className="plus" data-at="bl" />
                 <i className="plus" data-at="br" />
                 <Cd className="sheet_cd" cover={shown.cover} spinning={p.status === "playing" ? true : "paused"} />
               </div>
+              {shop.lyrics ? <Lyrics of={words} on={open && pane === "lyrics"} canSeek={p.canSeek} /> : null}
             </div>
 
             <Notice p={p} signIn={shop.signIn} path={shop.path} />
@@ -444,14 +548,14 @@ export function PlayerSheet() {
             </div>
 
             <div data-ui>
-              <Timeline live={open && release !== null} />
+              <Timeline live={open && release !== null} held={!p.canSeek} />
             </div>
 
             <div className="sheet_buttons" data-ui>
-              <button type="button" className="icon-button" data-toggle onClick={player.toggleShuffle} aria-label="Shuffle" aria-pressed={p.shuffle} disabled={!release}>
+              <button type="button" className="icon-button" data-toggle onClick={player.toggleShuffle} aria-label="Shuffle" aria-pressed={p.shuffle} disabled={!release || !p.canShuffle}>
                 <ShuffleIcon />
               </button>
-              <button type="button" className="icon-button" onClick={player.previous} aria-label="Back" disabled={!release}>
+              <button type="button" className="icon-button" onClick={player.previous} aria-label="Back" disabled={!release || !p.canBack}>
                 <PreviousIcon />
               </button>
               <button type="button" className="icon-button" data-main onClick={player.toggle} aria-label={going ? "Pause" : "Play"} disabled={!release}>
@@ -460,24 +564,30 @@ export function PlayerSheet() {
               <button type="button" className="icon-button" onClick={player.next} aria-label="Next track" disabled={!release || !p.canNext}>
                 <NextIcon />
               </button>
-              <button type="button" className="icon-button" data-toggle onClick={player.cycleRepeat} aria-label={REPEAT_SAYS[p.repeat]} aria-pressed={p.repeat !== "off"} disabled={!release}>
+              <button type="button" className="icon-button" data-toggle onClick={player.cycleRepeat} aria-label={REPEAT_SAYS[p.repeat]} aria-pressed={p.repeat !== "off"} disabled={!release || !p.canRepeat}>
                 {p.repeat === "one" ? <RepeatOneIcon /> : <RepeatIcon />}
               </button>
             </div>
           </div>
 
           <section className="sheet_queue" aria-label="Queue">
-            <div className="sheet_list" data-ui data-lenis-prevent>
+            <div className="sheet_list" ref={listRef} data-ui data-lenis-prevent>
               <h3 className="sheet_list-head eyebrow">Now playing</h3>
               {release ? (
                 <ol>
-                  <Listed item={{ key: "now", uri: "", title: p.title, artists: p.artists, cover: release.coverSmall || p.cover, durationMs: p.durationMs }} on={p.status === "playing" ? true : "paused"} />
+                  {/* Made anew for each press, so that it is lit anew. */}
+                  <Listed
+                    key={lit ? `now:${chosen.press}` : "now"}
+                    item={{ key: "now", uri: "", title: p.title, artists: p.artists, cover: release.coverSmall || p.cover, durationMs: p.durationMs }}
+                    on={p.status === "playing" ? true : p.status === "loading" ? "loading" : "paused"}
+                    chosen={lit}
+                  />
                 </ol>
               ) : (
                 <p className="sheet_list-empty">Nothing.</p>
               )}
 
-              <Upcoming queue={p.queue} upNext={p.upNext} picks={p.picks} context={context} direct={p.direct} repeat={p.repeat} />
+              <Upcoming queue={p.queue} upNext={p.upNext} picks={p.picks} context={context} direct={p.direct} repeat={p.repeat} onChoose={choose} />
             </div>
           </section>
         </div>
@@ -488,12 +598,19 @@ export function PlayerSheet() {
             <span className="eyebrow">{queued ? `Queue · ${queued}` : "Queue"}</span>
           </button>
           <div className="sheet_sound">
-            <button type="button" className="sheet_cell" onClick={player.toggleMute} aria-label={p.muted ? "Sound on" : "Sound off"} aria-pressed={p.muted}>
+            <button type="button" className="sheet_cell" onClick={player.toggleMute} aria-label={p.muted ? "Sound on" : "Sound off"} aria-pressed={p.muted} disabled={!p.canVolume}>
               {p.muted ? <MuteIcon /> : <SoundIcon />}
               <span className="eyebrow">{p.muted ? "Muted" : "Sound"}</span>
             </button>
-            <Volume level={p.muted ? 0 : p.volume} />
+            <Volume level={p.muted ? 0 : p.volume} held={!p.canVolume} />
           </div>
+          {devices.cell}
+          {shop.lyrics ? (
+            <button type="button" className="sheet_cell" data-for="lyrics" onClick={() => setPane(pane === "lyrics" ? "now" : "lyrics")} aria-label={pane === "lyrics" ? "Lyrics: hide them" : "Lyrics: show them"} aria-pressed={pane === "lyrics"} disabled={!sung && pane !== "lyrics"}>
+              <LyricsIcon />
+              <span className="eyebrow">Lyrics</span>
+            </button>
+          ) : null}
           {page ? (
             <PageLink href={page} className="sheet_cell" aria-label={`Page: open ${release?.title ?? "the release"}`} onClick={player.closeSheet}>
               <PageIcon />
@@ -508,6 +625,7 @@ export function PlayerSheet() {
           </button>
         </div>
       </div>
+      {devices.menu}
     </div>
   );
 }

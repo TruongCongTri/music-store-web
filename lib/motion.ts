@@ -189,8 +189,13 @@ export const MOTION = {
     redeal: { out: 0.32, in: 0.6, wait: 0.12, stagger: 0.05, ease: { out: "power2.in", in: "power3.out" } },
   },
 
-  /** The player's sheet. `pane`: its two panes (what is playing, what is to come) changing places on a narrow screen. */
-  player: { strip: 0.45, open: 1.05, close: 0.85, stageScaleFrom: 0.94, uiAt: 0.55, uiFade: 0.6, pane: 0.35 },
+  /**
+   * The player's sheet. `pane`: its panes (what is playing, what is to come, a song's words) changing places.
+   * `lyric`: the words moving on to the line being sung. `chosen`: how long a row pressed in the queue stays lit.
+   * `drift`: one round of the colours behind the player, the slowest of the three pools; `tint`: one cover's
+   * colours giving way to the next's.
+   */
+  player: { strip: 0.45, open: 1.05, close: 0.85, stageScaleFrom: 0.94, uiAt: 0.55, uiFade: 0.6, pane: 0.35, lyric: 0.6, chosen: 1.5, drift: 38, tint: 1.2 },
 
   /**
    * The player itself (components/three/DeckScene.ts). In the sheet it is there already, flown up from the plate

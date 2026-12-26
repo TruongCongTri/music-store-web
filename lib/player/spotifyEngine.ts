@@ -1,8 +1,36 @@
-import { addToQueue, fetchQueue, sessionToken, setRepeat, setShuffle, startPlayback } from "@/lib/api/browser";
+import {
+  addToQueue,
+  fetchDevices,
+  fetchPlayback,
+  fetchQueue,
+  pausePlayback,
+  resumePlayback,
+  seekPlayback,
+  sessionToken,
+  setDeviceVolume,
+  setRepeat,
+  setShuffle,
+  skipToNext,
+  skipToPrevious,
+  startPlayback,
+  transferPlayback,
+} from "@/lib/api/browser";
+import type { DeviceInfo, PlaybackInfo } from "@/lib/api/contracts";
 import { PLAYBACK_SDK } from "@/lib/api/endpoints";
 import { isApiError, saysOwnerPremium } from "@/lib/api/errors";
 import { SITE } from "@/lib/site";
-import { PlayerFailure, type Engine, type EngineEvents, type EngineOrder, type PlayerErrorCode, type PlayOrder, type RepeatMode, type UpNext } from "./types";
+import {
+  PlayerFailure,
+  type Engine,
+  type EngineEvents,
+  type EngineOrder,
+  type PlayerDevice,
+  type PlayerErrorCode,
+  type PlayOrder,
+  type Refusal,
+  type RepeatMode,
+  type UpNext,
+} from "./types";
 
 /*
  * Spotify's Web Playback SDK: the browser tab becomes one of the visitor's Spotify devices (named after the site), and the
@@ -27,6 +55,15 @@ import { PlayerFailure, type Engine, type EngineEvents, type EngineOrder, type P
  * /repeat, POST and GET /api/player/queue), and what its player then says of itself is what the page shows.
  * Spotify can add to its queue but never take from it, so the page keeps the visitor's queue and hands Spotify
  * one track of it at a time (lib/player/store.ts).
+ *
+ * The music need not play here (Spotify Connect). The visitor's other devices, their apps and their speakers, are
+ * listed (GET /api/player/devices), and what is playing can be moved to one of them and back (PUT
+ * /api/player/transfer). While it plays on another device, this tab follows it: the SDK says nothing of what plays
+ * elsewhere, so Spotify is asked every few seconds what the account is playing (GET /api/player/state), and what
+ * the visitor presses goes to that device through the Web API (this site's routes to pause, go on, skip, seek and
+ * set the volume; play, shuffle, repeat and the queue then name that device). Playing that moves away by itself
+ * (the visitor took it over in one of their apps) is followed the same way, while it plays there; playing that
+ * comes back is this tab's player's again.
  */
 
 /** The device's name in the visitor's Spotify apps. */
@@ -36,11 +73,35 @@ const READY_TIMEOUT_MS = 20_000;
 const BACK_TIMEOUT_MS = 8000;
 /** How long the player is given to say what it holds before it is taken to hold nothing. */
 const STATE_WAIT_MS = 1500;
+/** How often another device is asked what it is doing: while it plays, while it is paused, and while the page isn't seen. */
+const FOLLOW_MS = 5000;
+const FOLLOW_PAUSED_MS = 10_000;
+const FOLLOW_UNSEEN_MS = 20_000;
+/** How long after a command another device is asked what came of it; and once more, this long after that. */
+const SETTLE_MS = 700;
+const SETTLE_AGAIN_MS = 1300;
+/** How long after a track should have ended another device is asked what came on. */
+const AFTER_END_MS = 600;
+/** How long after this tab's player let go Spotify is asked where the music went; and when once more. */
+const MOVED_MS = 300;
+const MOVED_AGAIN_MS = 1200;
+/** How long this tab's player is given to say that the music is back, before Spotify is asked where it is. */
+const HERE_WAIT_MS = 2500;
+/** How long a track just asked of another device is waited for, before what the device says instead is believed. */
+const ASKED_WAIT_MS = 3000;
+/** How long how loud it was just set is believed over what the player, or the device, says. */
+const VOLUME_SETTLE_MS = 2000;
+/** The least time between two requests to set another device's volume: a drag asks many times. */
+const VOLUME_EVERY_MS = 250;
+/** How long Spotify is left alone once it has asked the page to slow down. */
+const SLOW_MS = 30_000;
 
 interface SdkTrack {
   uri: string;
   name: string;
   duration_ms: number;
+  /** `track`, `episode` (a podcast's) or `ad`. */
+  type?: string;
   artists: { name: string }[];
   album: { name?: string; images: { url: string }[] };
   /** The track that was asked for, when Spotify plays another pressing of it in its place. */
@@ -48,6 +109,8 @@ interface SdkTrack {
 }
 
 interface SdkState {
+  /** What it plays from: an album's or a playlist's address; none for tracks asked for on their own. */
+  context?: { uri?: string | null } | null;
   paused: boolean;
   loading?: boolean;
   position: number;
@@ -55,8 +118,11 @@ interface SdkState {
   shuffle?: boolean;
   /** 0: nothing repeats; 1: what it plays from; 2: the track. */
   repeat_mode?: number;
-  /** What Spotify won't do just now. */
-  disallows?: { skipping_next?: boolean };
+  /**
+   * What Spotify won't do just now, true for each: `pausing`, `peeking_next`, `peeking_prev`, `resuming`,
+   * `seeking`, `skipping_next`, `skipping_prev`.
+   */
+  disallows?: Record<string, boolean | undefined>;
   /** `next_tracks`: the couple of tracks that come next ("number can vary", says Spotify). */
   track_window: { current_track: SdkTrack | null; next_tracks?: SdkTrack[] };
 }
@@ -80,6 +146,8 @@ interface SdkPlayer {
   resume(): Promise<void>;
   seek(positionMs: number): Promise<void>;
   setVolume(volume: number): Promise<void>;
+  /** How loud this tab is, 0 to 1. On an iPhone, where a page can't set it, always 1. */
+  getVolume(): Promise<number>;
   nextTrack(): Promise<void>;
   previousTrack(): Promise<void>;
   activateElement(): Promise<void>;
@@ -110,7 +178,11 @@ const MESSAGES: Partial<Record<PlayerErrorCode, string>> = {
   UNSUPPORTED: "This browser can't run Spotify's player. You can still open this in Spotify.",
   NO_DEVICE: "Spotify lost sight of this tab. Press play again.",
   RATE_LIMITED: "Spotify is asking us to slow down. Try again in a moment.",
+  NOT_ALLOWED: "Spotify won't do that just now.",
 };
+
+/** What an advertisement on a device that is followed is known by here: the Web API gives it no address. */
+const AD_URI = "spotify:ad:followed";
 
 /** What Spotify's player says when told to resume, seek or skip with nothing loaded (seen on 26 December 2026). */
 const NO_LIST = /no list was loaded/i;
@@ -137,11 +209,14 @@ function loadSdk(): Promise<void> {
 }
 
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+const said = (e: unknown) => (e instanceof Error ? e.message : e);
+/** An iPhone, or an iPad (which may call itself a Mac): where the sound's level is the device's own buttons' to set. */
+const appleTouch = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** A refusal from one of this site's player routes, as what to tell the visitor; `otherwise` for any other failure. */
 function refusal(e: unknown, otherwise: string): PlayerFailure {
   const code = isApiError(e) ? e.code : undefined;
-  if (code === "SIGNED_OUT" || code === "OWNER_PREMIUM_REQUIRED" || code === "PREMIUM_REQUIRED" || code === "NO_DEVICE" || code === "RATE_LIMITED") {
+  if (code === "SIGNED_OUT" || code === "OWNER_PREMIUM_REQUIRED" || code === "PREMIUM_REQUIRED" || code === "NO_DEVICE" || code === "RATE_LIMITED" || code === "NOT_ALLOWED") {
     return failure(code, MESSAGES[code] ?? "");
   }
   return failure("FAILED", otherwise);
@@ -163,13 +238,30 @@ function upNextFrom(track: SdkTrack | null | undefined, at: number): UpNext | nu
   };
 }
 
+/**
+ * Spotify's names for what it won't do just now, as far as the page acts on them. Of the others, pausing and going
+ * on are always asked of it (its answer decides), and so is moving to another device; what "peeking" and
+ * "interrupting" keep from, its reference doesn't say.
+ */
+const REFUSALS: readonly (readonly [string, Refusal])[] = [
+  ["skipping_prev", "back"],
+  ["seeking", "seek"],
+  // Said only by the Web API, so only of a device that is followed.
+  ["toggling_shuffle", "shuffle"],
+  ["toggling_repeat_context", "repeat-all"],
+  ["toggling_repeat_track", "repeat-one"],
+];
+const refusalsFrom = (no: (name: string) => boolean): Refusal[] => REFUSALS.filter(([name]) => no(name)).map(([, refused]) => refused);
+
 /** The order of play as Spotify's player says it stands. */
 function orderFrom(state: SdkState): EngineOrder {
   const next = (Array.isArray(state.track_window.next_tracks) ? state.track_window.next_tracks : []).map(upNextFrom).filter((t): t is UpNext => t !== null);
+  const no = state.disallows;
   return {
     shuffle: state.shuffle === true,
     repeat: state.repeat_mode === 2 ? "one" : state.repeat_mode === 1 ? "all" : "off",
-    canNext: state.disallows?.skipping_next !== true,
+    canNext: no?.skipping_next !== true,
+    refuses: refusalsFrom((name) => no?.[name] === true),
     next,
   };
 }
@@ -178,12 +270,39 @@ export class SpotifyEngine implements Engine {
   readonly id = "spotify" as const;
   private player: SdkPlayer | null = null;
   private device: Promise<string> | null = null;
+  /** This tab's device as its player last named it: known at once, where `device` has to be waited for. */
+  private deviceId: string | null = null;
   /** Told when the player that dropped is ready again (`again`), or null when it won't be. */
   private back: ((deviceId: string | null) => void) | null = null;
   /** The player has let go of what it played (it said so, or playing moved elsewhere): there is nothing to resume. */
   private lost = false;
   private last: SdkState | null = null;
   private volume = 0.8;
+  /** Whether how loud this tab is can be set from the page: not on an iPhone. */
+  private canVolume = true;
+  /** When the page last set how loud it is: what the player says of that is not believed over it for a moment. */
+  private loudAt = 0;
+  private hushed = false;
+
+  // The music on another of the visitor's devices (Spotify Connect).
+  /** The device it plays on, which this tab follows and sends what is pressed; null when it plays here. */
+  private remote: DeviceInfo | null = null;
+  /** This tab's player has said that it holds nothing: what it says next is of the music being back here. */
+  private away = false;
+  /** What the device followed last said, and when (`performance.now()`). */
+  private heard: { info: PlaybackInfo; at: number } | null = null;
+  private followTimer = 0;
+  /** Counts what puts an answer on its way out of date (a command, a move): such an answer is not acted on. */
+  private asks = 0;
+  /** One more look soon after the next: what a command did may not show at the first. */
+  private twice = false;
+  /** The track just asked of the device followed, until that says it is on (or long enough has passed). */
+  private awaited: { uri: string; until: number } | null = null;
+  /** Stops listening for the page being seen again, once no device is followed. */
+  private seen: AbortController | null = null;
+  /** How loud the device followed is to be, on its way there; and whether a request for it is out. */
+  private wanted: number | null = null;
+  private sending = false;
 
   constructor(private readonly events: EngineEvents) {}
 
@@ -222,7 +341,7 @@ export class SpotifyEngine implements Engine {
           if (!ok) done(null);
         },
         (e: unknown) => {
-          console.warn("[player] Spotify's player could not connect again:", e instanceof Error ? e.message : e);
+          console.warn("[player] Spotify's player could not connect again:", said(e));
           done(null);
         },
       );
@@ -238,6 +357,7 @@ export class SpotifyEngine implements Engine {
     if (this.player === player) {
       this.player = null;
       this.last = null;
+      this.deviceId = null;
     }
     this.back?.(null);
     player.disconnect();
@@ -279,10 +399,13 @@ export class SpotifyEngine implements Engine {
       player.addListener("ready", ({ device_id }) => {
         if (!mine()) return;
         window.clearTimeout(timer);
+        const first = this.deviceId === null;
+        this.deviceId = device_id;
         resolve(device_id);
         // Back after a drop: whoever waits is told; with nobody waiting, the next play finds it ready.
         if (this.back) this.back(device_id);
         else this.device ??= Promise.resolve(device_id);
+        if (first) this.tryVolume(player);
       });
       player.addListener("not_ready", () => {
         // Offline, or the tab was asleep: the next play waits for it to be back.
@@ -314,30 +437,45 @@ export class SpotifyEngine implements Engine {
   /**
    * Whether the player still holds something to resume. After a while unused, or once playing has moved to another
    * device, it may hold nothing, and a resume would end in "no list was loaded": the record is started again instead.
+   * A device that is followed is taken to hold what it paused: its own answer says if it doesn't.
    */
   async holds(): Promise<boolean> {
+    if (this.remote) return true;
     const player = this.player;
     if (!player || !this.device || this.lost) return false;
     try {
       const state = await Promise.race([player.getCurrentState(), sleep(STATE_WAIT_MS).then(() => null)]);
       return Boolean(state?.track_window?.current_track);
     } catch (e) {
-      console.warn("[player] Spotify's player could not say what it holds:", e instanceof Error ? e.message : e);
+      console.warn("[player] Spotify's player could not say what it holds:", said(e));
       return false;
     }
   }
 
   private onState(state: SdkState | null) {
+    // Its last words of what it handed to the device now followed: it says that it holds nothing once that is done.
+    if (state && this.remote && !this.away) return;
     const before = this.last;
     this.last = state;
     if (!state) {
-      // Playing has moved to another of the visitor's devices: nothing is left here to resume.
+      // Playing has moved to another of the visitor's devices, or Spotify let go of it: nothing is left here to resume.
       this.lost = true;
-      this.events.onState({ playing: false, loading: false, positionMs: 0, at: performance.now(), durationMs: 0, uri: null });
+      this.away = true;
+      if (this.remote) return;
+      // It had something: Spotify is asked where that went. It never had: there is only nothing to say.
+      if (before) this.moved(!before.paused);
+      else this.gone();
       return;
     }
     const track = state.track_window.current_track;
+    if (this.away) {
+      // It holds something again: the music is back here, and can be gone on with.
+      this.away = false;
+      this.leave();
+      if (track) this.lost = false;
+    }
     if (track && !state.paused) this.lost = false;
+    const kind = track?.type === "episode" || track?.type === "ad" ? track.type : undefined;
     this.events.onState({
       playing: !state.paused,
       loading: state.loading === true,
@@ -346,12 +484,25 @@ export class SpotifyEngine implements Engine {
       durationMs: state.duration,
       uri: track?.linked_from?.uri ?? track?.uri ?? null,
       meta: track
-        ? { title: track.name, artists: track.artists.map((a) => a.name).join(", "), cover: picture(track.album.images[0]?.url) || null, album: typeof track.album.name === "string" ? track.album.name : "" }
+        ? {
+            title: track.name,
+            artists: track.artists.map((a) => a.name).join(", "),
+            cover: picture(track.album.images[0]?.url) || null,
+            album: typeof track.album.name === "string" ? track.album.name : "",
+            ...(kind ? { kind } : {}),
+          }
         : undefined,
+      contextUri: typeof state.context?.uri === "string" && state.context.uri ? state.context.uri : null,
       order: orderFrom(state),
     });
     // Played out, Spotify leaves the last track paused at its start.
     if (before && !before.paused && before.position > 0 && state.paused && state.position === 0) this.events.onEnded();
+    this.readVolume();
+  }
+
+  /** Nothing plays here any more, and nothing is said of what did. */
+  private gone(positionMs = 0, durationMs = 0) {
+    this.events.onState({ playing: false, loading: false, positionMs, at: performance.now(), durationMs, uri: null });
   }
 
   unlock() {
@@ -362,20 +513,37 @@ export class SpotifyEngine implements Engine {
   async play({ release, index, positionMs }: PlayOrder) {
     const track = release.tracks[index];
     if (!track) return;
+    // Whatever was being asked of where the music is, this comes after it.
+    this.asks++;
+    this.tell();
     // An album plays as itself, from this track. A song plays by its own address, and a single's other sides
     // (those Spotify will play) after it.
     const sides = release.tracks.slice(index).filter((t, i) => i === 0 || t.playable);
     const what = release.kind === "album" ? { contextUri: release.uri, offset: index } : { uris: sides.map((t) => t.uri) };
-    for (let attempt = 0; ; attempt++) {
-      const deviceId = await this.prepare();
+    let retried = false;
+    for (;;) {
+      // On the device that is followed, when one is; here otherwise.
+      const remote = this.remote;
+      const deviceId = remote ? remote.id : await this.prepare();
       try {
         await startPlayback({ deviceId, ...what, positionMs: Math.max(0, Math.round(positionMs)) });
-        this.lost = false;
+        if (!remote) this.lost = false;
+        else if (this.remote?.id === remote.id) {
+          this.awaited = { uri: track.uri, until: performance.now() + ASKED_WAIT_MS };
+          this.settle();
+        }
         return;
       } catch (e) {
         const code = isApiError(e) ? e.code : undefined;
+        if (code === "NO_DEVICE" && remote) {
+          // Spotify no longer knows the device that was followed: it plays here instead.
+          console.warn("[player] the device that was followed is no longer there: this plays here.");
+          if (this.remote?.id === remote.id) this.leave();
+          continue;
+        }
         // A device Spotify has only just met is sometimes not there yet: once more, after a breath.
-        if (code === "NO_DEVICE" && attempt === 0) {
+        if (code === "NO_DEVICE" && !retried) {
+          retried = true;
           await sleep(900);
           continue;
         }
@@ -384,6 +552,7 @@ export class SpotifyEngine implements Engine {
           this.letGo(this.player);
           this.device = null;
         }
+        if (remote) this.settle();
         throw refusal(e, "Spotify couldn't start that. Try again in a moment.");
       }
     }
@@ -391,39 +560,32 @@ export class SpotifyEngine implements Engine {
 
   /** On to what Spotify has next: what was queued, then the rest of what it plays from. */
   async next() {
+    if (this.remote) return this.command((deviceId) => skipToNext({ deviceId }), "Spotify couldn't go on to the next track. Try again in a moment.");
     await this.player?.nextTrack();
   }
 
   /** Back to the track before. */
   async previous() {
+    if (this.remote) return this.command((deviceId) => skipToPrevious({ deviceId }), "Spotify couldn't go back a track. Try again in a moment.");
     await this.player?.previousTrack();
   }
 
   async setShuffle(on: boolean) {
-    const deviceId = await this.prepare();
-    try {
-      await setShuffle({ deviceId, state: on });
-    } catch (e) {
-      throw refusal(e, "Spotify couldn't change the order. Try again in a moment.");
-    }
+    await this.command((deviceId) => setShuffle({ deviceId, state: on }), "Spotify couldn't change the order. Try again in a moment.");
   }
 
   async setRepeat(mode: RepeatMode) {
-    const deviceId = await this.prepare();
-    try {
-      await setRepeat({ deviceId, state: mode === "one" ? "track" : mode === "all" ? "context" : "off" });
-    } catch (e) {
-      throw refusal(e, "Spotify couldn't change what repeats. Try again in a moment.");
-    }
+    const state = mode === "one" ? "track" : mode === "all" ? "context" : "off";
+    await this.command((deviceId) => setRepeat({ deviceId, state }), "Spotify couldn't change what repeats. Try again in a moment.");
   }
 
   /** Puts tracks at the end of Spotify's queue, in order; resolves with how many of them it took. */
   async enqueue(uris: string[]): Promise<number> {
-    const deviceId = await this.prepare();
+    const deviceId = this.remote?.id ?? (await this.prepare());
     try {
       return await addToQueue({ deviceId, uris });
     } catch (e) {
-      throw refusal(e, "Spotify couldn't queue that. Try again in a moment.");
+      throw this.refused(e, "Spotify couldn't queue that. Try again in a moment.");
     }
   }
 
@@ -434,28 +596,454 @@ export class SpotifyEngine implements Engine {
   }
 
   async pause() {
-    await this.player?.pause();
+    if (!this.remote) return void (await this.player?.pause());
+    await this.command((deviceId) => pausePlayback({ deviceId }), "Spotify couldn't pause that. Try again in a moment.");
+    this.echo({ playing: false });
   }
 
   async resume() {
-    await this.player?.resume();
+    if (!this.remote) return void (await this.player?.resume());
+    await this.command((deviceId) => resumePlayback({ deviceId }), "Spotify couldn't go on with that. Try again in a moment.");
+    this.echo({ playing: true });
   }
 
   async seek(positionMs: number) {
-    await this.player?.seek(Math.max(0, Math.round(positionMs)));
+    const to = Math.max(0, Math.round(positionMs));
+    if (!this.remote) return void (await this.player?.seek(to));
+    await this.command((deviceId) => seekPlayback({ deviceId, positionMs: to }), "Spotify couldn't move to that place. Try again in a moment.");
+    this.echo({ progressMs: to });
   }
 
   setVolume(volume: number) {
-    this.volume = volume;
-    void this.player?.setVolume(volume).catch(() => undefined);
+    const remote = this.remote;
+    if (!remote) {
+      this.volume = volume;
+      this.loudAt = performance.now();
+      void this.player?.setVolume(volume).catch(() => undefined);
+      return;
+    }
+    const percent = Math.round(Math.max(0, Math.min(1, volume)) * 100);
+    if (!remote.supportsVolume || percent === remote.volumePercent) return;
+    // Shown at once, and believed for a moment over what the device says.
+    this.remote = { ...remote, volumePercent: percent };
+    this.loudAt = performance.now();
+    this.wanted = percent;
+    this.sendVolume();
   }
 
   /** Silent for a moment (a track taken out of the queue is being passed over), and back to the volume set. */
   hush(on: boolean) {
+    // Another device's sound is not dropped from here for a moment: what is passed over there may be heard to begin.
+    if (on && this.remote) return;
+    this.hushed = on;
+    if (!on) this.loudAt = performance.now();
     void this.player?.setVolume(on ? 0 : this.volume).catch(() => undefined);
   }
 
+  /** Falls silent, wherever it plays: a device that is followed is paused, and followed no longer. */
   stop() {
+    if (this.remote) return this.unfollow();
+    // Whatever was being asked of where the music is, is asked no more.
+    this.asks++;
     void this.player?.pause().catch(() => undefined);
+  }
+
+  /**
+   * The player was put away, or another engine plays: a device that is followed is paused and followed no longer,
+   * and Spotify is no longer asked where the music is. The page shows for itself that it plays here again.
+   */
+  unfollow() {
+    this.asks++;
+    const remote = this.remote;
+    if (!remote) return;
+    const playing = this.heard?.info.playing !== false;
+    this.leave(false);
+    if (playing) pausePlayback({ deviceId: remote.id }).catch((e: unknown) => console.warn("[player] the device that was followed could not be paused:", said(e)));
+  }
+
+  /* ------------------------------------------------------------------ how loud */
+
+  /** Says where the music plays and how loud, for the page to show. */
+  private tell() {
+    const remote = this.remote;
+    this.events.onOutput(
+      remote
+        ? { device: { ...remote, here: false }, volume: remote.volumePercent === null ? null : remote.volumePercent / 100, canVolume: remote.supportsVolume && !remote.restricted }
+        : { device: null, volume: this.volume, canVolume: this.canVolume },
+    );
+  }
+
+  /**
+   * Whether how loud this tab is can be set from the page. An iPhone's can't: there, Spotify's reference says, the
+   * player's volume is not a script's to set and always reads 1. So on such a device a new player that reads 1
+   * where the page made it quieter is taken to be such a one, and the page's control for it is not offered. Both
+   * must say so: nowhere else is a control that works taken away on the word of one reading.
+   */
+  private tryVolume(player: SdkPlayer) {
+    const asked = this.volume;
+    // As loud as it goes: nothing to tell by.
+    if (asked > 0.95 || !appleTouch()) return;
+    player.getVolume().then(
+      (v) => {
+        if (this.player !== player || this.volume !== asked) return;
+        const can = !(typeof v === "number" && v > 0.995);
+        if (can === this.canVolume) return;
+        this.canVolume = can;
+        if (!this.remote) this.tell();
+      },
+      (e: unknown) => console.warn("[player] Spotify's player could not say how loud it is:", said(e)),
+    );
+  }
+
+  /**
+   * How loud this tab is, read back from its player: another of the visitor's Spotify apps can set it (this tab is
+   * one of their devices), and the page then shows what it is.
+   */
+  private readVolume() {
+    const player = this.player;
+    if (!player || this.remote || !this.canVolume || this.hushed) return;
+    const set = this.loudAt;
+    player.getVolume().then(
+      (v) => {
+        // Set from here meanwhile, or only just: what the page set stands.
+        if (this.player !== player || this.remote || this.hushed || this.loudAt !== set || performance.now() - set < VOLUME_SETTLE_MS) return;
+        if (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v - this.volume) < 0.01) return;
+        this.volume = Math.max(0, Math.min(1, v));
+        this.tell();
+      },
+      (e: unknown) => console.warn("[player] Spotify's player could not say how loud it is:", said(e)),
+    );
+  }
+
+  /** Asks this tab's player how loud it is: the sheet that shows it has opened. */
+  sync() {
+    this.readVolume();
+  }
+
+  /** Sends on how loud the device followed is to be: the last asked for, a request at a time. */
+  private sendVolume() {
+    const remote = this.remote;
+    const percent = this.wanted;
+    if (this.sending || percent === null || !remote) return;
+    this.wanted = null;
+    this.sending = true;
+    void setDeviceVolume({ deviceId: remote.id, percent })
+      .catch((e: unknown) => {
+        // The control shows the device's own word again at the next look.
+        console.warn("[player] the volume of the device that is followed could not be set:", said(e));
+        if (isApiError(e) && e.code === "NO_DEVICE" && this.remote?.id === remote.id) this.ended();
+      })
+      .finally(() => {
+        window.setTimeout(() => {
+          this.sending = false;
+          this.sendVolume();
+        }, VOLUME_EVERY_MS);
+      });
+  }
+
+  /* ------------------------------------------------------------------ the visitor's other devices */
+
+  /**
+   * The visitor's Spotify devices that are open just now: this tab's own first (listed whether or not Spotify lists
+   * it yet), then their apps and speakers.
+   */
+  async devices(): Promise<PlayerDevice[]> {
+    let list: DeviceInfo[];
+    try {
+      list = await fetchDevices();
+    } catch (e) {
+      throw refusal(e, "Your devices couldn't be read. Try again in a moment.");
+    }
+    const mine = this.deviceId;
+    const here = mine ? list.find((d) => d.id === mine) : undefined;
+    const self: DeviceInfo = here ?? { id: mine ?? "", name: DEVICE_NAME, type: "computer", active: false, restricted: false, volumePercent: null, supportsVolume: this.canVolume };
+    return [{ ...self, here: true }, ...list.filter((d) => d !== here).map((d) => ({ ...d, here: false }))];
+  }
+
+  /**
+   * Moves what is playing to another of the visitor's devices, which is then followed; or, to this tab's own, back
+   * here. `playing`: it is to play there; otherwise it stays as it was, paused.
+   */
+  async transfer(device: PlayerDevice, playing: boolean): Promise<void> {
+    const deviceId = device.here ? await this.prepare() : device.id;
+    this.asks++;
+    try {
+      await transferPlayback({ deviceId, ...(playing ? { play: true } : {}) });
+    } catch (e) {
+      // Whatever device is followed, it still is: it is asked again what it is doing.
+      this.settle();
+      if (!device.here && isApiError(e) && e.code === "NO_DEVICE") throw failure("NO_DEVICE", `${device.name} is no longer there.`);
+      throw refusal(e, `Spotify couldn't move this to ${device.here ? "this browser" : device.name}. Try again in a moment.`);
+    }
+    if (device.here) return this.comeBack();
+    if (!this.remote) {
+      // What this tab's player says from now on is of what it handed over, until it says that it holds nothing.
+      // Where it has said so already (Spotify's word of the move may come before its answer), or never held
+      // anything, what it says next is of the music being back here.
+      this.away = this.last === null;
+      this.last = null;
+      this.lost = true;
+    }
+    this.follow({ ...device, active: true });
+    this.settle();
+  }
+
+  /** Another of the visitor's devices is followed: Spotify is asked what it is doing, for as long as the music is there. */
+  private follow(device: DeviceInfo) {
+    const first = !this.remote;
+    this.remote = device;
+    if (first) {
+      // Seen again after a while unseen, it is asked at once.
+      const seen = new AbortController();
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (!document.hidden) this.look(0);
+        },
+        { signal: seen.signal },
+      );
+      this.seen = seen;
+    }
+    this.tell();
+  }
+
+  /** No device is followed any more: the music is back here, or nowhere. `tell`: the page is told. */
+  private leave(tell = true) {
+    if (!this.remote) return;
+    this.remote = null;
+    this.heard = null;
+    this.awaited = null;
+    this.wanted = null;
+    this.twice = false;
+    this.asks++;
+    window.clearTimeout(this.followTimer);
+    this.followTimer = 0;
+    this.seen?.abort();
+    this.seen = null;
+    if (tell) this.tell();
+  }
+
+  /** The device followed is asked what it is doing, in `wait` ms. */
+  private look(wait: number) {
+    window.clearTimeout(this.followTimer);
+    this.followTimer = 0;
+    if (!this.remote) return;
+    this.followTimer = window.setTimeout(() => {
+      this.followTimer = 0;
+      void this.ask();
+    }, wait);
+  }
+
+  /** A command has gone to the device followed: what it was heard to say before is out of date, and it is asked again. */
+  private settle() {
+    if (!this.remote) return;
+    this.asks++;
+    this.twice = true;
+    this.look(SETTLE_MS);
+  }
+
+  private async ask() {
+    const n = ++this.asks;
+    const sent = performance.now();
+    let answer: { info: PlaybackInfo | null } | { failed: unknown };
+    try {
+      answer = { info: await fetchPlayback() };
+    } catch (e) {
+      answer = { failed: e };
+    }
+    if (!this.remote) return;
+    if (n !== this.asks) {
+      // Overtaken by a command: whoever sent that asks again. Failing that, this does.
+      if (!this.followTimer) this.look(SETTLE_MS);
+      return;
+    }
+    if ("failed" in answer) return this.unheard(answer.failed);
+    this.hear(answer.info, (sent + performance.now()) / 2);
+  }
+
+  /** The device followed could not be asked: it is asked again later, and what the page shows runs on meanwhile. */
+  private unheard(e: unknown) {
+    const code = isApiError(e) ? e.code : undefined;
+    if (code === "SIGNED_OUT") {
+      // The visitor's session has ended: there is nothing more to ask with.
+      this.ended();
+      this.events.onError({ code: "SIGNED_OUT", message: MESSAGES.SIGNED_OUT ?? "" });
+      return;
+    }
+    console.warn("[player] the device that is followed could not be asked what it is doing:", said(e));
+    this.look(code === "RATE_LIMITED" ? SLOW_MS : FOLLOW_MS * 2);
+  }
+
+  /** What Spotify says the account is playing, and where, while another device is followed. `at`: when it was true. */
+  private hear(info: PlaybackInfo | null, at: number) {
+    const remote = this.remote;
+    if (!remote) return;
+    const device = info?.device ?? null;
+    // Nothing is playing anywhere any more, or on something that can't be named.
+    if (!info || !device?.id) return this.ended();
+    // It plays here again: this tab's own player says the rest.
+    if (device.id === this.deviceId) return this.comeBack();
+    const awaited = this.awaited;
+    // Not yet the track just asked of it: what it says of the one before is passed by.
+    if (awaited && performance.now() < awaited.until && info.item?.uri !== awaited.uri) return this.look(SETTLE_MS);
+    this.awaited = null;
+    const before = this.heard;
+    this.heard = { info, at };
+    // How loud it was just set from here is believed for a moment over what the device says. Another device still
+    // (the visitor moved it on in one of their apps) is followed in its turn.
+    const settling = this.wanted !== null || this.sending || performance.now() - this.loudAt < VOLUME_SETTLE_MS;
+    const now: DeviceInfo = settling && device.id === remote.id ? { ...device, volumePercent: remote.volumePercent } : device;
+    this.remote = now;
+    if (now.id !== remote.id || now.name !== remote.name || now.type !== remote.type || now.volumePercent !== remote.volumePercent || now.supportsVolume !== remote.supportsVolume || now.restricted !== remote.restricted) {
+      this.tell();
+    }
+    this.say(info, at);
+    // Played out, Spotify leaves the last track paused at its start.
+    if (before?.info.playing && before.info.progressMs > 0 && !info.playing && info.progressMs === 0 && before.info.item?.uri === info.item?.uri) this.events.onEnded();
+    this.look(this.pace(info));
+  }
+
+  /** How long until the device followed is asked again. */
+  private pace(info: PlaybackInfo): number {
+    if (this.twice) {
+      this.twice = false;
+      return SETTLE_AGAIN_MS;
+    }
+    const every = document.hidden ? FOLLOW_UNSEEN_MS : info.playing ? FOLLOW_MS : FOLLOW_PAUSED_MS;
+    // Just after the track's end, to see what came on.
+    const left = (info.item?.durationMs ?? 0) - info.progressMs;
+    return info.playing && left > 0 ? Math.min(every, left + AFTER_END_MS) : every;
+  }
+
+  /** What the device followed is doing, as the page shows it. */
+  private say(info: PlaybackInfo, at: number) {
+    const item = info.item;
+    const no = (name: string) => info.disallows.includes(name);
+    // An advertisement comes from the Web API as a kind of thing with nothing to it: it is named here.
+    const ad = info.kind === "ad" && !item;
+    this.events.onState({
+      playing: info.playing,
+      loading: false,
+      positionMs: info.progressMs,
+      at,
+      durationMs: item?.durationMs ?? 0,
+      uri: item?.uri ?? (ad ? AD_URI : null),
+      meta: item
+        ? { title: item.title, artists: item.artists, cover: picture(item.cover) || null, album: item.album, ...(info.kind === "episode" || info.kind === "ad" ? { kind: info.kind } : {}) }
+        : ad
+          ? { title: "Advertisement", artists: "", cover: null, album: "", kind: "ad" }
+          : undefined,
+      contextUri: info.contextUri,
+      // The Web API names no tracks to come: the queue is read for those.
+      order: { shuffle: info.shuffle, repeat: info.repeat === "track" ? "one" : info.repeat === "context" ? "all" : "off", canNext: !no("skipping_next"), refuses: refusalsFrom(no), next: [] },
+    });
+  }
+
+  /** Where the device followed has got to in its track, going by what it last said. */
+  private placeOf({ info, at }: { info: PlaybackInfo; at: number }, now: number): number {
+    const place = info.playing ? info.progressMs + (now - at) : info.progressMs;
+    const length = info.item?.durationMs ?? 0;
+    return Math.max(0, length ? Math.min(length, place) : place);
+  }
+
+  /** What was just asked of the device followed, shown at once: it says so itself a moment later. */
+  private echo(change: { playing?: boolean; progressMs?: number }) {
+    const heard = this.heard;
+    if (!heard || !this.remote) return;
+    const now = performance.now();
+    // Whether it can be paused or gone on with was said of how it stood before.
+    const disallows = heard.info.disallows.filter((d) => d !== "pausing" && d !== "resuming");
+    const info: PlaybackInfo = { ...heard.info, disallows, progressMs: Math.round(this.placeOf(heard, now)), ...change };
+    this.heard = { info, at: now };
+    this.say(info, now);
+  }
+
+  /**
+   * A command, for the device that is followed when one is, for this tab's own otherwise: sent with the device's
+   * id, and a device that is followed is asked soon after what came of it.
+   */
+  private async command(send: (deviceId: string) => Promise<unknown>, otherwise: string): Promise<void> {
+    const deviceId = this.remote?.id ?? (await this.prepare());
+    try {
+      await send(deviceId);
+    } catch (e) {
+      throw this.refused(e, otherwise);
+    } finally {
+      this.settle();
+    }
+  }
+
+  /** A refusal of a command. A device that was followed and that Spotify no longer knows is followed no longer. */
+  private refused(e: unknown, otherwise: string): PlayerFailure {
+    const remote = this.remote;
+    if (remote && isApiError(e) && e.code === "NO_DEVICE") {
+      this.ended();
+      return failure("NO_DEVICE", `${remote.name} is no longer there. Press play to listen here.`);
+    }
+    return refusal(e, otherwise);
+  }
+
+  /** The device followed plays for the account no longer: what it played is shown paused, here, where it had got to. */
+  private ended() {
+    const heard = this.heard;
+    this.leave();
+    this.lost = true;
+    this.gone(heard ? Math.round(this.placeOf(heard, performance.now())) : 0, heard?.info.item?.durationMs ?? 0);
+  }
+
+  /**
+   * The music is back here, or was asked back: this tab's player says what it holds (it may have said so while it
+   * wasn't listened to). Should it say nothing, Spotify is asked where the music is.
+   */
+  private comeBack() {
+    this.leave();
+    // What it says next is of the music being back, whether or not it ever said that it had let go.
+    this.away = true;
+    const n = ++this.asks;
+    const player = this.player;
+    player?.getCurrentState().then(
+      (state) => {
+        if (state && n === this.asks && this.player === player && !this.remote && !this.last) this.onState(state);
+      },
+      (e: unknown) => console.warn("[player] Spotify's player could not say what it holds:", said(e)),
+    );
+    window.setTimeout(() => {
+      if (n === this.asks && !this.remote && !this.last) this.moved(true);
+    }, HERE_WAIT_MS);
+  }
+
+  /**
+   * This tab's player holds nothing any more: the music has moved to another of the visitor's devices, or Spotify
+   * let go of it. Spotify is asked where the account plays now, twice if need be (what it says lags a little):
+   * where another device is playing, that device is followed. `wasPlaying`: the page shows it playing, and goes on
+   * to until the first answer says where; paused, it is shown as let go at once.
+   */
+  private moved(wasPlaying: boolean) {
+    const n = ++this.asks;
+    const over = () => n !== this.asks || this.remote !== null || this.last !== null;
+    // Whether the music was found on another device (or looking for it has been overtaken).
+    const found = async (wait: number): Promise<boolean> => {
+      await sleep(wait);
+      if (over()) return true;
+      const sent = performance.now();
+      let info: PlaybackInfo | null = null;
+      try {
+        info = await fetchPlayback();
+      } catch (e) {
+        console.warn("[player] Spotify could not be asked where the music went:", said(e));
+      }
+      if (over()) return true;
+      const device = info?.device;
+      if (!info || !device?.id || device.id === this.deviceId || !info.playing) return false;
+      this.follow(device);
+      this.hear(info, (sent + performance.now()) / 2);
+      return true;
+    };
+    if (!wasPlaying) this.gone();
+    void (async () => {
+      if (await found(MOVED_MS)) return;
+      if (wasPlaying) this.gone();
+      await found(MOVED_AGAIN_MS);
+    })();
   }
 }

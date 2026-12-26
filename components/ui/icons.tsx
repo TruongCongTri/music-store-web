@@ -39,6 +39,16 @@ export const QueueIcon = svg("M4 5.5h16v2H4zM4 11h9.5v2H4zM4 16.5h9.5v2H4zM16 11
 export const AddIcon = svg("M4 5.5h16v2H4zM4 11h9v2H4zM4 16.5h9v2H4zM17 11h2v3.2h3.2v2H19v3.2h-2v-3.2h-3.2v-2H17z");
 /** A list, and what goes in at its head: the queue's own picture turned over. */
 export const PlayNextIcon = svg("M4 5.5h9.5v2H4zM4 11h9.5v2H4zM4 16.5h16v2H4zM16 5.2v7.6l5-3.8z");
+/** Where it plays: a screen, and a phone before it. */
+export const DevicesIcon = svg("M2 4h15v4h-2V6H4v7h8v2H2zM2 17h10v2H2zM14 10h8v11h-8zm2 2v5h4v-5z");
+/** A device with a screen that stands: a computer, a television. */
+export const ComputerIcon = svg("M4 5h16v11H4zm2 2v7h12V7zM2 17.5h20v2H2z");
+/** One that is carried: a phone, a tablet. */
+export const PhoneIcon = svg("M7 2.5h10v19H7zm2 2v12h6v-12zM11 18v2h2v-2z");
+/** One that only sounds: a speaker, and whatever else Spotify plays on. */
+export const SpeakerIcon = svg("M6 2.5h12v19H6zM12 5.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3zM12 11.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7zM12 13.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3z");
+/** A song's words: what they are sung into. */
+export const LyricsIcon = svg("M12 2.5a3.6 3.6 0 0 1 3.6 3.6v5.3a3.6 3.6 0 0 1-7.2 0V6.1A3.6 3.6 0 0 1 12 2.5zM5.6 11h1.9a4.5 4.5 0 0 0 9 0h1.9a6.4 6.4 0 0 1-5.4 6.3v2.2H16v2H8v-2h3v-2.2A6.4 6.4 0 0 1 5.6 11z");
 /** Two lines that cross on their way. */
 export const ShuffleIcon = line("M3 7h3.2c1.9 0 3.1.9 4.1 2.6l2.4 4.8c1 1.7 2.2 2.6 4.1 2.6H20M3 17h3.2c1.5 0 2.6-.6 3.5-1.7M13.3 8.7C14.2 7.6 15.3 7 16.8 7H20M17.6 4.2L20.4 7l-2.8 2.8M17.6 14.2l2.8 2.8-2.8 2.8");
 const ROUND = "M4 12.5V10a3 3 0 0 1 3-3h12.5M16.7 4.2L19.5 7l-2.8 2.8M20 11.5V14a3 3 0 0 1-3 3H4.5M7.3 19.8L4.5 17l2.8-2.8";

@@ -55,10 +55,29 @@ export const API = {
     tracks: "/me/tracks",
     /** scope `user-read-recently-played` → `{ items: SpotifyPlayHistory[] }`, last played first */
     recentlyPlayed: "/me/player/recently-played",
-    /** scope `user-read-playback-state` → `SpotifyPlayback`, or 204 when nothing is playing anywhere */
+    /**
+     * GET, scope `user-read-playback-state`, `?additional_types=episode` → `SpotifyPlayback`, or 204 when nothing is
+     * playing anywhere. PUT, scope `user-modify-playback-state`, Premium only: `{ device_ids: [one], play? }` moves
+     * what is playing to that device.
+     */
     player: "/me/player",
-    /** PUT, scope `user-modify-playback-state`, Premium only: `?device_id=` and `{ context_uri | uris, offset, position_ms }` */
+    /** scope `user-read-playback-state` → `SpotifyDevices`: the account's devices that are open just now */
+    devices: "/me/player/devices",
+    /**
+     * PUT, scope `user-modify-playback-state`, Premium only: `?device_id=` and `{ context_uri | uris, offset,
+     * position_ms }`; with no body, what was paused goes on.
+     */
     play: "/me/player/play",
+    /** PUT, scope `user-modify-playback-state`, Premium only: `?device_id=` */
+    pause: "/me/player/pause",
+    /** POST, scope `user-modify-playback-state`, Premium only: `?device_id=` */
+    next: "/me/player/next",
+    /** POST, scope `user-modify-playback-state`, Premium only: `?device_id=` */
+    previous: "/me/player/previous",
+    /** PUT, scope `user-modify-playback-state`, Premium only: `?position_ms=` and `?device_id=` */
+    seek: "/me/player/seek",
+    /** PUT, scope `user-modify-playback-state`, Premium only: `?volume_percent=` (0 to 100) and `?device_id=` */
+    volume: "/me/player/volume",
     /**
      * GET, scope `user-read-playback-state` → `SpotifyQueue`. POST, scope `user-modify-playback-state`, Premium
      * only: `?uri=` (one track) and `?device_id=` puts it at the queue's end. Nothing takes a track out again.
@@ -79,6 +98,21 @@ export const ACCOUNTS = {
 
 /** The Web Playback SDK's script, loaded when a signed-in visitor first presses play. */
 export const PLAYBACK_SDK = "https://sdk.scdn.co/spotify-player.js";
+
+/**
+ * LRCLIB (https://lrclib.net/docs), asked from the server for a song's words, which Spotify gives developers none
+ * of. Not Spotify's, and no part of its API: docs/api.md, "Lyrics". `LYRICS=off` where the site is run takes the
+ * words, and every call for them, away.
+ */
+export const LYRICS = {
+  /** `?track_name=&artist_name=` and, to tell one recording from another, `&album_name=&duration=` (seconds) → `LrclibRecord`; 404 when it has none */
+  get: "https://lrclib.net/api/get",
+  /** `?track_name=&artist_name=` → `LrclibRecord[]`, twenty at most: asked when the first finds nothing */
+  search: "https://lrclib.net/api/search",
+} as const;
+
+/** The site shows a song's words (lib/data/lyrics.ts). */
+export const lyricsConfigured = () => process.env.LYRICS?.trim().toLowerCase() !== "off";
 
 /** This site's own routes, which the browser calls (same origin). */
 export const SITE_API = {
@@ -104,9 +138,10 @@ export const SITE_API = {
   /** GET → `ApiItem<Release>`: an album on the shop's shelf with its tracks, which the shelf is sent without. */
   album: (id: string) => `/api/albums/${seg(id)}`,
   /**
-   * PUT `PlayRequest`: starts playback on the browser's own player (the SDK's device). It and the three below say
-   * Spotify's refusals as 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` or `PREMIUM_REQUIRED`, 404 `NO_DEVICE`
-   * and 429 `RATE_LIMITED` (lib/spotify/command.ts).
+   * PUT `PlayRequest`: starts playback on one of the visitor's devices: the browser's own player (the SDK's
+   * device), or another the page follows. It and the commands below say Spotify's refusals as 401 `SIGNED_OUT`,
+   * 403 `OWNER_PREMIUM_REQUIRED`, `PREMIUM_REQUIRED` or `NOT_ALLOWED`, 404 `NO_DEVICE` and 429 `RATE_LIMITED`
+   * (lib/spotify/command.ts).
    */
   play: "/api/player/play",
   /** POST `QueueRequest` → `ApiItem<QueueAdded>`: queues tracks on it. GET → `ApiItem<QueuedTrack[]>`: what it will go on to. */
@@ -115,6 +150,29 @@ export const SITE_API = {
   shuffle: "/api/player/shuffle",
   /** PUT `RepeatRequest`: what it repeats. */
   repeat: "/api/player/repeat",
+  /** GET → `ApiItem<PlaybackInfo | null>`: what the account is playing and on which device; null when nothing is. */
+  state: "/api/player/state",
+  /** GET → `ApiItem<DeviceInfo[]>`: the visitor's Spotify devices that are open just now. */
+  devices: "/api/player/devices",
+  /** PUT `TransferRequest`: moves what is playing to another of them, or back to the browser's own player. */
+  transfer: "/api/player/transfer",
+  /** PUT `DeviceRequest`: pauses a device that isn't the browser's own player (that one is told directly). */
+  pause: "/api/player/pause",
+  /** PUT `DeviceRequest`: and has it go on. */
+  resume: "/api/player/resume",
+  /** POST `DeviceRequest`: on to what it has next. */
+  next: "/api/player/next",
+  /** POST `DeviceRequest`: back to the track before. */
+  previous: "/api/player/previous",
+  /** PUT `SeekRequest`: to a place in the track that is on. */
+  seek: "/api/player/seek",
+  /** PUT `VolumeRequest`: how loud it is. */
+  volume: "/api/player/volume",
+  /**
+   * GET `?title=&artist=&album=&durationMs=` (`LyricsQuery`) → `ApiItem<Lyrics>`: the words of a track Spotify
+   * plays, from LRCLIB. For a signed-in visitor only (401 `SIGNED_OUT`); 404 `LYRICS_NOT_FOUND` when there are none.
+   */
+  lyrics: "/api/lyrics",
   /** GET: the cover drawn, as SVG, for a stand-in release that has no sleeve of its own under `/covers`. */
   art: (id: string) => `/api/art/${seg(id)}`,
 } as const;

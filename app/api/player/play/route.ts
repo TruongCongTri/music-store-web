@@ -1,10 +1,9 @@
 import type { PlayRequest } from "@/lib/api/contracts";
 import { API } from "@/lib/api/endpoints";
 import { apiPut } from "@/lib/api/http";
-import { DEVICE, done, fieldsOf, playerCommand, TRACK } from "@/lib/spotify/command";
+import { DEVICE, done, fieldsOf, playerCommand, TRACK, whole } from "@/lib/spotify/command";
 
 const CONTEXT = /^spotify:(album|playlist|artist):[A-Za-z0-9]{1,64}$/;
-const whole = (v: unknown, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
 
 /** The request's body as a `PlayRequest`, or null when it isn't one: a device, and either a context or tracks. */
 function parse(body: unknown): PlayRequest | null {
@@ -33,8 +32,9 @@ function parse(body: unknown): PlayRequest | null {
 }
 
 /*
- * PUT /api/player/play: starts playback on the browser's own player (the Web Playback SDK's device), with the
- * visitor's token. Spotify plays only for Premium accounts: anything else is a 403 the page explains.
+ * PUT /api/player/play: starts playback on one of the visitor's devices, with their token: the browser's own
+ * player (the Web Playback SDK's device), or another of their devices that the page follows. Spotify plays only
+ * for Premium accounts: anything else is a 403 the page explains.
  */
 export function PUT(request: Request) {
   return playerCommand(

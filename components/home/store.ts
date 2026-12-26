@@ -98,6 +98,8 @@ export interface Shop {
   route: Route;
   /** A Spotify app is configured: the visitor can connect an account. */
   signIn: boolean;
+  /** The site shows a song's words (they are LRCLIB's: `LYRICS=off` takes them away). */
+  lyrics: boolean;
   /** The visitor's own library; null until it has been asked for. `connected: false` when signed out. */
   library: Library | null;
   /** Both shelves, whole and in order: the visitor's library when it holds something, else the shop's own. */

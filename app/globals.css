@@ -87,6 +87,7 @@
   --button-shudder: 0.35s;
   --button-wiggle: 0.45s;
   --player-pane: 0.35s;
+  --player-chosen: 1.5s;
 }
 /* On a wide screen the header is at the head of the page, and nothing is in the way at its foot. The player's
    plate, when it comes, stands in the middle of it: the shelf's foot, at the ends, stays where it is. */
@@ -2891,6 +2892,27 @@ span[data-button] {
   text-align: right;
   min-width: 0;
 }
+/* A row that names a release has its sleeve at its head: whole, in a square kept for it. */
+.detail-row--pictured {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.9rem;
+}
+.detail-row--pictured .detail-row_value {
+  margin-left: auto;
+}
+.detail-row_cover {
+  flex: none;
+  width: 2.5rem;
+  aspect-ratio: 1;
+  background: rgb(0 0 0 / 0.08);
+}
+.detail-row_cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 .detail-row_value a {
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -3062,13 +3084,73 @@ span[data-button] {
   margin-top: 4rem;
 }
 /* A small label at each end of a line. */
-.release-artist_bar {
+.release-artist_bar,
+.release-pictures_bar {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
   padding: 0 0.5rem 0.6rem;
   color: var(--theme-soft);
+}
+
+/*
+ * What there is to see of the record (components/detail/Pictures.tsx): a frame each, in a row thumbed along as
+ * the shelf's own rows are (`.strip`). A frame is a square whatever it holds, and what it holds is shown whole
+ * in it, never cut to fill it: so the row is as tall from the first paint as it will be.
+ */
+.release-pictures {
+  padding: 1.5rem var(--page-padding) 0;
+}
+.release-pictures_row {
+  gap: 0.75rem;
+  padding-block: 0;
+}
+.picture {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: min(72vw, 21rem);
+  scroll-snap-align: start;
+}
+.picture_frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  background: rgb(0 0 0 / 0.07);
+  color: var(--theme-soft);
+}
+.picture_frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.picture_caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0 0;
+  color: var(--theme-soft);
+}
+.picture_label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.release-pictures_source {
+  padding: 1.1rem 0.5rem 0;
+  color: var(--theme-soft);
+}
+.release-pictures_source a {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
 }
 
 /* The tracklist, set the way the page's head is: a heading over its credits, then a row to a track. */
@@ -3449,6 +3531,16 @@ span[data-button] {
   .release-artist_also {
     margin-top: 0;
   }
+  /* Side by side, five to the page's width: there are never more. */
+  .release-pictures_row {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1rem;
+    overflow: visible;
+  }
+  .picture {
+    width: auto;
+  }
   /* The head has this one. */
   .release-artist_release {
     display: none;
@@ -3553,13 +3645,48 @@ span[data-button] {
 }
 @media (max-width: 991px) {
   .sheet[data-pane="queue"] .sheet_now,
-  .sheet[data-pane="now"] .sheet_queue {
+  .sheet:not([data-pane="queue"]) .sheet_queue {
     opacity: 0;
     visibility: hidden;
     transition-delay: 0s, var(--player-pane);
   }
 }
+/*
+ * The light behind the player (components/player/Backdrop.tsx): the cover's colours, drawn small and stretched over
+ * the sheet, under everything on it. It is the player's: on a wide screen it stops where the queue begins, and on a
+ * narrow one it goes when the queue takes the player's place.
+ */
+.sheet_backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.sheet_backdrop canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--duration-slow) linear;
+}
+.sheet_backdrop[data-on] canvas {
+  opacity: 0.62;
+}
+/* Under the title, the timeline and the controls it is darker: they are read against it. */
+.sheet_backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.25) 0%, rgb(0 0 0 / 0) 22%, rgb(0 0 0 / 0) 48%, rgb(0 0 0 / 0.5) 100%);
+}
+@media (max-width: 991px) {
+  .sheet[data-pane="queue"] .sheet_backdrop canvas {
+    opacity: 0;
+    transition-duration: var(--player-pane);
+  }
+}
 .sheet_stage {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
@@ -3575,6 +3702,131 @@ span[data-button] {
   min-height: 0;
   color: var(--sheet-soft);
   touch-action: none;
+  transition: opacity var(--player-pane) linear;
+}
+/*
+ * The CD player gives its place to a song's words, and on a narrow screen goes with its pane when the queue takes
+ * that one's place. The 3D player is as faint as this frame is (components/three/DeckScene.ts reads it).
+ */
+.sheet[data-pane="lyrics"] .sheet_frame {
+  opacity: 0;
+}
+@media (max-width: 991px) {
+  .sheet[data-pane="queue"] .sheet_frame {
+    opacity: 0;
+  }
+}
+
+/*
+ * A song's words (components/player/Lyrics.tsx), where the CD player stands: the line being sung is white, what was
+ * sung is a little fainter and what is to come fainter still, and nothing else about a line changes, so none moves
+ * but with the song. They come out of the dark at the box's head and go into it at its foot.
+ */
+.sheet_lyrics {
+  position: absolute;
+  inset: 0.9rem 0 1rem;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  scrollbar-width: none;
+  container-type: size;
+  opacity: 0;
+  visibility: hidden;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 84%, transparent 100%);
+  transition:
+    opacity var(--player-pane) linear,
+    visibility 0s linear var(--player-pane);
+}
+.sheet_lyrics::-webkit-scrollbar {
+  display: none;
+}
+.sheet[data-pane="lyrics"] .sheet_lyrics {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.sheet_lyrics-note {
+  padding: 3.5rem 0 1rem;
+  color: var(--sheet-soft);
+  font-size: 1rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.sheet_lyrics-note:only-child {
+  margin-block: auto;
+  padding-block: 0;
+}
+.sheet_lyrics-again {
+  margin-left: 0.6rem;
+  color: var(--color-white);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+/* Room over the first line and under the last, for each to stand where the line being sung is kept. */
+.lyrics {
+  padding-top: 9rem;
+  padding-top: 38cqh;
+}
+.lyrics--plain {
+  padding-top: 0.5rem;
+}
+.lyrics li {
+  color: var(--sheet-soft);
+  transition: color var(--duration-ui) linear;
+}
+.lyrics li[aria-current] {
+  color: var(--color-white);
+}
+.lyrics li[aria-current] ~ li,
+.lyrics[data-before] li {
+  color: rgb(214 211 209 / 0.34);
+}
+.lyrics--plain li {
+  color: rgb(214 211 209 / 0.85);
+}
+.lyrics--plain li:empty {
+  height: 1.1rem;
+}
+.lyrics_line {
+  display: block;
+  width: 100%;
+  padding: 0.32rem 0;
+  color: inherit;
+  font-size: 1.5rem;
+  line-height: 1.22;
+  text-align: left;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+button.lyrics_line {
+  cursor: pointer;
+}
+button.lyrics_line[aria-disabled="true"] {
+  cursor: default;
+}
+.lyrics--plain .lyrics_line {
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+.sheet_lyrics-source {
+  padding: 2rem 0 14rem;
+  padding-bottom: 56cqh;
+  color: var(--sheet-soft);
+}
+.lyrics--plain + .sheet_lyrics-source {
+  padding-bottom: 4rem;
+}
+.sheet_lyrics-source a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.lyrics_line:not([aria-disabled="true"]):is(:hover, :focus-visible) {
+    color: var(--color-white);
+  }
 }
 /* With no 3D player to stand there, a disc drawn flat. */
 .sheet_cd {
@@ -3700,10 +3952,16 @@ span[data-button] {
   opacity: 0.3;
 }
 
-/* The sheet's foot: the queue, the sound, the release's page and the way out, a cell each under a hairline. */
+/*
+ * The sheet's foot: the queue, the sound, the device it plays on, a song's words, the release's page and the way
+ * out, a cell each under a hairline, as many as there are (a site that shows no words has one fewer). The queue's is
+ * the widest: its label counts what is queued.
+ */
 .sheet_foot {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.35fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   margin-top: 0.6rem;
   border-top: 0.5px solid var(--sheet-rule);
 }
@@ -3735,7 +3993,9 @@ span[data-button] {
 .sheet_cell:active svg {
   scale: 0.82;
 }
-.sheet_cell[aria-pressed="true"] {
+/* Lit: the pane that is shown, the sound that is off, and the music on another device (`data-on`). */
+.sheet_cell[aria-pressed="true"],
+.sheet_cell[data-on] {
   color: var(--color-white);
 }
 .sheet_cell[disabled] {
@@ -3746,7 +4006,7 @@ span.sheet_cell {
   cursor: default;
 }
 /* The pane that is shown is marked the way the played part of a track is: a thicker rule on the hairline. */
-.sheet_cell[data-for="queue"]::before {
+.sheet_cell[data-for]::before {
   content: "";
   position: absolute;
   inset: -1px 0 auto;
@@ -3755,7 +4015,7 @@ span.sheet_cell {
   transform: scaleX(0);
   transition: transform var(--duration-ui) var(--ease-ui);
 }
-.sheet_cell[data-for="queue"][aria-pressed="true"]::before {
+.sheet_cell[data-for][aria-pressed="true"]::before {
   transform: none;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -3765,6 +4025,66 @@ span.sheet_cell {
   .sheet_cell:is(:hover, :focus-visible) svg {
     scale: 1.14;
   }
+}
+
+/*
+ * Where it plays (components/player/DeviceChoice.tsx): the visitor's Spotify devices, over the foot's cell. The
+ * popover the queue's choice is (`.queue-menu`), but white, since the sheet it stands over is black. It stands on
+ * its foot (`bottom`, set by script as it opens) and is as wide as it will ever be: a list that grows as it is read
+ * grows upward, and moves nothing.
+ */
+.device-menu {
+  top: auto;
+  bottom: 0;
+  width: min(19rem, calc(100vw - 1rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-white);
+  color: var(--color-black);
+}
+.device-menu_head {
+  padding: 0.85rem 0.9rem 0.6rem;
+  opacity: 0.6;
+}
+.device-menu button,
+.device-menu button + button {
+  box-shadow: inset 0 0.5px 0 rgb(0 0 0 / 0.2);
+}
+/*
+ * A device that can't be chosen still takes the press that lands on it: let through, a finger's press would be
+ * given to the device listed next to it.
+ */
+.device-menu button[disabled] {
+  opacity: 0.35;
+  cursor: default;
+}
+.device-menu_name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.device-menu button:active {
+  background: none;
+}
+.device-menu button:enabled:active {
+  background: rgb(0 0 0 / 0.08);
+}
+@media (hover: hover) and (pointer: fine) {
+  .device-menu button:is(:hover, :focus-visible) {
+    background: none;
+  }
+  .device-menu button:enabled:is(:hover, :focus-visible) {
+    background: rgb(0 0 0 / 0.08);
+  }
+}
+.device-menu_note {
+  padding: 0.75rem 0.9rem 0.9rem;
+  box-shadow: inset 0 0.5px 0 rgb(0 0 0 / 0.2);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  opacity: 0.7;
 }
 
 /* The queue: what is on, what was queued, and the rest of what the player plays from, under a label each. */
@@ -3908,23 +4228,100 @@ button.queue-row_main::before {
 .queue-row_remove:active svg {
   scale: 0.8;
 }
-button.queue-row_main:active {
+button.queue-row_main:not([aria-disabled="true"]):active {
   color: var(--color-black);
 }
-button.queue-row_main:active::before {
+button.queue-row_main:not([aria-disabled="true"]):active::before {
   transform: none;
 }
-button.queue-row_main:active :is(.queue-row_artists, .queue-row_time, .queue-row_no) {
+button.queue-row_main:not([aria-disabled="true"]):active :is(.queue-row_artists, .queue-row_time, .queue-row_no) {
   color: rgb(0 0 0 / 0.6);
 }
-@media (hover: hover) and (pointer: fine) {
-  button.queue-row_main:hover {
-    color: var(--color-black);
+/* A row that can't be gone to (Spotify plays it in its turn) takes no plate: pressed, a word says why. */
+button.queue-row_main[aria-disabled="true"] {
+  cursor: default;
+}
+/*
+ * The track that is on stands at the list's head under a thicker rule, as the played part of a track does. One
+ * that was pressed in the list to get there takes the plate a pressed row takes, and keeps it for a moment: a press
+ * on a phone is over before a plate could be seen, and the list has moved on by then.
+ */
+.queue-row[aria-current="true"]::after {
+  border-top: 2px solid var(--color-white);
+}
+.queue-row[data-chosen] .queue-row_main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-grey);
+  transform-origin: 50% 100%;
+  animation: queue-chosen var(--player-chosen) var(--ease-ui) both;
+}
+/* Its ink turns dark for as long as the plate is under it: the title's too, which is white on the track that is on. */
+.queue-row[data-chosen] :is(.queue-row_main, .queue-row_title) {
+  animation: queue-chosen-ink var(--player-chosen) linear both;
+}
+.queue-row[data-chosen] .queue-row_artists {
+  animation: queue-chosen-soft var(--player-chosen) linear both;
+}
+@keyframes queue-chosen {
+  0% {
+    transform: scaleY(0);
   }
-  button.queue-row_main:hover::before {
+  16%,
+  76% {
     transform: none;
   }
-  button.queue-row_main:hover :is(.queue-row_artists, .queue-row_time, .queue-row_no) {
+  100% {
+    transform: scaleY(0);
+  }
+}
+@keyframes queue-chosen-ink {
+  8%,
+  84% {
+    color: var(--color-black);
+  }
+}
+@keyframes queue-chosen-soft {
+  8%,
+  84% {
+    color: rgb(0 0 0 / 0.6);
+  }
+}
+/* With less motion the plate is there and then is not, without rising or sinking. */
+@keyframes queue-chosen-still {
+  0%,
+  80% {
+    transform: none;
+    opacity: 1;
+  }
+  81%,
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+/* On its way: the bars wait low, together, until it plays. */
+.eq[data-loading] i {
+  animation: eq-wait 0.7s ease-in-out infinite alternate;
+  animation-delay: 0s;
+}
+@keyframes eq-wait {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(0.5);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  button.queue-row_main:not([aria-disabled="true"]):hover {
+    color: var(--color-black);
+  }
+  button.queue-row_main:not([aria-disabled="true"]):hover::before {
+    transform: none;
+  }
+  button.queue-row_main:not([aria-disabled="true"]):hover :is(.queue-row_artists, .queue-row_time, .queue-row_no) {
     color: rgb(0 0 0 / 0.6);
   }
   .queue-row_remove:is(:hover, :focus-visible) {
@@ -3973,9 +4370,19 @@ button.queue-row_main:active :is(.queue-row_artists, .queue-row_time, .queue-row
 .timeline[data-dragging] .timeline_handle {
   transform: scale(1.7);
 }
-/* How loud, set the same way: only where there is room and a pointer for it. */
+/* Not to be moved just now (Spotify won't go about in an advertisement): no handle, and nothing to take hold of. */
+.timeline[aria-disabled="true"] {
+  cursor: default;
+}
+.timeline[aria-disabled="true"] .timeline_handle {
+  transform: scale(0);
+}
+/* How loud, set the same way: only where there is room and a pointer for it. Where it isn't the page's to set, it is faint. */
 .timeline--volume {
   display: none;
+}
+.timeline--volume[aria-disabled="true"] {
+  opacity: 0.3;
 }
 
 /* A wide screen: the player and the queue side by side, and the foot a row with the sound's rule in it. */
@@ -4004,6 +4411,25 @@ button.queue-row_main:active :is(.queue-row_artists, .queue-row_time, .queue-row
   .sheet_track {
     align-items: center;
     text-align: center;
+  }
+  /* The light is the player's: it stops at the rule the queue begins at (the queue's width in from the sheet's edge). */
+  .sheet_backdrop {
+    right: calc(29rem + 2rem);
+  }
+  .sheet_lyrics {
+    align-items: center;
+  }
+  .sheet_lyrics > * {
+    width: 100%;
+    max-width: 44rem;
+  }
+  .lyrics_line,
+  .sheet_lyrics-note,
+  .sheet_lyrics-source {
+    text-align: center;
+  }
+  .lyrics_line {
+    font-size: 1.75rem;
   }
   .sheet_queue {
     padding: 0 0 0 2rem;
@@ -4139,6 +4565,7 @@ button.queue-row_main:active :is(.queue-row_artists, .queue-row_time, .queue-row
   .toast,
   .shelf_more i,
   .eq i,
+  .eq[data-loading] i,
   .cd[data-spinning] .cd_art,
   .nav_loading-spinner,
   .nav_index-link .nav_index-plate,
@@ -4179,9 +4606,14 @@ button.queue-row_main:active :is(.queue-row_artists, .queue-row_time, .queue-row
   .dock-player_key svg,
   .sheet_now,
   .sheet_queue,
+  .sheet_frame,
+  .sheet_lyrics,
+  .sheet_backdrop canvas,
+  .lyrics li,
   .sheet_cell svg,
-  .sheet_cell[data-for="queue"]::before,
+  .sheet_cell[data-for]::before,
   .icon-button[data-toggle]::after,
+  .timeline_handle,
   button.queue-row_main::before,
   .queue-row_remove svg,
   .queue-button,
@@ -4196,5 +4628,9 @@ button.queue-row_main:active :is(.queue-row_artists, .queue-row_time, .queue-row
   }
   .button:is(:hover, :focus-visible, :active) :is(.button_rule, .button_mask) {
     animation: none;
+  }
+  .queue-row[data-chosen] .queue-row_main::before {
+    animation-name: queue-chosen-still;
+    animation-timing-function: step-end;
   }
 }
