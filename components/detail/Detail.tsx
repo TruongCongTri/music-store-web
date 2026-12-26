@@ -84,7 +84,6 @@ export function Detail({ release, next }: { release: Release; next: Release | nu
   const here = p.release?.id === release.id;
   const going = here && (p.status === "playing" || p.status === "loading");
   const real = !release.uri.startsWith("demo:");
-  const login = shop.signInFor(release);
   const album = release.album ? shop.find("album", release.album.id) : null;
   const place = trackPlace(release);
 
@@ -141,15 +140,9 @@ export function Detail({ release, next }: { release: Release; next: Release | nu
           </div>
           <div className="release-hero_actions">
             <span data-button>
-              {login ? (
-                <ButtonLink href={login} plain>
-                  Log in to listen
-                </ButtonLink>
-              ) : (
-                <Button onClick={() => (here ? player.toggle() : player.play(release))} aria-label={going ? `Pause ${release.title}` : `Play ${release.title}`}>
-                  {going ? "Pause" : release.kind === "album" ? "Play album" : "Play song"}
-                </Button>
-              )}
+              <Button onClick={() => (here ? player.toggle() : player.play(release))} aria-label={going ? `Pause ${release.title}` : `Play ${release.title}`}>
+                {going ? "Pause" : release.kind === "album" ? "Play album" : "Play song"}
+              </Button>
             </span>
             {real ? (
               <span data-button>

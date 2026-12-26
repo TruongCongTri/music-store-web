@@ -13,11 +13,6 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     agentFeedback: true,
-    // A build draws its pages in one process, so it reads the shop's shelf from Spotify once. Each process keeps
-    // its own cache and reads the whole shelf, and a Personal-tier app has a day's quota in which every record
-    // read counts (docs/api.md): on 25 December 2026 a build in seven processes spent it. In one process a build
-    // takes about twice as long.
-    cpus: 1,
   },
   cacheComponents: true,
   partialPrefetching: true,
@@ -25,12 +20,12 @@ const nextConfig: NextConfig = {
   // http://localhost:3000: docs/api.md), so that is where the site is opened in development. `next dev` serves
   // its own scripts to `localhost` only unless told otherwise, and a page opened at the IP would never come alive.
   allowedDevOrigins: ["127.0.0.1"],
-  // How long the server keeps what Spotify's API says (lib/api/cache.ts). Only what is the same for every visitor
-  // is cached: the shop's own shelf and artists' pictures. A visitor's library is read on every request.
+  // How long the server keeps the shop's own shelf and its artists, the stand-in's (lib/api/cache.ts): the same
+  // for every visitor. A visitor's library is read from Spotify on every request and never kept.
   cacheLife: {
-    /** The shop's shelf (albums and songs): refreshed hourly, served stale for up to a day if Spotify is down. */
+    /** The shop's shelf (albums and songs): refreshed hourly, served stale for up to a day. */
     catalog: { stale: 300, revalidate: 3600, expire: 86400 },
-    /** Artists' names and pictures: they seldom change. Refreshed daily, kept a week. */
+    /** Artists' names and pictures: refreshed daily, kept a week. */
     artists: { stale: 3600, revalidate: 86400, expire: 604800 },
   },
   // The stand-in's sleeves (public/covers). A file under `public` is served to be asked for again every time; a

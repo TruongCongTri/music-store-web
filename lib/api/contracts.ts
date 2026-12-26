@@ -79,11 +79,6 @@ export interface SpotifyCopyright {
   type?: string;
 }
 
-/** Several albums asked for by id at once, in the order asked; null where Spotify has none by that id. */
-export interface SpotifySeveralAlbums {
-  albums?: (SpotifyAlbum | null)[];
-}
-
 /** A page of a list: `next` is the next page's address, or null on the last. */
 export interface SpotifyPaging<T> {
   items?: T[];

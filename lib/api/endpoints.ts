@@ -1,64 +1,35 @@
 /**
  * Every API endpoint the site calls, in one place.
  *
- * The backend here is Spotify's Web API. It is called from the server only (lib/api/http.ts): with the app's own
- * token for what every visitor sees (the shop's shelf), and with a signed-in visitor's token for what is theirs
- * (their library, what they played). The browser calls this site's own routes (`SITE_API`), with one exception
- * Spotify imposes: its Web Playback SDK runs in the browser and asks for an access token there
- * (`SITE_API.token` hands it a short-lived one; the refresh token never leaves the server).
+ * The backend here is Spotify's Web API. It is called from the server only (lib/api/http.ts), and only with a
+ * signed-in visitor's token: for what is theirs (their library, what they played) and to play it. The browser
+ * calls this site's own routes (`SITE_API`), with one exception Spotify imposes: its Web Playback SDK runs in the
+ * browser and asks for an access token there (`SITE_API.token` hands it a short-lived one; the refresh token
+ * never leaves the server).
  *
- * Until a Spotify app is configured (`SPOTIFY_CLIENT_ID`), the base URL is the placeholder `mock://spotify/v1`:
- * a stand-in inside this app (lib/mock-api) that answers the same paths with a catalogue of its own (the records
- * of Ryuichi Sakamoto and Yellow Magic Orchestra), so the site runs and builds with no account at all.
- * docs/api.md describes every call.
+ * The shop's own shelf, which every visitor sees, asks Spotify nothing: a call without a token goes to the
+ * placeholder base URL `mock://spotify/v1`, a stand-in inside this app (lib/mock-api) that answers the same paths
+ * with a catalogue of its own (the records of Ryuichi Sakamoto and Yellow Magic Orchestra), so the site runs and
+ * builds with no account at all. docs/api.md describes every call.
  */
 
 const PLACEHOLDER_API = "mock://spotify/v1";
 const SPOTIFY_API = "https://api.spotify.com/v1";
 
-const list = (v: string | undefined) =>
-  (v ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
 /** The Spotify app's client id (public: it is in every sign-in address). Empty: no Spotify app is configured. */
 export const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID?.trim() ?? "";
-
-/**
- * What the shop itself puts on its shelves, by Spotify id: albums and songs one by one, and artists whole
- * (every album, compilation and single Spotify lists as theirs). Read with the app's own token.
- */
-export const SHELF = {
-  albums: list(process.env.SPOTIFY_SHELF_ALBUMS),
-  songs: list(process.env.SPOTIFY_SHELF_TRACKS),
-  artists: list(process.env.SPOTIFY_SHELF_ARTISTS),
-} as const;
-
-const market = process.env.SPOTIFY_MARKET?.trim() ?? "";
-
-/**
- * The country the shop's shelf is read for (ISO 3166-1 alpha-2, `SPOTIFY_MARKET`; `US` unset). The app's own
- * token has no account behind it whose country Spotify could go by, and Spotify counts what is asked for with
- * neither as unavailable.
- */
-export const SHELF_MARKET = /^[A-Za-z]{2}$/.test(market) ? market.toUpperCase() : "US";
 
 /** Visitors can sign in with Spotify (needs only the client id: the sign-in is PKCE, with no secret). */
 export const signInConfigured = () => SPOTIFY_CLIENT_ID !== "";
 
-/** True while the shop's own shelf comes from the stand-in: no app secret, or no shelf chosen yet. */
-export const usesStandInShelf = () =>
-  !(SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET && (SHELF.albums.length || SHELF.songs.length || SHELF.artists.length));
-
-/** The API's base URL for a call: Spotify's with a token of ours, the stand-in's without. */
+/** The API's base URL for a call: Spotify's with a visitor's token, the stand-in's without. */
 export const apiBaseFor = (standIn: boolean) => (standIn ? PLACEHOLDER_API : SPOTIFY_API);
 
 const seg = (v: string | number) => encodeURIComponent(String(v));
 
 /**
- * Spotify's Web API (paths under the base URL). Lists take `?limit=` (at most 50; an artist's albums, at most 10)
- * and `?offset=`. What is read for the shop's shelf takes `?market=` (`SHELF_MARKET`).
+ * Spotify's Web API (paths under the base URL). Lists take `?limit=` (at most 50) and `?offset=`. The stand-in
+ * answers the shop's shelf (`albums`, `tracks` and `artists` by id); Spotify is asked only with a visitor's token.
  */
 export const API = {
   albums: {
@@ -66,8 +37,6 @@ export const API = {
     byId: (id: string) => `/albums/${seg(id)}`,
     /** `?limit=` (at most 50) and `?offset=` → `SpotifyPaging<SpotifyTrack>`: the tracks a long album didn't come with */
     tracks: (id: string) => `/albums/${seg(id)}/tracks`,
-    /** `?ids=` (at most 20) → `SpotifySeveralAlbums`: each as `byId` gives it. Not every app is answered here (docs/api.md). */
-    several: "/albums",
   },
   tracks: {
     /** → `SpotifyTrack` */
@@ -76,8 +45,6 @@ export const API = {
   artists: {
     /** → `SpotifyArtist` (its `images`: the singer's or band's picture) */
     byId: (id: string) => `/artists/${seg(id)}`,
-    /** `?include_groups=album,single,compilation` → `SpotifyPaging<SpotifyAlbum>`: what an artist has out, each without its tracks or label */
-    albums: (id: string) => `/artists/${seg(id)}/albums`,
   },
   me: {
     /** → `SpotifyUser`. Since February 2026 without `product`: a Premium account shows only when the player starts. */
@@ -125,7 +92,8 @@ export const SITE_API = {
   token: "/api/auth/token",
   /**
    * GET → `ApiItem<Library>`: the visitor's albums, songs, last listens and where they left off. Never cached. 403
-   * `SPOTIFY_ACCOUNT_REFUSED` (and signed out) when Spotify won't let their account use the app.
+   * `SPOTIFY_ACCOUNT_REFUSED` (and signed out) when Spotify won't let their account use the app; 403
+   * `OWNER_PREMIUM_REQUIRED` (still signed in) when it refuses the app itself, its owner's Premium not seen yet.
    */
   library: "/api/me/library",
   /**
@@ -135,7 +103,11 @@ export const SITE_API = {
   artist: (id: string) => `/api/artists/${seg(id)}`,
   /** GET → `ApiItem<Release>`: an album on the shop's shelf with its tracks, which the shelf is sent without. */
   album: (id: string) => `/api/albums/${seg(id)}`,
-  /** PUT `PlayRequest`: starts playback on the browser's own player (the SDK's device). */
+  /**
+   * PUT `PlayRequest`: starts playback on the browser's own player (the SDK's device). It and the three below say
+   * Spotify's refusals as 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` or `PREMIUM_REQUIRED`, 404 `NO_DEVICE`
+   * and 429 `RATE_LIMITED` (lib/spotify/command.ts).
+   */
   play: "/api/player/play",
   /** POST `QueueRequest` → `ApiItem<QueueAdded>`: queues tracks on it. GET → `ApiItem<QueuedTrack[]>`: what it will go on to. */
   queue: "/api/player/queue",

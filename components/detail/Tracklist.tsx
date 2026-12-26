@@ -142,8 +142,8 @@ export function Tracklist({ release }: { release: Release }) {
           ) : null}
           <Credit label="By" value={by || "Unknown"} />
         </div>
-        {/* Nothing to queue on: what Spotify won't play, or what plays only once the visitor has logged in. */}
-        {release.restricted || shop.signInFor(release) ? null : (
+        {/* Nothing to queue on: what Spotify won't play. */}
+        {release.restricted ? null : (
           <div className="release-tracks_actions">
             <span data-pop>
               <Button onClick={() => player.enqueue(playable)} aria-label={`Add ${release.title} to the queue`}>

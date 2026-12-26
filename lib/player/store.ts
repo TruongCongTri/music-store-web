@@ -271,7 +271,7 @@ class PlayerController {
       return;
     }
     // Signed in, a visitor expects Spotify: the first demo record they play says what plays it instead (the
-    // demo is on show where Spotify's shelf couldn't be read and their library has nothing of that kind).
+    // demo is on show where their library has nothing of that kind).
     if (id === "demo" && this.connected && !this.toldDemo) {
       this.toldDemo = true;
       this.say("A demo record, so a synthesiser plays it. What you save in Spotify plays here through Spotify.", true);
@@ -344,9 +344,31 @@ class PlayerController {
     if (!release) return;
     if (!this.active) return this.play(release, index, this.position());
     this.active.unlock();
-    const going = status === "playing" || status === "loading";
-    (going ? this.active.pause() : this.active.resume()).catch((e: unknown) => this.fail(e));
+    if (status === "playing" || status === "loading") {
+      this.active.pause().catch((e: unknown) => this.fail(e));
+      return;
+    }
+    if (this.active.id === "spotify") return this.resumeSpotify(release, index);
+    this.active.resume().catch((e: unknown) => this.fail(e));
   };
+
+  /**
+   * Spotify's player may have let go of what it played (after a while unused, or once playing has moved to another
+   * device): with nothing there to resume, the record starts again from where it was.
+   */
+  private resumeSpotify(release: Release, index: number) {
+    const spotify = this.engine("spotify");
+    const run = this.run;
+    const at = this.position();
+    spotify
+      .holds()
+      .then(async (held) => {
+        if (run !== this.run) return;
+        if (held) await spotify.resume();
+        else this.play(release, index, at);
+      })
+      .catch((e: unknown) => this.fail(e));
+  }
 
   seek = (positionMs: number) => {
     if (!this.active || !this.state.release) return;

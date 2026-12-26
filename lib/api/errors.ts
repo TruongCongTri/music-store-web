@@ -3,6 +3,18 @@ import type { ApiProblem, SpotifyErrorBody } from "./contracts";
 type Problem = Partial<ApiProblem> & { status: number };
 
 /**
+ * The code given to Spotify's refusal of every call of an app whose owner has no Premium, which Spotify says only
+ * in words (docs/api.md, "Seen on 25 December 2026").
+ */
+export const OWNER_PREMIUM_REQUIRED = "OWNER_PREMIUM_REQUIRED";
+
+/** Whether Spotify's words are that refusal. */
+export const saysOwnerPremium = (words: string | undefined) => !!words && /premium subscription required for the owner of the app/i.test(words);
+
+/** Spotify's reason for a refusal: the one it gives, else the owner's missing Premium when its words say so. */
+const reasonOf = (reason: string | undefined, words: string | undefined) => reason ?? (saysOwnerPremium(words) ? OWNER_PREMIUM_REQUIRED : undefined);
+
+/**
  * A failed API call: what Spotify (or one of this site's routes) said, or what went wrong on the way
  * (`status` 0: no answer — offline, timed out, refused).
  */
@@ -41,6 +53,15 @@ export class ApiError extends Error {
   get quotaSpent() {
     return this.status === 429 && this.code === "QUOTA_EXCEEDED";
   }
+
+  /**
+   * Spotify turns away every call of the app until it sees that the app's owner has Premium (a Personal-tier app
+   * needs it). The visitor's account has nothing to do with it. Spotify's own refusal, or a route of this site's
+   * passing it on.
+   */
+  get ownerPremium() {
+    return this.status === 403 && this.code === OWNER_PREMIUM_REQUIRED;
+  }
 }
 
 export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
@@ -61,13 +82,14 @@ export async function problemOf(res: Response): Promise<Problem> {
     // Premium, "Active premium subscription required for the owner of the app…". Without it the log says "Forbidden".
     if (type && !type.startsWith("text/plain")) return fallback;
     const line = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim();
-    return line && line.length <= TEXT_DETAIL_MAX && !line.includes("<") ? { ...fallback, detail: line } : fallback;
+    if (!line || line.length > TEXT_DETAIL_MAX || line.includes("<")) return fallback;
+    return { ...fallback, detail: line, code: reasonOf(undefined, line) };
   }
   try {
     const body = (await res.json()) as SpotifyErrorBody & Partial<ApiProblem>;
     if (typeof body.title === "string") return { ...fallback, title: body.title, detail: body.detail, code: body.code };
     if (body.error && typeof body.error === "object") {
-      return { ...fallback, detail: body.error.message, code: body.error.reason };
+      return { ...fallback, detail: body.error.message, code: reasonOf(body.error.reason, body.error.message) };
     }
     if (typeof body.error === "string") return { ...fallback, detail: body.error_description, code: body.error };
     return fallback;

@@ -1,6 +1,6 @@
 import { addToQueue, fetchQueue, sessionToken, setRepeat, setShuffle, startPlayback } from "@/lib/api/browser";
 import { PLAYBACK_SDK } from "@/lib/api/endpoints";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, saysOwnerPremium } from "@/lib/api/errors";
 import { SITE } from "@/lib/site";
 import { PlayerFailure, type Engine, type EngineEvents, type EngineOrder, type PlayerErrorCode, type PlayOrder, type RepeatMode, type UpNext } from "./types";
 
@@ -13,6 +13,13 @@ import { PlayerFailure, type Engine, type EngineEvents, type EngineOrder, type P
  *
  * Spotify plays in a browser only for Premium accounts: anything else is refused (`account_error`, or a 403 from
  * the play route), which is the only way left to find out, since Spotify no longer says what plan an account has.
+ * A Personal-tier app is refused too, every call of it, until Spotify sees that its owner has Premium: that 403 says
+ * so, and the visitor is told it is not their account (`OWNER_PREMIUM_REQUIRED`).
+ *
+ * The tab keeps one player while it is open. One that drops (offline, or the tab asleep) is asked to connect again
+ * rather than a second made beside it; one that Spotify no longer knows, or that can't connect, is let go and a new
+ * one made. After a while unused, or once playing has moved to another device, it may hold nothing to resume: then
+ * what was playing starts again from where it was (`holds`). Spotify's own words go to the console only.
  *
  * The order of play is Spotify's own: an album plays as itself, so Spotify runs through it without a gap, and
  * goes on, back, shuffles, repeats and queues by its own rules. Its player is told to go on or back directly;
@@ -23,6 +30,10 @@ import { PlayerFailure, type Engine, type EngineEvents, type EngineOrder, type P
 /** The device's name in the visitor's Spotify apps. */
 const DEVICE_NAME = SITE.name;
 const READY_TIMEOUT_MS = 20_000;
+/** How long a player that dropped is waited for before a new one is made in its place. */
+const BACK_TIMEOUT_MS = 8000;
+/** How long the player is given to say what it holds before it is taken to hold nothing. */
+const STATE_WAIT_MS = 1500;
 
 interface SdkTrack {
   uri: string;
@@ -70,6 +81,8 @@ interface SdkPlayer {
   nextTrack(): Promise<void>;
   previousTrack(): Promise<void>;
   activateElement(): Promise<void>;
+  /** What it holds; null when nothing is playing through it. */
+  getCurrentState(): Promise<SdkState | null>;
 }
 
 interface SdkPlayerOptions {
@@ -91,10 +104,15 @@ const failure = (code: PlayerErrorCode, message: string) => new PlayerFailure({ 
 const MESSAGES: Partial<Record<PlayerErrorCode, string>> = {
   SIGNED_OUT: "Your Spotify session has ended. Log in again to keep listening.",
   PREMIUM_REQUIRED: "Spotify plays in a browser only for Premium accounts. You can still open this in Spotify.",
+  OWNER_PREMIUM_REQUIRED: "Spotify isn't letting this shop play yet: its owner's Premium hasn't come through. Try again later, or open this in Spotify.",
   UNSUPPORTED: "This browser can't run Spotify's player. You can still open this in Spotify.",
   NO_DEVICE: "Spotify lost sight of this tab. Press play again.",
   RATE_LIMITED: "Spotify is asking us to slow down. Try again in a moment.",
 };
+
+/** What Spotify's player says when told to resume, seek or skip with nothing loaded (seen on 26 December 2026). */
+const NO_LIST = /no list was loaded/i;
+const LET_GO = "Spotify had let go of this in the meantime. Press play to start it again.";
 
 let sdk: Promise<void> | null = null;
 
@@ -121,7 +139,9 @@ const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 /** A refusal from one of this site's player routes, as what to tell the visitor; `otherwise` for any other failure. */
 function refusal(e: unknown, otherwise: string): PlayerFailure {
   const code = isApiError(e) ? e.code : undefined;
-  if (code === "SIGNED_OUT" || code === "PREMIUM_REQUIRED" || code === "NO_DEVICE" || code === "RATE_LIMITED") return failure(code, MESSAGES[code] ?? "");
+  if (code === "SIGNED_OUT" || code === "OWNER_PREMIUM_REQUIRED" || code === "PREMIUM_REQUIRED" || code === "NO_DEVICE" || code === "RATE_LIMITED") {
+    return failure(code, MESSAGES[code] ?? "");
+  }
   return failure("FAILED", otherwise);
 }
 
@@ -156,18 +176,69 @@ export class SpotifyEngine implements Engine {
   readonly id = "spotify" as const;
   private player: SdkPlayer | null = null;
   private device: Promise<string> | null = null;
+  /** Told when the player that dropped is ready again (`again`), or null when it won't be. */
+  private back: ((deviceId: string | null) => void) | null = null;
+  /** The player has let go of what it played (it said so, or playing moved elsewhere): there is nothing to resume. */
+  private lost = false;
   private last: SdkState | null = null;
   private volume = 0.8;
 
   constructor(private readonly events: EngineEvents) {}
 
-  /** Makes this tab a Spotify device; resolves with its id. Safe to call early, so the first tap is quick. */
+  /**
+   * Makes this tab a Spotify device; resolves with its id. Safe to call early, so the first tap is quick. A player
+   * that has dropped is brought back, not another made beside it.
+   */
   prepare(): Promise<string> {
-    this.device ??= this.connect().catch((e: unknown) => {
-      this.device = null;
-      throw e;
-    });
+    if (!this.device) {
+      const device: Promise<string> = (this.player ? this.again(this.player) : this.connect()).catch((e: unknown) => {
+        if (this.device === device) this.device = null;
+        throw e;
+      });
+      this.device = device;
+    }
     return this.device;
+  }
+
+  /**
+   * The player that dropped, asked to connect again: its `ready` gives the device's id. Spotify's reference doesn't
+   * say whether a player comes back by itself, nor with which id. If it doesn't come back, it is let go and a new
+   * one made.
+   */
+  private async again(player: SdkPlayer): Promise<string> {
+    const id = await new Promise<string | null>((resolve) => {
+      let timer = 0;
+      const done = (deviceId: string | null) => {
+        window.clearTimeout(timer);
+        if (this.back === done) this.back = null;
+        resolve(deviceId);
+      };
+      this.back = done;
+      timer = window.setTimeout(() => done(null), BACK_TIMEOUT_MS);
+      player.connect().then(
+        (ok) => {
+          if (!ok) done(null);
+        },
+        (e: unknown) => {
+          console.warn("[player] Spotify's player could not connect again:", e instanceof Error ? e.message : e);
+          done(null);
+        },
+      );
+    });
+    if (id) return id;
+    console.warn("[player] Spotify's player did not come back: a new one is made.");
+    if (this.player === player) this.letGo(player);
+    return this.connect();
+  }
+
+  /** Disconnects a player that is no more use, so that it isn't left among the visitor's devices. */
+  private letGo(player: SdkPlayer) {
+    if (this.player === player) {
+      this.player = null;
+      this.last = null;
+    }
+    this.back?.(null);
+    player.disconnect();
   }
 
   private async connect(): Promise<string> {
@@ -183,39 +254,88 @@ export class SpotifyEngine implements Engine {
       },
     });
     this.player = player;
+    this.last = null;
     return new Promise<string>((resolve, reject) => {
-      const refuse = (code: PlayerErrorCode) => (e: { message: string }) => {
-        const error = { code, message: MESSAGES[code] ?? e.message };
-        this.events.onError(error);
-        reject(new PlayerFailure(error));
+      // A player that has been let go is no longer listened to.
+      const mine = () => this.player === player;
+      let timer = 0;
+      // One that can't connect, or is refused, is let go.
+      const fail = (e: unknown) => {
+        window.clearTimeout(timer);
+        if (mine()) this.letGo(player);
+        reject(e);
       };
-      player.addListener("ready", ({ device_id }) => resolve(device_id));
-      player.addListener("not_ready", () => {
-        // Offline, or the tab was asleep: the next play connects afresh.
-        this.device = null;
+      const refuse = (code: PlayerErrorCode, e: { message: string }) => {
+        if (!mine()) return;
+        console.warn(`[player] Spotify's player was refused (${code}):`, e.message);
+        const error = { code, message: MESSAGES[code] ?? "" };
+        // Its device is no more use; while it is being brought back, that wait ends and a new one is made.
+        if (!this.back) this.device = null;
+        this.events.onError(error);
+        fail(new PlayerFailure(error));
+      };
+      player.addListener("ready", ({ device_id }) => {
+        if (!mine()) return;
+        window.clearTimeout(timer);
+        resolve(device_id);
+        // Back after a drop: whoever waits is told; with nobody waiting, the next play finds it ready.
+        if (this.back) this.back(device_id);
+        else this.device ??= Promise.resolve(device_id);
       });
-      player.addListener("initialization_error", refuse("UNSUPPORTED"));
-      player.addListener("authentication_error", refuse("SIGNED_OUT"));
-      player.addListener("account_error", refuse("PREMIUM_REQUIRED"));
-      player.addListener("playback_error", (e) => this.events.onError({ code: "FAILED", message: e.message || "Spotify couldn't play that." }));
-      player.addListener("autoplay_failed", () => this.events.onError({ code: "BLOCKED", message: "Your browser is holding the sound back. Press play once more." }));
-      player.addListener("player_state_changed", (state) => this.onState(state));
+      player.addListener("not_ready", () => {
+        // Offline, or the tab was asleep: the next play waits for it to be back.
+        if (mine() && !this.back) this.device = null;
+      });
+      player.addListener("initialization_error", (e) => refuse("UNSUPPORTED", e));
+      player.addListener("authentication_error", (e) => refuse("SIGNED_OUT", e));
+      player.addListener("account_error", (e) => refuse(saysOwnerPremium(e.message) ? "OWNER_PREMIUM_REQUIRED" : "PREMIUM_REQUIRED", e));
+      player.addListener("playback_error", (e) => {
+        if (!mine()) return;
+        console.warn("[player] Spotify's player could not play:", e.message);
+        const forgot = NO_LIST.test(e.message);
+        if (forgot) this.lost = true;
+        this.events.onError({ code: "FAILED", message: forgot ? LET_GO : "Spotify couldn't play that. Try again in a moment." });
+      });
+      player.addListener("autoplay_failed", () => {
+        if (mine()) this.events.onError({ code: "BLOCKED", message: "Your browser is holding the sound back. Press play once more." });
+      });
+      player.addListener("player_state_changed", (state) => {
+        if (mine()) this.onState(state);
+      });
       player.connect().then((ok) => {
-        if (!ok) reject(failure("FAILED", "Spotify's player could not connect."));
-      }, reject);
-      window.setTimeout(() => reject(failure("FAILED", "Spotify's player did not answer.")), READY_TIMEOUT_MS);
+        if (!ok) fail(failure("FAILED", "Spotify's player could not connect."));
+      }, fail);
+      timer = window.setTimeout(() => fail(failure("FAILED", "Spotify's player did not answer.")), READY_TIMEOUT_MS);
     });
+  }
+
+  /**
+   * Whether the player still holds something to resume. After a while unused, or once playing has moved to another
+   * device, it may hold nothing, and a resume would end in "no list was loaded": the record is started again instead.
+   */
+  async holds(): Promise<boolean> {
+    const player = this.player;
+    if (!player || !this.device || this.lost) return false;
+    try {
+      const state = await Promise.race([player.getCurrentState(), sleep(STATE_WAIT_MS).then(() => null)]);
+      return Boolean(state?.track_window?.current_track);
+    } catch (e) {
+      console.warn("[player] Spotify's player could not say what it holds:", e instanceof Error ? e.message : e);
+      return false;
+    }
   }
 
   private onState(state: SdkState | null) {
     const before = this.last;
     this.last = state;
     if (!state) {
-      // Playing has moved to another of the visitor's devices.
+      // Playing has moved to another of the visitor's devices: nothing is left here to resume.
+      this.lost = true;
       this.events.onState({ playing: false, loading: false, positionMs: 0, at: performance.now(), durationMs: 0, uri: null });
       return;
     }
     const track = state.track_window.current_track;
+    if (track && !state.paused) this.lost = false;
     this.events.onState({
       playing: !state.paused,
       loading: state.loading === true,
@@ -246,6 +366,7 @@ export class SpotifyEngine implements Engine {
       const deviceId = await this.prepare();
       try {
         await startPlayback({ deviceId, ...what, positionMs: Math.max(0, Math.round(positionMs)) });
+        this.lost = false;
         return;
       } catch (e) {
         const code = isApiError(e) ? e.code : undefined;
@@ -253,6 +374,11 @@ export class SpotifyEngine implements Engine {
         if (code === "NO_DEVICE" && attempt === 0) {
           await sleep(900);
           continue;
+        }
+        // Still unknown to Spotify (the tab slept too long, say): the player is let go, and the next press makes a new one.
+        if (code === "NO_DEVICE" && this.player) {
+          this.letGo(this.player);
+          this.device = null;
         }
         throw refusal(e, "Spotify couldn't start that. Try again in a moment.");
       }

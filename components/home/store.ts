@@ -98,8 +98,6 @@ export interface Shop {
   route: Route;
   /** A Spotify app is configured: the visitor can connect an account. */
   signIn: boolean;
-  /** The stand-in catalogue is on the shelves (no Spotify app, or no shelf chosen yet). */
-  standIn: boolean;
   /** The visitor's own library; null until it has been asked for. `connected: false` when signed out. */
   library: Library | null;
   /** Both shelves, whole and in order: the visitor's library when it holds something, else the shop's own. */
@@ -134,11 +132,6 @@ export interface Shop {
   bringToFront(index: number): void;
   /** A release on either shelf by its id; null when the shelves don't hold it. */
   find(kind: Kind, id: string): Release | null;
-  /**
-   * Where the visitor logs in with Spotify to hear `release` here, coming back to its page; null when it plays as
-   * it is (the stand-in's, which the synthesiser plays, or a visitor already logged in, or not known yet).
-   */
-  signInFor(release: Release): string | null;
   /** The first load has shown the shop's mark (or has nothing to show): the header may come on. */
   greeted: boolean;
   /** The first load has played: copy may write itself in. */

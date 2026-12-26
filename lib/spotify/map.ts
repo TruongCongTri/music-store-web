@@ -7,7 +7,6 @@ import type {
   SpotifyImage,
   SpotifyQueue,
   SpotifyRestrictions,
-  SpotifySeveralAlbums,
   SpotifyTrack,
 } from "@/lib/api/contracts";
 import type { Artist, ArtistRef, Copyright, Release, TrackRow } from "@/lib/music/types";
@@ -121,10 +120,6 @@ export function albumFrom(a: SpotifyAlbum | undefined, addedAt: string | null = 
   };
 }
 
-/** The ids of the albums in a list (an artist's), in its order; what has none is left out. */
-export const albumIdsFrom = (list: (SpotifyAlbum | null | undefined)[] | undefined): string[] =>
-  (Array.isArray(list) ? list : []).map((a) => str(a?.id)).filter(Boolean);
-
 /** A song; null for a podcast episode, a local file, or anything malformed. */
 export function songFrom(t: SpotifyTrack | undefined | null, addedAt: string | null = null): Release | null {
   if (!t || (t.type && t.type !== "track")) return null;
@@ -151,7 +146,7 @@ export function songFrom(t: SpotifyTrack | undefined | null, addedAt: string | n
     albumType: str(t.album?.album_type) || "single",
     album: albumId && str(t.album?.name) ? { id: albumId, title: str(t.album?.name), trackCount: num(t.album?.total_tracks) } : null,
     label: str(t.album?.label) || null,
-    // Its record's, which only a record read whole brings with it (a single, in `recordFrom`).
+    // Its record's, which only a record read whole brings with it.
     copyrights: copyrightsFrom(t.album?.copyrights),
     barcode: null,
     isrc: codeOf(t.external_ids?.isrc),
@@ -161,38 +156,6 @@ export function songFrom(t: SpotifyTrack | undefined | null, addedAt: string | n
     addedAt,
     externalUrl: str(t.external_urls?.spotify) || `https://open.spotify.com/track/${row.id}`,
   };
-}
-
-/** The most tracks a single has and is still a song on the shelf: more is an EP, which is shelved as an album. */
-const SINGLE_TRACKS = 3;
-
-/**
- * A record as an artist's own list has it, read whole: an album, or, for a single, the song on its first side
- * (to Spotify a single is an album of a track or two; to the shop it is a song), with the single's other sides
- * after it, its barcode and its small print. Null for anything malformed.
- */
-export function recordFrom(a: SpotifyAlbum | undefined): Release | null {
-  const tracks = Array.isArray(a?.tracks?.items) ? a.tracks.items : [];
-  const first = tracks[0];
-  if (!a || str(a.album_type) !== "single" || (num(a.total_tracks) || tracks.length) > SINGLE_TRACKS || !first) return albumFrom(a);
-  const song = songFrom({ ...first, album: { ...a, tracks: undefined } });
-  if (!song) return null;
-  const sides = tracks.map((t, i) => trackRowFrom(t, i + 1)).filter((t): t is TrackRow => t !== null);
-  return {
-    ...song,
-    // Its record is the single itself: there is no album to say it comes from.
-    album: null,
-    barcode: codeOf(a.external_ids?.upc) ?? codeOf(a.external_ids?.ean),
-    restricted: reasonOf(a.restrictions) ?? song.restricted,
-    trackCount: sides.length,
-    tracks: sides,
-  };
-}
-
-/** As many records as were asked for at once, each in its place; null where there is none to be made. */
-export function recordsFrom(body: SpotifySeveralAlbums | null | undefined, asked: number): (Release | null)[] {
-  const list = Array.isArray(body?.albums) ? body.albums : [];
-  return Array.from({ length: asked }, (_, i) => recordFrom(list[i] ?? undefined));
 }
 
 /**

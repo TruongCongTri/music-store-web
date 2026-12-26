@@ -72,7 +72,7 @@ export interface Release {
   /** A record's barcode (UPC, or EAN), and a song's recording code (ISRC), when Spotify gives them. */
   barcode: string | null;
   isrc: string | null;
-  /** Why Spotify won't play it in the country the shelf is read for (`market`, `product`, `explicit`…); null when it will. */
+  /** Why Spotify won't play it (`market`, `product`, `explicit`…); null when it will. */
   restricted: string | null;
   /**
    * An album's tracks, in order: all of them on the shop's own shelf (up to `TRACKS_AT_MOST`), the first page of
@@ -87,10 +87,8 @@ export interface Release {
   externalUrl: string;
 }
 
-/** The shop's shelves, as the server sends them to the page. */
+/** The shop's shelves, as the server sends them to the page: the stand-in's, a catalogue kept in this app, played by a synth. */
 export interface Catalog {
-  /** `stand-in` while no Spotify app is configured: a catalogue kept in this app, played by a synth. */
-  source: "stand-in" | "spotify";
   albums: Release[];
   songs: Release[];
 }

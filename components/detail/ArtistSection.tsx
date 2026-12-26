@@ -105,7 +105,6 @@ export function ArtistSection({ release }: { release: Release }) {
   const releasePage = release.uri.startsWith("demo:") ? null : release.externalUrl;
   const here = p.release?.id === release.id;
   const going = here && (p.status === "playing" || p.status === "loading");
-  const login = shop.signInFor(release);
   const summary = [
     `${release.kind === "album" ? "An album" : "A song"} by ${lead.name}${others.length ? `, with ${artistNames(others)}` : ""}.`,
     theirs ? `${COUNTED[theirs] ?? theirs} more of theirs ${theirs === 1 ? "is" : "are"} on the shelf.` : "",
@@ -147,15 +146,9 @@ export function ArtistSection({ release }: { release: Release }) {
             ))}
           </h2>
           <span className="ruled_button release-artist_listen" data-ruled-button>
-            {login ? (
-              <ButtonLink href={login} plain>
-                Log in to listen
-              </ButtonLink>
-            ) : (
-              <Button onClick={() => (here ? player.toggle() : player.play(release))} aria-label={going ? `Pause ${release.title}` : `Listen to ${release.title}`}>
-                {going ? "Pause" : "Listen"}
-              </Button>
-            )}
+            <Button onClick={() => (here ? player.toggle() : player.play(release))} aria-label={going ? `Pause ${release.title}` : `Listen to ${release.title}`}>
+              {going ? "Pause" : "Listen"}
+            </Button>
           </span>
         </div>
       </div>

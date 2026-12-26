@@ -13,8 +13,9 @@ const STAND_IN = /^demo-(?:al|so)-/;
 const LONGEST = 64;
 
 /**
- * Words as they go into an address: lower case, Latin letters without their accents, and one hyphen for each run
- * of whatever is neither a letter nor a digit. Other scripts are kept as they are written.
+ * Words as they go into an address (a shelf's filters write its artists so: lib/music/filter.ts): lower case,
+ * Latin letters without their accents, and one hyphen for each run of whatever is neither a letter nor a digit.
+ * Other scripts are kept as they are written.
  */
 export function slugify(text: string): string {
   const plain = text
@@ -29,21 +30,12 @@ export function slugify(text: string): string {
 }
 
 /**
- * One shelf's releases, each with its name and the address made of it. Two of one title are told apart by
- * their years; where that doesn't do (or there is no title to go by), each goes by its id.
+ * Releases, each with its name and the address made of it: a stand-in record's id without its prefix
+ * (`demo-al-solid-state-survivor` is `solid-state-survivor`), and anything else its id.
  */
 export function withSlugs(releases: readonly Release[]): Release[] {
-  const alone = (names: readonly string[]) => {
-    const times = new Map<string, number>();
-    for (const name of names) times.set(name, (times.get(name) ?? 0) + 1);
-    return (name: string) => name !== "" && times.get(name) === 1;
-  };
-  const titled = releases.map((r) => (STAND_IN.test(r.id) ? r.id.replace(STAND_IN, "") : slugify(r.title)));
-  const byTitle = alone(titled);
-  const dated = titled.map((name, i) => (byTitle(name) || !name ? name : [name, releases[i].year].filter(Boolean).join("-")));
-  const byYear = alone(dated);
-  return releases.map((r, i) => {
-    const slug = byYear(dated[i]) ? dated[i] : r.id;
+  return releases.map((r) => {
+    const slug = r.id.replace(STAND_IN, "") || r.id;
     return { ...r, slug, href: hrefOf(r.kind, slug) };
   });
 }

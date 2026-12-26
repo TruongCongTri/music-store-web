@@ -39,7 +39,7 @@ export function Button({ children, className, type = "button", ...rest }: Button
 
 /**
  * A link dressed as a button. `external`: another site, opened in a new tab. `plain`: followed by the browser
- * in this tab, without the shop's own crossing (the sign-in, which leaves for Spotify and comes back).
+ * in this tab, without the shop's own crossing (the error page's way back to the shelves, a page loaded anew).
  */
 export function ButtonLink({ href, external, plain, children, className }: { href: string; external?: boolean; plain?: boolean; children: ReactNode; className?: string }) {
   if (external) {

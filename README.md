@@ -22,17 +22,17 @@ npm run dev     # http://localhost:3000 (logging in with Spotify: open http://12
 npm run build   # prerenders both shelves and every release's page
 ```
 
-It runs with no settings at all: until a Spotify app is configured, a stand-in inside the app
-(`lib/mock-api`) serves the records of Ryuichi Sakamoto and Yellow Magic Orchestra (197 albums, 65 songs, 46
-artists) in their own sleeves, and a small synthesiser in the browser plays them. Everything on the site can
-be tried that way; the recordings themselves come with a Spotify app.
+It runs with no settings at all. The shop's own shelf is a stand-in inside the app (`lib/mock-api`), whatever
+is configured: the records of Ryuichi Sakamoto and Yellow Magic Orchestra (197 albums, 65 songs, 46 artists) in
+their own sleeves, which a small synthesiser in the browser plays. Everything on the site can be tried that
+way; Spotify's recordings come with a Spotify app, for a visitor who logs in and hears their own library.
 
 ## Connecting Spotify
 
-The recordings, and Spotify's own covers and pictures of the artists, come with a Spotify app of your own. It
-turns on two things, together or one without the other: **visitors log in with Spotify** (their library on
-the shelves, the music playing here), and **the shop's own shelf is read from Spotify** (what a visitor who
-hasn't logged in browses).
+The recordings, and Spotify's own covers and pictures of the artists, come with a Spotify app of your own: it
+lets **visitors log in with Spotify**, and their library then takes the place of the shop's shelves and plays
+here. Spotify is asked nothing until a visitor has logged in: the shop's own shelf, which a visitor who hasn't
+browses, is the demo shelf whatever is configured (see "What to know before trying it").
 
 The app is made in Spotify's dashboard (the steps as Spotify's guides give them on 25 December 2026):
 
@@ -49,40 +49,26 @@ The app is made in Spotify's dashboard (the steps as Spotify's guides give them 
      the sure way.
    - In production, register the site's `https://…/api/auth/callback` as well (the app's settings take
      several).
-3. On the app's page (its **Settings**), copy the **Client ID**, and press **View client secret** for the
-   **Client Secret**. The secret is a password: it goes in `.env.local` and nowhere else (git ignores `.env*`
-   files but `.env.example`; nothing with `NEXT_PUBLIC_` in front, nothing the browser is sent). If it is ever
-   seen, **Rotate client secret** there makes a new one, and the old one stops working.
+3. On the app's page (its **Settings**), copy the **Client ID**. The site needs nothing else from there: the
+   visitor's sign-in is PKCE, which uses no client secret.
 4. Under **User Management**, add the Spotify accounts that are to log in. A new app is on the Personal tier,
    which lets in its owner and five more (see below).
-5. Copy `.env.example` to `.env.local` (that name: Next.js reads no other) and set `SPOTIFY_CLIENT_ID`. For the shop's own shelf, set
-   `SPOTIFY_CLIENT_SECRET` and a shelf as well; this one is the demo shelf's two artists as Spotify has them:
-
-   ```sh
-   SPOTIFY_SHELF_ARTISTS=1tcgfoMTT1szjUeaikxRjA,2JIf5JxI3ypOSfrfNIIMQE   # Ryuichi Sakamoto, Yellow Magic Orchestra
-   SPOTIFY_MARKET=JP                                                      # the visitors' country (US when unset)
-   ```
-
-   Restart `npm run dev` (or build again: the pages are prerendered with these settings).
+5. Copy `.env.example` to `.env.local` (that name: Next.js reads no other) and set `SPOTIFY_CLIENT_ID`.
+   Restart `npm run dev` (or build again: the pages are prerendered with these settings). A `.env.local` from
+   before 26 December 2026 may still set `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_SHELF_ARTISTS`,
+   `SPOTIFY_SHELF_ALBUMS`, `SPOTIFY_SHELF_TRACKS` and `SPOTIFY_MARKET`: nothing reads them now, and they can go.
 6. Open `http://127.0.0.1:3000` and press **Log in**, at the right end of the header (on a phone, in the dock's
-   top row). With the shop's shelf read from Spotify, every record's **Log in to listen** does the same.
+   top row).
 
-**Logging in to listen.** A record Spotify plays is played here once the visitor has logged in. Until then its
-buttons say so: **Log in to listen** stands where **Play** and the round queue button are on the shelf, **Play
-album** or **Play song** in a release's head and **Listen** on the artist's picture, and the tracklist has no
-**Add to queue**. It goes to
-Spotify's sign-in and back to that record's page, where the same buttons play. While the page is still asking
-whether the visitor is logged in, the buttons stay as they are; pressed then, or from a row of a tracklist or a
-card of the highlights, the player's sheet opens on the same offer. A record of the demo shelf plays without
-logging in: the synthesiser needs no account. The header says who is logged in, with **Log out** beside it.
+**Logging in to listen.** The demo shelf plays without logging in: the synthesiser needs no account. Spotify's
+records are a visitor's own library, which is on the shelves and plays here once they have logged in. The
+header's **Log in** goes to Spotify's sign-in and back to the page it was pressed on, and the header then says
+who is logged in, with **Log out** beside it. Should a visitor's login lapse while one of Spotify's records is
+in the player, play opens the player's sheet on "Your Spotify session has ended" and **Log in to listen**.
 
 | Setting | What it turns on |
 | --- | --- |
 | `SPOTIFY_CLIENT_ID` | Visitors can log in. A logged-in visitor's saved albums and songs become the two shelves; "Recently played" and "Continue listening" come from their account. |
-| `SPOTIFY_CLIENT_SECRET` + a shelf (the three below) | The shop's own shelf, for visitors who haven't logged in, is read from Spotify instead of the stand-in. Its records ask them to log in to listen. |
-| `SPOTIFY_SHELF_ARTISTS` | Artists by id, comma-separated: everything Spotify lists as theirs. Albums, compilations and EPs go on the albums' shelf; a single (three tracks at most) goes on the songs' shelf, as the song on its first side. |
-| `SPOTIFY_SHELF_ALBUMS`, `SPOTIFY_SHELF_TRACKS` | Albums and songs one by one, by id. They stand first, before the artists' records. |
-| `SPOTIFY_MARKET` | The country the shop's shelf is read for (two letters; `US` when unset): what an artist has out, and what plays, differs from one country to another. |
 | `NEXT_PUBLIC_SITE_URL` | The site's public address: canonical links, the sitemap, and where the sign-in comes back to. |
 
 What to know before trying it:
@@ -90,53 +76,43 @@ What to know before trying it:
 - **Playing in the browser needs Spotify Premium.** It is Spotify's Web Playback SDK, which turns the tab into
   one of the account's devices. A free account still sees its library on the shelves; pressing play explains,
   and every release has an "Open in Spotify" link.
-- **Until the app's owner has Premium, Spotify refuses the app everything.** It hands out the app's token, then
-  answers every request with 403 and "Active premium subscription required for the owner of the app". The site
-  then serves the demo shelf and the server's log quotes Spotify's line; a visitor who logs in meanwhile is
-  logged out again, as an account Spotify refuses is (next). Spotify says that once the owner subscribes, it can
-  take a few hours before it answers; here it took about two.
+- **Until the app's owner has Premium, Spotify refuses the app everything.** It answers every request with 403
+  and "Active premium subscription required for the owner of the app", and the server's log quotes that line. A
+  visitor who logs in meanwhile stays logged in, with the shop's shelves, and is told that Spotify isn't letting
+  the shop show their library yet; pressing play says that Spotify isn't letting the shop play yet, not that
+  their account isn't Premium (`OWNER_PREMIUM_REQUIRED`, `docs/api.md`). Spotify says that once the owner
+  subscribes, it can take a few hours before it answers; here it took about two for the first app, and about
+  half an hour for a second (the owner's report).
 - **A new Spotify app is on the Personal tier** (what Spotify called development mode until December 2026): it
   signs in its owner and up to five more accounts, listed under its "User Management". Anyone else needs the
   Business tier, which Spotify grants to registered businesses that apply. One developer account can make up to
   25 apps. Spotify's guides don't say what an account that isn't listed gets; whatever account Spotify then
   refuses (403) when its library is read is logged out here at once, and the page says that only accounts the
-  shop's owner has added can log in for now (`SPOTIFY_ACCOUNT_REFUSED`, `docs/api.md`).
+  shop's owner has added can log in for now (`SPOTIFY_ACCOUNT_REFUSED`, `docs/api.md`), unless Spotify's 403
+  says the owner has no Premium (above).
 - Spotify's terms don't allow commercial use of this without their written approval.
-- **A shelf of whole artists is hundreds of records, and Spotify counts every one.** An artist's list comes ten
-  records to a request; the records are then read twenty to a request (one by one for an app Spotify doesn't
-  answer that way), and each record counts against a day's quota, which a Personal-tier app shares with every
-  other app of its owner's. A reading of two artists' 163 records counts some 170 items (`docs/api.md` has the
-  counts). **So what Spotify says of the shelf is kept for a day**, in the server's cache and on disk
-  (`.next/cache/spotify`, which a build leaves in place): a build, a server started or a development server
-  restarted reads it from there, and asks Spotify again only for what is older than a day (an hour for what is
-  listed by id). The cache is one for every instance of the server (`use cache: remote`): on Vercel its Runtime
-  Cache, which the short-lived instances there share, and under `next start` the server's memory. See
-  "Deploying". A build also draws its pages in one process, so that what it does read it reads once (a build
-  in seven processes spent the day's quota). To have the whole shelf read again, delete `.next/cache/spotify`.
-- **When Spotify can't be asked, what it said last stands in.** Without an answer, with the quota spent or with
-  any other 429 or 5xx, the answers kept on disk are served for as long as they may be kept (a week for whole
-  artists' records, a day for what is listed by id), and the log says so once. With none kept, or for any other
-  refusal (a wrong secret, an owner without Premium), the demo shelf is served and the server's log says why.
-  With the quota spent, Spotify asks to be left alone for about a day (`Retry-After`), and the site asks it
-  nothing more of that kind until then.
+- **Spotify is asked nothing until a visitor logs in.** The shop's own shelf, its albums' tracks and its
+  artists are the stand-in's, for every visitor, so a build, a page made again and a visitor who hasn't logged
+  in wait on nothing and spend nothing of the app's day's quota (which a Personal-tier app shares with every
+  other app of its owner's). That is this site's choice, not one of Spotify's rules: Spotify's guides let an
+  app read albums, artists and tracks with a token of its own, no visitor needed (`docs/api.md`, read on 26
+  December 2026), and the shop's shelf was read that way until then; its whole artists' hundreds of records
+  spent the day's quota, after which every page the development server made logged a refused read. A
+  logged-in visitor's own token reads their library, what they played and the artists of their records, and
+  plays.
 - **Signed in, the demo's records are still the synthesiser's.** A visitor's saved albums and liked songs take
-  the place of the shop's shelf of the same kind; where they have none, the shop's shelf stays, and when that is
-  the demo shelf a synthesiser plays its records, not Spotify. The first one a signed-in visitor plays says so,
-  and the page's foot says the shelf is a demo. Spotify plays what comes from Spotify: the shop's shelf once it
-  has been read, and the visitor's own library.
+  the place of the shop's shelf of the same kind; where they have none, the shop's shelf stays, and a
+  synthesiser plays its records, not Spotify. The first one a signed-in visitor plays says so, and the page's
+  foot says the shelf is a demo. Spotify plays what comes from Spotify: the visitor's own library.
 - The sign-in is the authorization-code flow with PKCE. Tokens stay in `httpOnly` cookies; the browser is only
   ever handed a short-lived access token, because Spotify's player asks for one there. `docs/api.md` has every
   call.
-- **A release's page says what Spotify's API says of it**: beside the cover, title, artists, date, type and
-  label, an album's every track (a box of several discs is read to its end, disc by disc), each track's
-  advisory mark and whether it plays in the shop's country, the record's copyright lines (© and ℗) and its
-  barcode, and for a song its place on its album and its recording code (ISRC). See "A release's page". What
-  Spotify's own pages show and its API doesn't give is not there: how often something was played, an artist's
-  followers, monthly listeners and genres, credits, lyrics (`docs/api.md` lists what was read, and when).
-
-The shelf read from Spotify has been built only against a pretend Spotify made from its reference (see
-"Checks"). Spotify itself answered the same reads on 25 December 2026, but the one build tried spent the day's
-quota before it was done.
+- **A release from Spotify has a page of what Spotify's API says of it**: beside the cover, title, artists,
+  date, type and label, an album's tracks (the first fifty of a longer one), each track's advisory mark and
+  whether Spotify says it plays, the record's copyright lines (© and ℗) and its barcode, and for a song its
+  place on its album and its recording code (ISRC). See "A release's page". What Spotify's own pages show and
+  its API doesn't give is not there: how often something was played, an artist's followers, monthly listeners
+  and genres, credits, lyrics (`docs/api.md` lists what was read, and when).
 
 ## Deploying
 
@@ -151,25 +127,16 @@ The site is one Next.js app: no database, and no service but Spotify. Wherever i
    the Personal tier). Visitors log in at that address: a preview deployment's sign-in comes back to it, not to
    the preview.
 3. **The settings** of `.env.example`, in the host's environment, for the build and the server alike:
-   `SPOTIFY_CLIENT_ID`, and for the shop's own shelf `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_SHELF_ARTISTS` (or
-   `…_ALBUMS`, `…_TRACKS`) and `SPOTIFY_MARKET`. `SPOTIFY_API_TIMEOUT_MS`, if set, is a number of milliseconds.
+   `SPOTIFY_CLIENT_ID` (no secret: the sign-in is PKCE). `SPOTIFY_API_TIMEOUT_MS`, if set, is a number of
+   milliseconds.
 4. **Node.js 20.9 or later**, which Next.js 16.5 asks for.
 
-**On Vercel** nothing more is needed. The build prerenders every page and reads the shop's shelf once for them
-(Vercel keeps `.next/cache` from one build to the next, so a build within the day finds Spotify's answers
-there). At run time its disk takes nothing; the shelf is kept in Vercel's Runtime Cache, which the instances
-in a region share (`use cache: remote`), so a page made again reads it from there and Spotify is asked again
-once a day (hourly for what is listed by id), by one instance for all. Next.js keys that cache by the build, so
-a deployment starts with it empty, and a Personal-tier app's quota is a day's, shared with its owner's other
-apps: should it be spent, or Spotify be down, when a deployment first makes its pages again (a day after it
-went up; an hour, for a shelf listed by id), they are made with the demo shelf until Spotify answers. So don't
-deploy many times a day. A visitor who isn't logged in can't make the app read more: with its own token the
-site reads only the shop's shelf and the artists its records credit, kept as above. An artist from a visitor's
-own library is read with that visitor's login, and only their browser keeps it.
+**On Vercel** nothing more is needed. The build prerenders every page with the demo shelf, which is part of the
+app, so neither a build nor a page made again asks Spotify anything, however often the site is deployed.
+Spotify is asked only for a visitor who has logged in, with their own token: their library, what they played,
+an artist of one of their records (which only their browser keeps), and the music.
 
-**On a server of your own** (`npm run build`, then `npm run start` behind an https proxy) one long-running
-process keeps the shelf in memory and Spotify's answers on disk (`.next/cache/spotify`, which must be writable),
-and those stand in while Spotify can't be asked: the sturdier choice against the quota. Set
+**On a server of your own** (`npm run build`, then `npm run start` behind an https proxy), set
 `NEXT_PUBLIC_SITE_URL`, or have the proxy pass on the address the visitor used (`X-Forwarded-Host` and
 `X-Forwarded-Proto`), since the sign-in reads it from there.
 
@@ -196,13 +163,13 @@ What the stand-in serves is a snapshot of two discographies, Ryuichi Sakamoto's 
 the year), the labels, the tracks in their order and their lengths, the discs they are on (33 records have
 more than one, up to the ten of *Ryuichi Sakamoto Collection*), and the sleeves: 174 of the 197 albums and
 53 of the 65 songs wear their own (see "The sleeves" below). **What it doesn't know, it doesn't say**: a
-record's copyright lines and barcode, a recording's code and a track's advisory mark come with Spotify, and a
-release's page has no row for them until then. **What is not real**: the synthesiser plays a tune made
+record's copyright lines and barcode, a recording's code and a track's advisory mark are what Spotify says of
+its own records, and a demo record's page has no row for them. **What is not real**: the synthesiser plays a tune made
 from a track's id, not the recording; the day a record was "added", which the **Recent** order and "Recently
 added" go by, is made up from its id (a day in the three years before 20 December 2026); and a record whose
 sleeve wasn't to be had wears a cover drawn from its id (`lib/mock-api/art.ts`). There is no picture of any
-artist: where one would stand on a release's page, the record's sleeve does. The recordings, the missing
-sleeves and the artists' pictures come with a Spotify app (above).
+artist: where one would stand on a release's page, the record's sleeve does. Spotify's recordings, sleeves and
+pictures of artists come with a visitor's own library, once they have logged in (above).
 
 **The sleeves.** `public/covers` holds a scan of each record's front cover from the
 [Cover Art Archive](https://coverartarchive.org/), found through the record's entry on MusicBrainz and fetched
@@ -286,14 +253,11 @@ to another, or when the page does not scroll. On a screen without a pointer that
 page moves, and for 0.9 s after, as a phone's own would.
 
 **A release's address is its name** (`lib/music/slug.ts`): `/album/solid-state-survivor`, `/song/tong-poo`.
-On the demo shelf the name is the record's id without the prefix that says what it is. On a shelf read from
-Spotify it is made of the title: lower case, Latin letters without their accents, a hyphen for each run of
-anything that is neither a letter nor a digit, other scripts as they are written (`/album/千のナイフ`), 64
-characters at most. Two records of one title are told apart by their years (`…-1979`), and where that doesn't
-do, or a title leaves nothing to go by, each goes by its Spotify id. A release from a visitor's own library
-goes by its id too: the server never sees a library, so it has no shelf to name it on. An address made of an
-id still opens its release (`/album/demo-al-solid-state-survivor`, from before the names), and the browser
-then puts the name in the address bar; the canonical link and the sitemap give only the name.
+On the demo shelf the name is the record's id without the prefix that says what it is. A release from a
+visitor's own library goes by its Spotify id: the server never sees a library, so it has no shelf to name it
+on. An address made of an id still opens its release (`/album/demo-al-solid-state-survivor`, from before the
+names), and the browser then puts the name in the address bar; the canonical link and the sitemap give only
+the name.
 
 ### The header
 
@@ -356,8 +320,7 @@ The shop's name, its two shelves, the Index and the Spotify account (`components
     the letter; a title in another script, or one that is all signs, under `Other`.
   - **Length** puts a record whose length isn't known last, whichever way it runs.
   - **Recent** is offered only where the records say when they were added (a visitor's library; the demo
-    shelf, whose days are invented), and **Length** only where some length is known. The shelf the shop reads
-    from Spotify with its own token carries no such day, and is offered the other four.
+    shelf, whose days are invented), and **Length** only where some length is known.
   - **A shelf's own order**, until the visitor has chosen one, and where a shelf can't be put in the one they
     chose: last added first for their own library, newest release first for the shop's.
 - **A heading brings its records round.** On a shelf, a press on a year, a letter or a singer in the Index
@@ -434,25 +397,25 @@ Four parts, set and sized after the reference's page for a film (both pages were
   and the artist's name stands on the rules in the display capitals: a line to a rule, each line somewhere else
   along its rule (`components/detail/ruled.ts`; the places are drawn from the name itself, so a name is always
   set the same way, and a name too long for its rules is set smaller). **Listen** hangs from one of the rules,
-  the first on a phone and the third on a wide screen, and reads **Pause** while this release plays (and **Log
-  in to listen** for a record Spotify plays, until the visitor has logged in); on a phone it is the page's play
-  button. The lines keep clear of it whatever it says. The picture comes from Spotify and is dimmed under the words, which are the
-  paper's white. An artist without one gets the release's cover instead, and so does every artist of the demo
-  shelf, which has no pictures of them: the sleeve as it is, or out of focus when its scan is under 360 px
-  across. Where there is neither, the name stands on a shorter, dark frame.
+  the first on a phone and the third on a wide screen, and reads **Pause** while this release plays; on a phone
+  it is the page's play button. The lines keep clear of it whatever it says. The picture comes from Spotify and
+  is dimmed under the words, which are the paper's white. An artist without one gets the release's cover
+  instead, and so does every artist of the demo shelf, which has no pictures of them: the sleeve as it is, or
+  out of focus when its scan is under 360 px across. Where there is neither, the name stands on a shorter, dark
+  frame.
 - **About it**, on the page's grey: a sentence in large type saying whose release this is, who else is on it and
   how many more of theirs the shelf holds; for what comes from Spotify, links to the artist and to the release
   there (**Artist**, **Spotify**); and four of their other releases as rows, the nearest to this one in time.
   Then the **tracklist**: its heading and credits (tracks, runtime, by) and the tracks (any track plays; the
   one playing shows an equaliser). A record of several discs names each over its first track, where the
-  numbers start again. A track with an advisory wears Spotify's boxed **E**; one Spotify won't play in the
-  shop's country is dimmed, says "Not available" and can't be pressed. A song that came with its single's
+  numbers start again. A track with an advisory wears Spotify's boxed **E**; one Spotify says it won't
+  play is dimmed, says "Not available" and can't be pressed. A song that came with its single's
   other sides lists them ("The single"), and they play on after it. At the list's foot, the **small print**:
   the album a song comes from, the record's copyright lines (© and ℗), its barcode, a song's recording code
   (ISRC), and, for an album that came without all its tracks (a long one from a visitor's library, or one
   whose later tracks couldn't be read), how many of them are shown; such an album shows no runtime and no
   count of discs. Only the rows there is something to say in are there: the demo shelf has no small print.
-  An album of the shop's shelf gets its tracks and its copyright lines as its page opens (see "Rendering
+  An album of the shop's shelf gets its tracks as its page opens (see "Rendering
   notes"): until they are in, each track holds its place with an empty row and each disc's name its room, so
   the list is as long before as after, a title that runs to a second line aside; if they can't be read, the
   list says so and offers to try again.
@@ -483,7 +446,12 @@ outside itself.
   the visitor is signed in, so that the first press is quick; when it can't be (no Premium, a browser without
   the encrypted media Spotify's player needs, a blocker), the browser's console says why (`[player]`) and
   pressing play says so. The browser's device is started through `PUT /api/player/play`; an album plays as a
-  context (so Spotify runs on through it), a song as itself.
+  context (so Spotify runs on through it), a song as itself. The tab keeps one player, so the visitor's devices
+  list it once. After the page has sat unused, or once playing has moved to another device, Spotify's player may
+  no longer hold what it played: play then starts the record again from where it was, rather than resume and
+  fail. A player that drops is waited for (8 s) and otherwise replaced, and so is one Spotify no longer knows,
+  so pressing play again plays without a reload. Spotify's own words go to the console (`[player]`); the
+  visitor is told in the site's (`docs/api.md`, "Playing").
 - `demo:…` → **the synthesiser** (`lib/player/demoEngine.ts`): a tune made from the track's id, so each demo
   track always sounds the same. A signed-in visitor, who expects Spotify, is told so the first time one plays
   ("A demo record, so a synthesiser plays it…", for six seconds).
@@ -519,8 +487,9 @@ Spotify a row of the release being played from (Spotify can be asked for one of 
 a place in its queue). On the demo shelf a queued track also has a cross, and **Clear** empties the queue. In
 the sheet the player leans to a pointer over it, and a drag turns it round a little. **Hide** or Escape shuts
 the sheet. What went wrong is said in the
-sheet with what to do about it: log in, play again, or open in Spotify (not Premium, unsupported browser, or
-a release Spotify has said it won't play in the shop's country, for which nothing is asked of it). An album
+sheet with what to do about it: log in, play again, or open in Spotify (not Premium, Spotify not yet letting the
+shop play for want of its owner's Premium, unsupported browser, or a release Spotify has said it won't play, for
+which nothing is asked of it). An album
 whose first track is withheld starts on the first that plays. The disc of whatever is playing turns on the
 shelf and on its page.
 
@@ -676,8 +645,8 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `components/transitions/*`, `lib/pageTransition.ts` | Links that leave with an animation (`PageLink`, `useGo`), and the hand-over to the router. |
 | `components/ui/*` | Button, the flat CSS disc (`Cd`), icons. |
 | `lib/api/endpoints.ts`, `contracts.ts` | Every endpoint in one place, and the shapes Spotify answers with. `docs/api.md` describes each call. |
-| `lib/api/http.ts`, `kept.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts` | The server's client (timeouts, retries, paging), Spotify's answers kept on disk, its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes. |
-| `lib/data/*` | The server's reads: the shop's shelf (cached; listed by id, or whole artists), a visitor's library (never cached), artists. |
+| `lib/api/http.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts` | The server's client (timeouts, retries, paging), its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes. |
+| `lib/data/*` | The server's reads: the shop's shelf (the stand-in's, cached), a visitor's library (never cached), artists. |
 | `lib/spotify/*` | Spotify's shapes turned into the shop's (`map.ts`), the visitor's session (`session.ts`), and what every command to the visitor's player goes through (`command.ts`). |
 | `lib/mock-api/*` | The stand-in: the snapshot of records (`catalogue.json`, read by `seeds.ts`), which of them has a sleeve under `public/covers` (`covers.json`), the cover drawn for the rest (`art.ts`), and the same paths Spotify answers. |
 | `lib/music/*` | The shop's own shapes, the orders a shelf can stand in (`sort.ts`), whose each record is (`credits.ts`), what a shelf can be narrowed by and how that is written into an address (`filter.ts`), the names releases go by in their addresses (`slug.ts`), and how many tracks an album comes with (`tracks.ts`). |
@@ -689,10 +658,11 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 
 - `cacheComponents` and `partialPrefetching` are on. The store's layout wraps the experience in `<Suspense>`:
   it reads the address with `usePathname()`, which suspends for a dynamic segment.
-- **The shop's shelf and artists are cached with `use cache: remote`** (`lib/data/catalog.ts`, `artists.ts`):
-  one copy for all of a host's instances where it gives one (Vercel's Runtime Cache), and under `next start`
-  the server's memory, as `use cache` would be. The prerendered pages hold the shelf all the same; the cache's
-  profiles (`cacheLife` in `next.config.ts`) say how often they are made again.
+- **The shop's shelf and artists are cached with `use cache`** (`lib/data/catalog.ts`, `artists.ts`): they are
+  the stand-in's, read from the app itself, so each instance keeps its own copy (Next.js's guide keeps a remote
+  cache for rate-limited or costly sources, and advises against one for what is already fast and local). The
+  prerendered pages hold the shelf all the same; the cache's profiles (`cacheLife` in `next.config.ts`) say how
+  often they are made again.
 - Release pages export `instant = false`: their content depends on the name in the address, so there is no
   instant shell to validate. Their names come from `generateStaticParams` (the shop's shelf); an address made
   of an id is drawn when it is asked for. The experience then puts the name in the address bar with
@@ -1099,8 +1069,70 @@ cookie named `bs_`. Asked directly, the server turned `mc_rt` alone into a new `
 its token from `mc_at` and asked Spotify for an artist with it, and took the old cookies alone for a visitor who
 isn't logged in, asking Spotify nothing. The signed-in walk of the demo shelf passed again.
 
-**What needs an app's credentials and a Premium account has been seen only in part.** A build of the shop's
-shelf from Spotify itself has not been run (above). On 25 December 2026 the app's owner signed in for real on the
+**The player after a page sits idle, and the owner's Premium** (26 December 2026). The owner reported that
+after switching to a second app, made under an account just given Premium, play was refused with the Premium
+notice and **Open in Spotify** for about half an hour, then worked; and that after the page had sat open unused,
+play said "Cannot perform operation; no list was loaded." until a reload. On a build of the demo shelf, against a
+pretend Spotify (the site's routes ran; nothing reached Spotify) and a stand-in for Spotify's player script, at
+390×844 with touch, with reduced motion and at 1440×900, all 50 checks passed in each. A record paused and then
+forgotten by Spotify started again from where it was (1.7 s in) on the same device, with no notice; so did one
+whose playing another device had taken. A connection that dropped and came back kept the same player, and
+another record played on it too: the tab was one device, where before it became two. A player that never came
+back was replaced after 8.3 s, and the old one disconnected. A player that said it held the record but didn't
+said "Spotify had let go of this in the meantime. Press play to start it again.", and **Try again** played it;
+**Next** with nothing loaded said the same, and play then played. A player that never said what it held was
+started again after 1.5 s (2.0 s from the press). A device Spotify no longer knew said "Spotify lost sight of this
+tab. Press play again.", and that press played on a new player, with no reload. Spotify's 403 for the owner's
+Premium, in plain text as Spotify sent it and as JSON, said "Spotify isn't letting this shop play yet…" with
+**Open in Spotify**; the same 403 to the library left the visitor logged in, cookie kept, on the shop's shelves,
+with "Spotify isn't letting this shop show your library yet…". The listener's own plan, another app's tokens and
+an account Spotify refuses went as before. No notice or toast carried Spotify's own words; the console had them
+(`[player]`). The sign-in walks and the signed-in demo walk passed again, and the typecheck, the lint and the
+build. Not run: Spotify's own player script, and a real app or account. Whether that script connects again by
+itself after a drop, with which id, and what it says it holds after a long while unused, Spotify's reference
+doesn't say: the stand-in assumed it (`docs/api.md`, "Playing").
+
+**The shop's shelf without Spotify** (26 December 2026). The owner asked that the page a visitor sees before
+logging in stop asking Spotify for the shop's albums and songs: the development server's log showed that read
+refused on every page it made (429, then 401 to the app's own token). The shelf is now the stand-in's for
+everyone, and the app's own token, Spotify's answers kept on disk and the settings for a shelf of Spotify's are
+gone (`docs/api.md`, "Status"). With the real `.env.local` (its client id, and the old secret and shelf settings,
+which nothing reads now), a build made its 282 pages, in 21 processes, while a preload that refuses anything
+bound for Spotify, loaded in all 17 of the build's processes and in the server's two, noted no request. Signed
+out, on that build, at 390×844 with touch, at 1440×900 and with reduced motion: both shelves were the demo shelf
+(01 / 197, 01 / 65) with **Log in** in the header; nothing asked to log in to listen; **Play** put a demo record
+on the plate with no notice; an album's page said **Listen** and had its tracks and its artist; the page's foot
+said the shelf is a demo; the browser asked no host but the site, and the console was clean. Asked directly,
+the pages answered in 0.04 to 0.08 s, the stand-in's artist came public and cached, a Spotify artist's id
+without a login was refused (401 `SIGNED_OUT`) with Spotify not asked, and the box of 125 tracks came whole. The
+development server, restarted by the change, logged no refused read; its pages took 2 to 3 s there as they had
+before, so the reads were not what made them slow. Against the pretend Spotify, the sign-in walks (the header's
+account at three sizes, a signed-in visitor on the demo shelf) and the player's walk after a page sits idle (its
+50 checks at three sizes) passed again, and the pretend Spotify was asked only for the visitor (their sign-in, a
+refresh, and reads and commands with their token), never for the app's own token or a shelf. The typecheck,
+the lint and the build passed. Not run: Spotify itself, and a real sign-in or play.
+
+**The records' own login buttons, and names from titles, removed** (26 December 2026). With the shop's shelf
+the stand-in's, a visitor who hasn't logged in is shown no record that Spotify plays, so the **Log in to listen**
+that took the place of **Play** on the shelf, in a release's head and on the artist's picture (and of **Add to
+queue** under the tracklist's heading) could no longer show. It is gone (`Shop.signInFor`); the player's sheet
+keeps its own, for a login that lapses. `lib/music/slug.ts` no longer names a release by its title or tells two of
+one title apart by their years: a release's name is its stand-in id without the prefix, as it already was for
+every record on the shelf (`slugify` stays, for the filters). Run over the stand-in's 197 albums and 65 songs, the
+old rules and the new gave every release the same name, and the new build's sitemap lists exactly those 262. On
+that build (the real `.env.local`, and the preload that refuses anything bound for Spotify, which noted no
+request), signed out, at 390×844 with touch, at 1440×900 and with reduced motion, all 29 checks passed in each:
+both shelves offered **Play** and the queue; an album's page had **Play album** in its head on a wide screen,
+**Listen** on the artist's picture, **Add to queue** under the tracklist's heading, and no link to the sign-in but
+the header's **Log in**; its play button played its first track with no notice, and **Add to queue** then queued
+its eight; a song's page opened by its name, and an album's address made of its id opened the album and then gave
+its name. Against the pretend Spotify, the sign-in walks (27 checks at three sizes, 15 for a signed-in visitor)
+and the player's walk after a page sits idle (50 at three sizes) passed again, asking it only for the visitor. The
+development server took each change without an error. The typecheck, the lint and the build passed. Not run:
+Spotify itself.
+
+**What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
+app's owner signed in for real on the
 development server: their library was read, and for one of its albums Spotify accepted the command to play
 (`PUT /api/player/play` 204), the queue was read and repeat was set twice, as the server's log shows. Nothing of
 that was heard or watched here. With a real app whose owner had no Premium (25 December 2026), Spotify granted

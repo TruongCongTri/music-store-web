@@ -203,7 +203,7 @@ export function standOnRules(host: HTMLElement, seed: string, calm = false, from
   };
   const observer = new ResizeObserver(again);
   observer.observe(host);
-  // So is a button that changes its words (Listen, Pause, Log in to listen).
+  // So is a button that changes its words (Listen, Pause).
   const button = host.querySelector<HTMLElement>("[data-ruled-button]");
   if (button) observer.observe(button);
   // A face that arrives late is a different width.

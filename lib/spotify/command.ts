@@ -1,5 +1,5 @@
 import "server-only";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, OWNER_PREMIUM_REQUIRED } from "@/lib/api/errors";
 import { problem, sameSite } from "@/lib/api/problem";
 import { isSecure, visitorToken } from "./session";
 
@@ -7,7 +7,8 @@ import { isSecure, visitorToken } from "./session";
  * What every command to the visitor's player goes through (app/api/player/*): it is taken only from this site's
  * own pages, its body is checked against patterns before anything is asked of Spotify, it is sent with the
  * visitor's token, and Spotify's refusals are said in this site's own words. Spotify obeys these commands for
- * Premium accounts only: anything else is a 403 the page explains.
+ * Premium accounts only: anything else is a 403 the page explains. So is the 403 Spotify gives every call while
+ * the app's owner has no Premium, which says so and has nothing to do with the visitor's account.
  */
 
 /** A device's id, as Spotify's player hands it over. */
@@ -24,6 +25,7 @@ export const done = () => new Response(null, { status: 204, headers: { "Cache-Co
 export function refusalOf(e: unknown): Response | null {
   if (!isApiError(e)) return null;
   if (e.unauthorized) return problem(401, "Unauthorized", "Not signed in with Spotify", "SIGNED_OUT");
+  if (e.ownerPremium) return problem(403, "Forbidden", "Spotify is not yet letting this site play", OWNER_PREMIUM_REQUIRED);
   if (e.status === 403) return problem(403, "Forbidden", "Spotify plays here for Premium accounts only", "PREMIUM_REQUIRED");
   if (e.notFound) return problem(404, "Not Found", "The player is not ready yet", "NO_DEVICE");
   if (e.status === 429) return problem(429, "Too Many Requests", "Spotify asks to slow down", "RATE_LIMITED");

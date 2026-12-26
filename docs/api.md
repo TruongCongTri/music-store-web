@@ -4,25 +4,23 @@ What music-store-web reads from Spotify, how it calls it, what it caches, how a 
 song is started. The paths are in `lib/api/endpoints.ts` and the shapes in `lib/api/contracts.ts`. This
 document and those two files describe the same contract.
 
-## Status: a stand-in until a Spotify app is configured
+## Status: the shop's shelf is the stand-in's; Spotify is asked only for a visitor who has logged in
 
-Until `SPOTIFY_CLIENT_ID` is set, nothing leaves the process. The API's base URL is the placeholder
-`mock://spotify/v1`, and `lib/mock-api` answers the same paths with the records of Ryuichi Sakamoto and Yellow
+The shop's own shelf is the stand-in's, whatever is configured, and nothing about it leaves the process. A read
+without a visitor's token goes to the placeholder base URL `mock://spotify/v1` (`apiBaseFor` in
+`lib/api/endpoints.ts`), and `lib/mock-api` answers the same paths with the records of Ryuichi Sakamoto and Yellow
 Magic Orchestra: 197 albums, 65 songs and 46 artists (`catalogue.json`, see "The stand-in's records"), in
 their own sleeves (files under `public/covers`, listed in `covers.json`; a record that has none gets a cover
 drawn as SVG by `art.ts`, served by `GET /api/art/{id}`). Its artists have no pictures. It takes and gives real
 `Request`s and `Response`s, with Spotify's status codes and error body. Its ids start with `demo-` and its
 addresses with `demo:`; the player gives those to a synthesiser instead of Spotify.
 
-To switch, set these where the web is built and run (`.env.example`):
+Spotify itself is called only with a visitor's own token, once they have logged in: their library, what they
+played, the artists of their records, and the commands to its player. For that, set these where the web is
+built and run (`.env.example`):
 
 ```sh
 SPOTIFY_CLIENT_ID=…            # visitors can log in: their library becomes the shelves
-SPOTIFY_CLIENT_SECRET=…        # only for the shop's own shelf and artists read without a visitor
-SPOTIFY_SHELF_ARTISTS=id,id,…  # the shop's own shelf, for visitors who haven't logged in: whole artists,
-SPOTIFY_SHELF_ALBUMS=id,id,…   # and albums
-SPOTIFY_SHELF_TRACKS=id,id,…   # and songs one by one
-SPOTIFY_MARKET=JP              # the country that shelf is read for (US when unset)
 NEXT_PUBLIC_SITE_URL=https://shop.example   # where the sign-in comes back to
 ```
 
@@ -30,12 +28,16 @@ NEXT_PUBLIC_SITE_URL=https://shop.example   # where the sign-in comes back to
 | --- | --- | --- |
 | Nothing | The stand-in | Can't log in. The synthesiser plays. |
 | The client id | The stand-in | Can log in. A logged-in visitor's library replaces the shelf; Premium accounts play. The stand-in's records play without logging in. |
-| The id, the secret and a shelf | Spotify's: the albums and songs listed by id, then everything of the listed artists | As above. Without logging in they browse the shop's shelf, and its records offer **Log in to listen** where their play buttons are. |
 
-If the shop's shelf can't be read from Spotify (a wrong secret, an app whose owner has no Premium, an outage
-with nothing cached, a rate limit that outlasts the retries, the quota spent, every id unknown), the stand-in's shelf is served
-instead of an error page, and the server log says why (`[api] …`). An artist Spotify doesn't know is left out, with a line in the log, and the
-rest of the shelf stands.
+**The shop's shelf is not read from Spotify, by choice** (26 December 2026). Until then, given the app's client
+secret and a shelf (`SPOTIFY_CLIENT_SECRET`, `SPOTIFY_SHELF_ARTISTS`, `…_ALBUMS`, `…_TRACKS`, `SPOTIFY_MARKET`),
+the server read it from Spotify with the app's own token (the client-credentials grant), kept Spotify's answers
+on disk, and served the stand-in's shelf when a read failed. That day the development server's log showed the
+read refused on every page it made: with 429, and then with 401 ("Missing/invalid/expired access token") to the
+app's own token. It was taken out at the owner's request, on the understanding that such reads need a visitor's
+login. Spotify's own pages, read that day, say otherwise ("Spotify's rules this is built to", the last list):
+an app may read album, artist and track metadata with its own token, no user involved. Git history keeps what was taken out (commit `e4dbcf8`), should
+the shelf be read from Spotify again; the settings it used are read by nothing now.
 
 ### The stand-in's records
 
@@ -87,12 +89,15 @@ Checked against Spotify's documentation on 23 December 2026:
   `user-read-email` and `user-read-private`.
 - **`GET /me` no longer says whether an account is Premium** (the `product` field went in February 2026). The
   site learns it when the player starts: the SDK reports an account error, or `PUT /me/player/play` answers
-  403, and the visitor is told (`PREMIUM_REQUIRED`).
+  403, and the visitor is told (`PREMIUM_REQUIRED`). A 403 whose words say that the app's owner has no Premium
+  (seen on 25 December 2026, below) is the app's, not the visitor's plan, and is told as such
+  (`OWNER_PREMIUM_REQUIRED`).
 - **An app in development mode** (the Personal tier since December 2026: see below) signs in only the accounts
   listed under its "User Management". What an account that isn't listed gets, Spotify's pages don't say (read 25
   December 2026). The site takes a 403 to `GET /me` with a visitor's token for Spotify refusing the account:
   `GET /api/me/library` clears their cookies and answers 403 `SPOTIFY_ACCOUNT_REFUSED`, and the page says that
-  only accounts the shop's owner has added can log in for now.
+  only accounts the shop's owner has added can log in for now. Not when the 403 says that the app's owner has no
+  Premium: the visitor then stays logged in (`OWNER_PREMIUM_REQUIRED`, below).
 - **Commercial use** of the SDK needs Spotify's written approval.
 - **Covers and artists' pictures** come from Spotify's image servers, which allow cross-origin reads, so the 3D
   stage can print them on the discs.
@@ -131,23 +136,22 @@ the changelog), for what a release's page can say:
   an artist's monthly listeners, the credits of a recording (who wrote, produced, played), lyrics, and what an
   artist says of themselves. A release's page here has no row for any of them.
 - Given back to Personal-tier apps in December 2026 and not used here: `available_markets` on an album and a
-  track (the site names one market and reads what plays there), and `album_group` in an artist's list.
+  track, and `album_group` in an artist's list.
 
 Read on 24 December 2026 (the reference, the changelog and the pages on access and on design), for a shelf of
 whole artists and for what an app may do:
 
 - **`GET /artists/{id}/albums`** takes `include_groups` (`album`, `single`, `appears_on`, `compilation`),
   `market`, `offset` and `limit`, which is **10 at most** (5 unless asked). Its items are albums without their
-  tracks or their label. The site asks for `album,single,compilation` (what is the artist's own, not what they
-  only appear on), ten at a time, and reads at most 60 pages of one artist.
-- **A market must be named.** The app's own token has no account behind it whose country Spotify could go by,
-  and the reference says that with neither, what is asked for "is considered unavailable for the client". Every
-  read for the shop's shelf therefore carries `market` (`SPOTIFY_MARKET`, `US` when unset). What a signed-in
-  visitor can play is still decided by their own account's country.
+  tracks or their label. The site read it for a shelf of whole artists (`album,single,compilation`, ten at a
+  time) until 26 December 2026, and no longer calls it (see "Status").
+- **A market must be named** with an app's own token, which has no account behind it whose country Spotify
+  could go by: the reference says that with neither, what is asked for "is considered unavailable for the
+  client". The shop's shelf was read with one (`SPOTIFY_MARKET`) while it came from Spotify. What a signed-in
+  visitor can play is decided by their own account's country.
 - **Several albums in one request** (`GET /albums?ids=`, 20 at most) went in February 2026 with the other
-  several-at-once endpoints, and came back in December 2026 for apps on the Personal tier only. The site asks
-  that way first; refused (a 4xx that is neither a signed-out 401 nor one it retries), it reads the albums one
-  by one for as long as the server runs.
+  several-at-once endpoints, and came back in December 2026 for apps on the Personal tier only. The site used
+  it for a shelf of whole artists until 26 December 2026, and no longer calls it.
 - **Also gone since February 2026**, and not used here: an artist's top tracks, the browse lists, other users'
   profiles. A search answers ten items at most. The changelog also took `label` off the album in February and
   gave it back to Personal-tier apps in December; the site never counts on it (above).
@@ -158,14 +162,13 @@ whole artists and for what an app may do:
   together), by bucket of endpoints, and an item at a time where a request asks for several by id. A refusal
   for those is a 429 whose body says `reason: QUOTA_EXCEEDED`, with a `Retry-After`; Spotify asks that it not
   be retried, and that those endpoints be left alone until then. The site does so (see "How the web calls the
-  API") and serves the stand-in's shelf meanwhile.
+  API").
 - **What Spotify says may be cached, not kept** (Developer Terms, last updated 8 December 2026, IV.3): no
   persistent copies or databases of its content, nothing stored indefinitely, and only the temporary caching of
-  metadata and cover art that performance needs; what is shown should be the most up to date there is. The
-  site's cache is of that kind (see "The cache"): what the API says about the shelf is refreshed hourly or
-  daily, in memory and on disk, and deleted after a week at most, and no audio and no picture is copied at all
-  (covers are shown from Spotify's own image servers). Read again on 25 December 2026: the terms name no number
-  of days, so the week is the site's own limit.
+  metadata and cover art that performance needs; what is shown should be the most up to date there is. Since
+  26 December 2026 the server keeps nothing Spotify says (see "The cache"): only a visitor's browser keeps an
+  artist of their library, for an hour. No audio and no picture is copied at all (covers are shown from
+  Spotify's own image servers). Read again on 25 December 2026: the terms name no number of days.
 - **How Spotify's content is to be shown** (the Developer Policy, in the version that takes effect on 7 January
   2027, and the design guidelines, which the terms make part of the agreement): metadata and cover art must
   link back to the album, track or artist on Spotify, and
@@ -206,8 +209,7 @@ the changelog), for a player that goes on and back, shuffles, repeats and queues
 - **The two artists of the stand-in's shelf on Spotify**, found through MusicBrainz's links and confirmed with
   Spotify's oEmbed (`https://open.spotify.com/oembed?url=…`, which needs no token): Ryuichi Sakamoto
   `1tcgfoMTT1szjUeaikxRjA`, Yellow Magic Orchestra `2JIf5JxI3ypOSfrfNIIMQE`. MusicBrainz links a second page for
-  each (坂本龍一 `4C0yfMT8lQoOqIQJ1sY1KW`, Y.M.O. `4a57NWQ2gDab8cSx2yDONf`); `SPOTIFY_SHELF_ARTISTS` takes as
-  many ids as are wanted.
+  each (坂本龍一 `4C0yfMT8lQoOqIQJ1sY1KW`, Y.M.O. `4a57NWQ2gDab8cSx2yDONf`).
 
 Read again on 25 December 2026 (the guides to apps, to getting started, to redirect URIs, to access tiers and to
 the authorization-code flow with PKCE, and the Web Playback SDK's page), for the README's steps to make an app:
@@ -215,7 +217,8 @@ the authorization-code flow with PKCE, and the Web Playback SDK's page), for the
 - **Making an app**: the dashboard's **Create app** asks for a name, a description and at least one redirect
   URI, and for the Developer Terms of Service and the Design Guidelines to be accepted. The app's page then
   shows its client id, and **View client secret** its secret; **Rotate client secret** replaces it. The guides
-  say the secret is to be kept safe, never committed and never put in front-end code. These pages don't
+  say the secret is to be kept safe, never committed and never put in front-end code (since 26 December 2026
+  the site uses no secret: the sign-in is PKCE). These pages don't
   mention choosing which APIs an app uses; the README says to tick Web API and Web Playback SDK if the form
   asks.
 - **An app's owner needs Premium** to use the Web API. The Web Playback SDK plays only for Premium accounts
@@ -244,11 +247,14 @@ Seen on 25 December 2026, with a real app:
   grant answers 200), **and then the Web API refused every call**, an artist and an artist's records alike:
   403, with no content type and a line of plain text instead of the JSON error: "Active premium subscription
   required for the owner of the app. When the subscription status changes, it can take a few hours before
-  requests are allowed again." The site keeps that line as the failure's detail, so the log quotes it, and
-  serves the stand-in's shelf.
+  requests are allowed again." The site keeps that line as the failure's detail, so the log quotes it.
 - **Not tried with a visitor's token.** Spotify's line speaks of the app's requests, so a visitor who logs in
-  meanwhile is expected to be refused too: `GET /me` answered 403, they are logged out and told so, as an
-  account the app doesn't let in is (`SPOTIFY_ACCOUNT_REFUSED`, above).
+  meanwhile is expected to be refused too. Since 26 December 2026 the site knows that 403 by its words (as that
+  line of plain text, or in Spotify's JSON error) and gives it the code `OWNER_PREMIUM_REQUIRED`: `GET /me`
+  refused so leaves the visitor logged in, with the shop's shelves and a word that Spotify isn't letting the
+  shop show their library yet; a command refused so says that Spotify isn't letting the shop play yet. Before,
+  they were logged out as an account the app doesn't let in is (`SPOTIFY_ACCOUNT_REFUSED`, above), and a press
+  of play said their account wasn't Premium.
 - **Spotify judges a redirect address only once someone has signed in.** `/authorize` sends every address on
   to its login (303), `localhost` and a path never registered alike, and `/api/token` refuses a made-up code
   ("Invalid authorization code") before it looks at the address. So which addresses an app takes, and the
@@ -262,14 +268,49 @@ Seen on 25 December 2026, with a real app:
   by id with 429, `{"error":{"status":429,"message":"Too many requests","reason":"QUOTA_EXCEEDED"}}` and
   `Retry-After: 86213`, a day from about when the build began, the same end each time it was asked; an
   artist's list of records still answered. The site retried each refusal twice and served the stand-in's
-  shelf. Since then it leaves such a refusal alone, and a build reads the shelf once.
+  shelf. Since then it leaves such a refusal alone; since 26 December 2026 it reads no shelf from Spotify.
+
+Read on 26 December 2026 (Spotify's post of 6 February 2026, "Update on Developer Access and Platform
+Security", the February 2026 changelog and the Web Playback SDK's reference), after Spotify refused to play for
+a second app for about half an hour once it was made (the owner's report), and the player said "Cannot perform
+operation; no list was loaded." after the page had sat open unused:
+
+- **The Premium rule is in the post only**: "Development Mode use will require a Spotify Premium account", for
+  Development Mode client ids made from 11 February 2026 and for older ones from 9 March. The post doesn't say
+  "owner", how long a new subscription takes to count, or what error an app gets; it links to no migration
+  guide, and the changelog doesn't state the rule. The owner's part, and the wait of "a few hours", are only in
+  Spotify's 403 itself (seen on 25 December 2026, above).
+- **`getCurrentState()`** "will return either a WebPlaybackState object or null depending on if the user is
+  successfully connected"; the reference's example takes null for "not playing music through the Web Playback
+  SDK". **`not_ready`** is "typically due to no internet connection"; the reference doesn't say whether a
+  player connects again by itself, whether `ready` then comes again, or with which device id. **`playback_error`**
+  is "when loading and/or playing back a track failed"; **`disconnect()`** "closes the current session" with
+  Spotify.
+- **"Cannot perform operation; no list was loaded."** is not in the reference. It is what the SDK's player said
+  in this site's tab when told to resume after the page had sat unused, while a reload played at once: the
+  player no longer held what it had played. What the site does about it is under "Playing".
+
+Read on 26 December 2026 (the Client Credentials tutorial, the December 2026 changelog and the page on the
+access tiers), when the shop's shelf stopped being read from Spotify (see "Status"):
+
+- **An app may read the catalogue without a visitor.** The tutorial: with the client-credentials grant "your
+  app authenticates as itself with its Client ID and Client Secret, with no user involved", and it "can only
+  call endpoints that don't access user information, such as search and artist, album and track metadata".
+- **The December 2026 changelog** renames development mode the Personal tier and gives Personal-tier apps the
+  reads of several albums, artists or tracks at once back; it says nothing of the client-credentials grant.
+- **The access tiers**: the Personal tier is "the app owner and up to five other Spotify users you add in User
+  Management", and "the app owner needs Spotify Premium". Nothing there of an app's own token either.
+- **None of them names the 401** the development server's reads with the app's own token were answered with
+  that day ("Missing/invalid/expired access token"). The shelf is the stand-in's by the site's choice, not by a
+  rule of Spotify's that these pages state.
 
 ## How the web calls the API
 
 - **Only from its server** (`lib/api/http.ts`), with one exception Spotify imposes: its player runs in the
   browser and asks for an access token there (see "Playing").
-- **With a token**: the app's own for what every visitor sees (the client-credentials grant, kept in memory
-  until a minute before it expires), or a signed-in visitor's for what is theirs.
+- **Only with a visitor's token**, for what is theirs: since 26 December 2026 the app has no token of its own
+  (see "Status"). A read without a token goes to the stand-in (`apiBaseFor` in `lib/api/endpoints.ts`), never
+  to Spotify.
 - **Timeout and retries.** Each try times out after 10 s (`SPOTIFY_API_TIMEOUT_MS`). A `GET` that gets no
   answer, a timeout, 408, 429 or a 5xx is tried twice more, waiting exponentially with full jitter (300 ms base,
   4 s cap) or as `Retry-After` asks (at most 8 s). Other 4xx are not retried. A 429 also leaves its kind of
@@ -283,28 +324,23 @@ Seen on 25 December 2026, with a real app:
   `Request`. While a page is drawn, Next.js gives equal `GET`s one shared answer, a refusal included, unless
   the call carries a signal of its own that way; a second try would otherwise be handed the very failure it is
   retrying.
-- **Nothing is left to Next.js's fetch cache**: every request to Spotify is `cache: "no-store"`. While a build
-  prerenders, Next.js otherwise writes each answer to `.next/cache/fetch-cache`, for its other processes, under a
-  key made of the request's headers, the token among them: no later build has that token, so none reads them,
-  and nothing deletes them. What the site keeps, it keeps on purpose (see "The cache").
+- **Nothing is left to Next.js's fetch cache**: every request to Spotify is `cache: "no-store"`, since what a
+  visitor's token reads is theirs alone. (While builds read the shop's shelf from Spotify, Next.js also wrote
+  each answer to `.next/cache/fetch-cache`, under a key with the token in it, which nothing read or deleted
+  again.)
 - **Lists are read page by page**: `?limit=50&offset=…`, at most 4 pages (200 items) of a library. Past that
-  the rest is left out: a library of thousands is not a shelf. An artist's albums come ten to a page
-  (`?limit=10`), and at most 60 pages of one artist are read. An album of the shop's shelf that came with
+  the rest is left out: a library of thousands is not a shelf. An album of the shop's shelf that came with
   fewer tracks than it has is asked for the rest fifty at a time (`wholeAlbum` in `lib/data/catalog.ts`), one
   page after another, up to 500 tracks; if a page can't be read the album keeps what it has, the log says how
   many, and its page says "The first 50 of 93 tracks".
-- **The shop's shelf is read a few things at a time**: Spotify rate-limits an app that asks for thirty things
-  at once. What is listed by id is read six at a time. A listed artist's pages are read one after another, and
-  the records on them twenty to a request (`GET /albums?ids=`), one request after another; where Spotify
-  refuses that request they are read one by one, six at a time.
+- **The shop's shelf is read from the stand-in all at once** (`getCatalog` in `lib/data/catalog.ts`): it is
+  in the process, and nothing rate-limits it.
 - **Logs.** Failures are logged as `[api] <title> (<status>) — <METHOD path>: <what Spotify said>`, without the
   query string. What Spotify said is its error's message, or a refusal's line of plain text (300 characters at
   most; a page of HTML is left out). A missing item (404) and a signed-out visitor (401) are ordinary and not
   logged. A refusal that leaves its kind of request alone for longer than a retry waits says until when
   (`; GET /albums is left alone until <ISO time>`); the calls it stops meanwhile fail with "left alone until
-  …, as Spotify asked" and are not logged there. Answers kept on disk that stand in for Spotify are said once
-  a process (`[api] Spotify can't be asked (<the failure>); answers kept on disk stand in, the first from <ISO
-  time>`), and so is a disk that can't be read or written. A command that Spotify refuses with 403 or 429 is
+  …, as Spotify asked" and are not logged there. A command that Spotify refuses with 403 or 429 is
   logged by the route that sent it (`[api] playback could not be started: Forbidden (403) — PUT
   /me/player/play: …`): a command is sent once, and the visitor is told only the gist.
 
@@ -314,12 +350,7 @@ Base URL `https://api.spotify.com/v1`.
 
 | Call | Token | Scope | Used for | Kept |
 | --- | --- | --- | --- | --- |
-| `GET /albums/{id}?market=` | app | none | An album on the shop's shelf, with the first page of its tracks | 1 h (`catalog`); as one of a listed artist's records, 1 day (`artists`) |
-| `GET /albums/{id}/tracks?market=&limit=50&offset=` | app | none | The tracks a long album didn't come with (more than one page of them) | with its album |
-| `GET /tracks/{id}?market=` | app | none | A song on the shop's shelf | 1 h (`catalog`) |
-| `GET /artists/{id}/albums?include_groups=album,single,compilation&market=&limit=10&offset=` | app | none | What a listed artist has out (`SPOTIFY_SHELF_ARTISTS`): ids only are taken from it | 1 day (`artists`) |
-| `GET /albums?ids=&market=` (20 ids at most) | app | none | Those records whole, twenty to a request, for an app Spotify answers that way | 1 day (`artists`) |
-| `GET /artists/{id}` | app, for an artist a release on the shop's shelf credits; else the visitor's (always, when the app has no secret) | none | The singer's or band's name and picture on a release's page | 1 day (`artists`) with the app's token; else only in the visitor's browser, 1 h |
+| `GET /artists/{id}` | visitor | none | The singer's or band's name and picture on the page of a release from the visitor's library | only in the visitor's browser, 1 h |
 | `GET /me` | visitor | `user-read-private` | The visitor's name, in the header's account (the picture is read, not shown). A 403 here logs them out (`SPOTIFY_ACCOUNT_REFUSED`) | never |
 | `GET /me/albums` | visitor | `user-library-read` | The albums' shelf, with `added_at` for "Recent" | never |
 | `GET /me/tracks` | visitor | `user-library-read` | The songs' shelf, with `added_at` | never |
@@ -332,7 +363,10 @@ Base URL `https://api.spotify.com/v1`.
 | `PUT /me/player/repeat?state=…&device_id=…` | visitor | `user-modify-playback-state` | What it repeats: `track`, `context` or `off` | not applicable |
 
 Accounts service, `https://accounts.spotify.com`: `GET /authorize` (the sign-in page) and `POST /api/token`
-(a code or a refresh token for tokens; the app's own token).
+(a code or a refresh token for tokens).
+
+The stand-in answers `GET /albums/{id}`, `GET /albums/{id}/tracks?limit=&offset=`, `GET /tracks/{id}` and
+`GET /artists/{id}` for the shop's shelf, at `mock://spotify/v1`; Spotify is not asked for them.
 
 A part of a library that fails on its own (a scope the visitor didn't grant, a rate limit) is left out and
 logged; the rest is still served. A token Spotify no longer takes fails the whole read, and the visitor is
@@ -347,9 +381,9 @@ and `lib/spotify` reads Spotify's shapes.
   one, length, tracks, discs, label, copyright lines, a barcode or a recording code, whether Spotify plays it,
   when it was added, its page here and its page on Spotify.
 - A **track** is its id and address, title, artists and length, the disc it is on and its place there
-  (`disc_number`, `track_number`), whether it carries an advisory (`explicit`), and whether Spotify plays it
-  where the shelf is read for: not when `is_playable` is false or it has a `restrictions.reason`; a track
-  nothing is said of is taken to play.
+  (`disc_number`, `track_number`), whether it carries an advisory (`explicit`), and whether Spotify plays it:
+  not when `is_playable` is false (said only where a market is named) or it has a `restrictions.reason`; a
+  track nothing is said of is taken to play.
 - **Copyright lines** (`copyrights`) lose the sign they may or may not open with ("(C) 2019 …", "℗ 2019 …",
   "2019 …"): a release's page writes © or ℗ from the line's `type`. The same line twice is said once, and a
   line over 300 characters is not taken for one.
@@ -359,22 +393,16 @@ and `lib/spotify` reads Spotify's shapes.
   `restrictions.reason`; `market` for a track that is only said not to play), or null. A release's page says
   it in its own words, and the player doesn't ask Spotify for it.
 - An album's **discs** are counted from its tracks, so only an album that came whole has a count.
-- Its **name** (`slug`) is what its page's address calls it. `map.ts` gives it its id; the shop's shelf, once it
-  is whole, gives each of its releases a name made of the title (`lib/music/slug.ts`; the README's "The pages"
-  has the rules), and a release from a visitor's library keeps its id.
-- **A listed artist's records** (`recordFrom`): an album or a compilation is an album, and so is a `single` of
-  more than three tracks (an EP). A `single` of three tracks at most is a song: its first track, with the
-  single's cover, date, label, copyright lines and barcode, and no album to come from. The single's other
-  tracks come after it in the song's `tracks` (its page lists them as "The single", and they play on after
-  it). A record two listed artists share, or one that is also listed by id, stands once.
+- Its **name** (`slug`) is what its page's address calls it. `map.ts` gives it its id; the shop's shelf gives
+  each of its releases a name (`lib/music/slug.ts`: a stand-in record's id without its prefix; the README's
+  "The pages"), and a release from a visitor's library keeps its id.
 - An **album's tracks** are those that came with it (all of them on the shop's shelf, see "How the web calls
   the API"), and its **length** is their sum. An album with more tracks than came (`total_tracks` against the
   items) has no length and no count of discs: `durationMs` and `discs` are 0, and nothing shows either.
-- A **song's cover** is its album's (a single's own, when it is one). A song read by itself
-  (`SPOTIFY_SHELF_TRACKS`, a visitor's saved songs) knows its album's name and how many tracks that has, its
-  own place on it and its recording code, and not the album's label, copyright lines or barcode, which
-  Spotify sends only with the album. A single from an artist's list is the other way round: its record's
-  small print, and no recording code.
+- A **song's cover** is its album's (a single's own, when it is one). A song read by itself (the stand-in's,
+  a visitor's saved songs) knows its album's name and how many tracks that has, its own place on it and its
+  recording code, and not the album's label, copyright lines or barcode, which Spotify sends only with the
+  album.
 - An **artist** is a name and the largest picture, or none.
 
 ## This site's routes
@@ -389,12 +417,12 @@ What the browser calls (`SITE_API` in `lib/api/endpoints.ts`, used through `lib/
 | `GET /api/auth/callback?code=&state=` | 307 back to `returnTo` with `?spotify=connected`, `denied` or `failed` | (said in `?spotify=`) | none |
 | `POST /api/auth/logout` | 204 | 403 `CROSS_SITE` | `no-store` |
 | `GET /api/auth/token` | `{ accessToken, expiresAt }` | 401 `SIGNED_OUT`, 403 `CROSS_SITE`, 502 `SPOTIFY_UNAVAILABLE` | `no-store` |
-| `GET /api/me/library` | `Library`: `{ connected, profile, albums, songs, recent, resume }`. Signed out: `connected: false` and empty lists, with a 200 | 403 `SPOTIFY_ACCOUNT_REFUSED` (Spotify refused the account; its cookies are cleared), 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
+| `GET /api/me/library` | `Library`: `{ connected, profile, albums, songs, recent, resume }`. Signed out: `connected: false` and empty lists, with a 200 | 403 `SPOTIFY_ACCOUNT_REFUSED` (Spotify refused the account; its cookies are cleared), 403 `OWNER_PREMIUM_REQUIRED` (Spotify refuses the app itself until it sees its owner's Premium; the visitor stays signed in), 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
 | `GET /api/albums/{id}` | `Release`: an album of the shop's shelf, with its tracks and its copyright lines | 400 `BAD_ALBUM_ID`, 404 `ALBUM_NOT_FOUND`, 502 `SHELF_UNAVAILABLE` | public 1 h (shared caches 1 day) |
-| `GET /api/artists/{id}` | `Artist`: `{ id, name, image, externalUrl }` | 400 `BAD_ARTIST_ID`, 401 `SIGNED_OUT` (an artist the shop's shelf doesn't credit, asked without a visitor), 404 `ARTIST_NOT_FOUND`, 502 | public 1 h (shared caches 1 day) with the app's token; `private` 1 h with the visitor's |
-| `PUT /api/player/play` | 204 | 400 `BAD_BODY` / `BAD_PLAY_REQUEST`, 401 `SIGNED_OUT`, 403 `PREMIUM_REQUIRED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 | `no-store` |
-| `POST /api/player/queue` | `QueueAdded`: `{ added }`, how many of the tracks Spotify took | 400 `BAD_BODY` / `BAD_QUEUE_REQUEST`, 401 `SIGNED_OUT`, 403 `PREMIUM_REQUIRED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
-| `GET /api/player/queue` | `QueuedTrack[]`: `{ uri, title, artists, cover, durationMs }`, thirty at most | 401 `SIGNED_OUT`, 403 `PREMIUM_REQUIRED`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
+| `GET /api/artists/{id}` | `Artist`: `{ id, name, image, externalUrl }` | 400 `BAD_ARTIST_ID`, 401 `SIGNED_OUT` (an artist not of the stand-in's, asked without a visitor), 404 `ARTIST_NOT_FOUND`, 502 `SPOTIFY_UNAVAILABLE` | public 1 h (shared caches 1 day) for the stand-in's; `private` 1 h with the visitor's |
+| `PUT /api/player/play` | 204 | 400 `BAD_BODY` / `BAD_PLAY_REQUEST`, 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 | `no-store` |
+| `POST /api/player/queue` | `QueueAdded`: `{ added }`, how many of the tracks Spotify took | 400 `BAD_BODY` / `BAD_QUEUE_REQUEST`, 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
+| `GET /api/player/queue` | `QueuedTrack[]`: `{ uri, title, artists, cover, durationMs }`, thirty at most | 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
 | `PUT /api/player/shuffle` | 204 | 400 `BAD_BODY` / `BAD_SHUFFLE_REQUEST`, then as `play` | `no-store` |
 | `PUT /api/player/repeat` | 204 | 400 `BAD_BODY` / `BAD_REPEAT_REQUEST`, then as `play` | `no-store` |
 | `GET /api/art/{id}` | The cover drawn for a stand-in record that has no sleeve, `image/svg+xml` | 404 `ART_NOT_FOUND` | `immutable`, a year |
@@ -415,12 +443,12 @@ nothing of its own, and knows only the shop's albums: one from a visitor's libra
 `GET /api/me/library`, as before. The id is checked against a pattern (letters, digits, `_` and `-`, at most
 64) before it is looked up; an album's name, where it fits that pattern, finds it too.
 
-`GET /api/artists/{id}` reads with the app's own token only the artists a release on the shop's shelf credits
-(and the stand-in's): those are the same for everyone and cached. Any other id, an artist of a visitor's own
-library, is read with that visitor's token, never cached on the server, and asked without one it is refused
-(401). So asking for ids at random, without logging in, spends nothing of the app's quota. What a signed-in
-visitor asks for is still the app's request to Spotify and is expected to count towards it, but only an
-account the app lets in can ask, and their browser keeps each answer for an hour.
+`GET /api/artists/{id}` answers the stand-in's artists (`demo-…`) for anyone, from the server's cache. Any
+other id, an artist of a visitor's own library, is read with that visitor's token, never cached on the server,
+and asked without one it is refused (401) before Spotify is asked. So asking for ids at random, without
+logging in, spends nothing of the app's quota. What a signed-in visitor asks for is still the app's request to
+Spotify and is expected to count towards it, but only an account the app lets in can ask, and their browser
+keeps each answer for an hour.
 
 `PUT /api/player/play` takes `{ deviceId, contextUri?, offset?, uris?, positionMs? }`: a device, and either a
 context (`spotify:album:…`, with the track to start at) or up to 50 track addresses. Every field is checked
@@ -445,9 +473,8 @@ The authorization-code flow with PKCE (`lib/spotify/session.ts`). No client secr
 
 1. `GET /api/auth/login?returnTo=/songs` makes a verifier, its S256 challenge and a state, keeps them in an
    `httpOnly` cookie for ten minutes (`mc_pkce`, path `/api/auth`), and redirects to Spotify with the scopes
-   below. `returnTo` must be a path on this site; anything else becomes `/`. A record's **Log in to listen**
-   sends its own page (`/album/<name>`, `/song/<name>`), so the visitor comes back to what they wanted to hear;
-   the header's **Log in** sends the page it is on.
+   below. `returnTo` must be a path on this site; anything else becomes `/`. The header's **Log in**, and the
+   **Log in to listen** of the player's sheet, send the page they are on.
 2. Spotify sends the visitor back to `GET /api/auth/callback`. The state must be the cookie's. The code and the
    verifier are exchanged for tokens.
 3. The tokens are kept in `httpOnly`, `SameSite=Lax` cookies (`Secure` over https): the access token until a
@@ -465,10 +492,11 @@ share one refresh. A refresh token Spotify no longer accepts (the visitor remove
 they remove it there.
 
 **Logging in to listen.** The browser knows whether the visitor is logged in from `GET /api/me/library`
-(`connected`). Until it is `true`, a record that Spotify plays (its address isn't `demo:`) offers **Log in to
-listen**, a link to `GET /api/auth/login?returnTo=<its page>`, where its play buttons are, and nothing to queue
-(`Shop.signInFor` in `components/home/store.ts`). While that answer is awaited the play buttons stay, and the
-player answers a press with `SIGNED_OUT` (below). Nothing about this is asked of Spotify.
+(`connected`). The records Spotify plays (their address isn't `demo:`) are a logged-in visitor's own, so one who
+isn't logged in is shown none, and no record asks them to log in. The player answers one of Spotify's records
+with `SIGNED_OUT` (below) when no one is logged in, as it does when a login lapses, and its sheet then offers
+**Log in to listen**. Nothing about this is asked of Spotify. A 403 `OWNER_PREMIUM_REQUIRED` counts as logged
+in, with nothing of the visitor's own to show.
 
 The redirect URI is `NEXT_PUBLIC_SITE_URL` + `/api/auth/callback` when that is set; otherwise the address the
 visitor's browser used (`lib/api/origin.ts`: the `Host` it asked for, or what a proxy forwards). A route handler's
@@ -487,9 +515,28 @@ whatever the browser asked for.
    `contextUri` and the track's place, a song as `uris` (the song, and after it the other tracks of its single
    that Spotify plays, when it came with them).
 4. From then on the SDK reports what is playing, and the page follows: the plate of what is playing, the
-   sheet's timeline, the CD player's little screen, the turning disc. Pause, resume, seek and volume go to the
-   SDK directly, and so do on and back (`nextTrack`, `previousTrack`; back, past a track's first three seconds,
-   is a seek to its start).
+   sheet's timeline, the CD player's little screen, the turning disc. Pause, seek and volume go to the SDK
+   directly, and so do on and back (`nextTrack`, `previousTrack`; back, past a track's first three seconds, is a
+   seek to its start). So does resume, when the SDK still holds what it played (below).
+
+**The tab's player, over time** (`lib/player/spotifyEngine.ts`). A tab has one player while it is open, so the
+visitor's devices list it once:
+
+- **Before a resume, the SDK is asked what it holds** (`getCurrentState`, given 1.5 s). After a while unused, or
+  once playing has moved to another device (which the SDK says with a null state), it may hold nothing, and a
+  resume would end in "no list was loaded": the record is then started again from where it was, through
+  `PUT /api/player/play` (step 3). If the SDK says it holds the record and the resume fails all the same, the
+  sheet says "Spotify had let go of this in the meantime. Press play to start it again.", and that press starts
+  it again. On, back and a seek with nothing loaded fail with the same words.
+- **A player that drops** (`not_ready`) is asked on the next press to connect again, and its `ready` is waited
+  for, 8 s at most; one that comes back by itself is used as it is. Failing that it is disconnected and a new
+  one is made (20 s for its first `ready`, as when the page made the first).
+- **A device Spotify no longer knows** (the play route's 404, twice): the player is disconnected, the sheet says
+  "Spotify lost sight of this tab. Press play again.", and that press makes a new one.
+- **A player refused** (an account, authentication or initialization error) or one that can't connect is
+  disconnected too.
+- **Spotify's own words** (the SDK's messages) go to the browser's console, `[player]`; the visitor is told in
+  the site's.
 
 **The order of play is Spotify's own.** An album plays as a context, so Spotify runs on through it, shuffles it
 and repeats it by its own rules, and the page shows what its player says of itself. Three things are asked of
@@ -522,23 +569,25 @@ What can go wrong, and what the visitor is told (`PlayerErrorCode` in `lib/playe
 | --- | --- | --- |
 | `SIGNED_OUT` | No session, or it ran out | Log in to listen (the sign-in, back to the page it was pressed on) |
 | `PREMIUM_REQUIRED` | The account isn't Premium | (the link below) |
+| `OWNER_PREMIUM_REQUIRED` | Spotify refuses the app itself until it sees its owner's Premium: a command's 403 says so (or the SDK's account error, should its words say so) | (the link below) |
 | `UNSUPPORTED` | The browser can't run the player (no encrypted media, the script blocked) | (the link below) |
-| `NO_DEVICE` | The player wasn't ready when asked | Try again |
+| `NO_DEVICE` | The player wasn't ready when asked, or Spotify no longer knows it (it is then replaced) | Try again |
 | `RATE_LIMITED` | Spotify asks to slow down (a spent quota comes the same way: the server's log says which) | Try again |
 | `BLOCKED` | The browser held the sound back | Try again |
 | `UNAVAILABLE` | Spotify has said it won't play the release (`restricted`) or any of its tracks from the one asked for. Nothing is sent to Spotify | (the link below) |
-| `FAILED` | Anything else | Try again |
+| `FAILED` | Anything else, such as Spotify's player having let go of what it played (above) | Try again |
 
 Whatever the error, a release that is Spotify's also gets "Open in Spotify" there.
 
 The stand-in's records are played by the synthesiser, whoever presses play. A signed-in visitor still has them
-wherever their library has nothing of that kind (no saved albums, no liked songs) while the shop's shelf is the
-demo; the first one they play says so for six seconds: "A demo record, so a synthesiser plays it. What you save
+wherever their library has nothing of that kind (no saved albums, no liked songs); the first one they play says
+so for six seconds: "A demo record, so a synthesiser plays it. What you save
 in Spotify plays here through Spotify."
 
 A command to the order of play that fails (shuffle, repeat, a track for the queue) is another matter: the music
 goes on, the sheet is not opened, and a word says so for a moment: the same words as above for a session that
-ran out, an account that isn't Premium, a player that wasn't ready or a request to slow down, and otherwise
+ran out, an account that isn't Premium, an owner whose Premium Spotify hasn't seen, a player that wasn't ready
+or a request to slow down, and otherwise
 what couldn't be done ("Spotify couldn't queue that. Try again in a moment."). Spotify's queue that can't be
 read is only logged (`[player]`): the sheet goes on showing what the SDK says comes next.
 
@@ -552,54 +601,28 @@ played a moment ago at the head of "Recently played" before Spotify's own record
 
 ## The cache
 
-Only what is the same for every visitor is cached (`lib/data/*`, profiles in `next.config.ts`):
+Only what is the same for every visitor is cached (`lib/data/*`, profiles in `next.config.ts`), and since 26
+December 2026 that is only the stand-in's, which Spotify is asked nothing for:
 
 | Profile | Refreshed | Kept at most | What |
 | --- | --- | --- | --- |
-| `catalog` | hourly | a day | Each album and song the shop's shelf lists by id (tags `shelf`, `album:<id>`, `track:<id>`) |
-| `artists` | daily | a week | Each artist (tag `artist:<id>`). For a shelf of whole artists: each one's list of records (tags `shelf`, `artist:<id>`) and each record on it (tags `shelf`, `album:<id>`) |
+| `catalog` | hourly | a day | Each album and song of the shop's shelf (tags `shelf`, `album:<id>`, `track:<id>`) |
+| `artists` | daily | a week | Each of the stand-in's artists (tag `artist:<id>`) |
 
-A refresh runs behind the reader, who gets the copy the server has; that copy is also what is served while
-Spotify is down. A visitor's library, their listens and their tokens are read on every request and never stored
-on the server. There is no webhook: Spotify has none.
+A refresh runs behind the reader, who gets the copy the server has. A visitor's library, their listens, the
+artists of their records and their tokens are read on every request and never stored on the server. There is
+no webhook: Spotify has none.
 
-The cached functions are `use cache: remote`: one copy for all of a host's instances, where the host gives one
-(on Vercel, its Runtime Cache, regional, and keyed by the build, so each deployment starts with it empty); with
-no remote cache configured, as under `next start`, Next.js keeps it in memory exactly as it keeps `use cache`.
-On a serverless host each instance would otherwise start with nothing, and every page made again would read the
-whole shelf from Spotify.
+The cached functions are `use cache`: each instance of the server keeps its own copy, in memory. Next.js's guide
+to `use cache: remote` keeps a remote cache for rate-limited or costly sources, and advises against one where
+the work is already fast and local, as reading the stand-in is. A build reads the shop's shelf from the stand-in,
+then prerenders `/`, `/songs` and every release's page from it, in as many processes as Next.js chooses: reading
+it costs nothing, so a build no longer keeps to one.
 
-**What Spotify answered is also kept on disk** (`lib/api/kept.ts`): each answer to a read the app makes with its
-own token, in `.next/cache/spotify` (a file per address, named by its hash; the token is a header, not part of
-it), which `next build` leaves in place. The memory cache is each process's own and goes with it; the disk is
-what a build, a server started and a development server restarted (or reloaded after an edit) share. An answer
-is used instead of asking while it is younger than its profile's refresh (an hour, a day), then asked for again
-and replaced. While Spotify can't be asked (no answer, a timeout, 408, 429 with the quota spent or not, a 5xx),
-the one kept stands in while it is younger than its profile's "kept at most"; past that, or for any other
-refusal, the read fails as before. Files older than a week are deleted when a process first reads (and daily
-after), whether or not they are asked for again. A disk that can't be read or written only means Spotify is
-asked; one that takes no files at all (a serverless host's at run time: `EROFS`, `EACCES`) is no longer tried
-by that process, with one line in the log, and there the shared cache does the keeping. To expire something at once, delete `.next/cache/spotify` and then call `revalidateTag` with one of the
-tags above from a script or a deploy hook: otherwise what is made again is made from the answers kept.
+Until 26 December 2026, while the shelf could be read from Spotify, these functions were `use cache: remote`
+(one copy for all of a host's instances), Spotify's answers were also kept on disk (`.next/cache/spotify`, which
+stood in while Spotify couldn't be asked), and a build drew its pages in one process (`experimental.cpus: 1`)
+so as to read the shelf once: in seven processes a build had spent the app's day's quota. Git history has the
+measurements (commit `e4dbcf8`). A `.next/cache/spotify` left by then is read by nothing and can be deleted.
 
-A refusal the shelf has to live with is kept like any other answer: an artist Spotify doesn't know (a 404, or
-a 400 for an id it can't read), and the request for several albums at once refused. A cached function that
-throws keeps nothing, and a page being prerendered may not ask for the same thing a second time: the read then
-fails with "Unexpected cache miss after cache warming phase", and the whole shelf falls back to the stand-in's.
-
-A build reads the shop's shelf (one call per album and song listed by id; for whole artists, their pages and
-then their records, as above), then prerenders `/`, `/songs` and every release's page from it. The cache is
-each process's own, so a build draws its pages in one process (`experimental.cpus: 1` in `next.config.ts`,
-which Next.js reads but doesn't document) and reads the shelf once: in Next.js's default of several processes
-it was read once a process, and on 25 December 2026 a build in seven of them spent the app's quota for the day.
-Collecting the pages' addresses and drawing the pages share those processes. Measured against a pretend
-Spotify holding 262 records of two artists, counting the quota as Spotify does: a build in four processes made
-four readings, 101 requests for the lists and 1,068 items (56 requests for twenty records at a time, 20 for
-later tracks); a build in one process made one, 28 requests for the lists and 267 items. It takes about twice
-as long. Earlier, with several processes and 268 records, builds made between 536 and 1,390 requests for the
-records where they had to be read one by one. Four of those records have more than fifty tracks: their later
-tracks are five requests more to a reading (one page each, two for the box of 125). A page of tracks that is
-refused is not kept the way an answer is. A running server keeps the album as it came, with the tracks it has,
-for as long as it keeps the album. With the answers kept on disk and fresh, a build asks Spotify for nothing but
-the app's token: against the same pretend Spotify, a second build made no other request and built the same 262
-records (README, "Checks").
+To expire something at once, call `revalidateTag` with one of the tags above from a script or a deploy hook.

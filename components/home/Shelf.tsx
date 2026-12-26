@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PageLink } from "@/components/transitions/PageLink";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { Cd } from "@/components/ui/Cd";
 import { AddIcon, CloseIcon } from "@/components/ui/icons";
 import { artistNames, clock, pad2, releaseDay, runtime } from "@/lib/format";
@@ -108,7 +108,6 @@ export function Shelf() {
   const narrowed = narrowedBy > 2 ? `${narrowedBy} filters` : narrowedTo.join(" · ");
   const here = target !== null && p.release?.id === target.id;
   const going = here && (p.status === "playing" || p.status === "loading");
-  const login = target ? shop.signInFor(target) : null;
 
   return (
     <section
@@ -139,7 +138,7 @@ export function Shelf() {
                 {/* Cut short where the panel is narrow: all of it is said to a pointer that rests there. */}
                 <span data-line title={narrowed ? narrowedTo.join(" · ") : undefined}>
                   {SHELF_LABEL[route.kind]}
-                  {narrowed ? ` · ${narrowed}` : shop.mine ? " · your library" : shop.standIn ? " · demo shelf" : ""}
+                  {narrowed ? ` · ${narrowed}` : shop.mine ? " · your library" : " · demo shelf"}
                 </span>
               </span>
               {narrowed ? (
@@ -180,16 +179,7 @@ export function Shelf() {
             Highlights below <i />
           </button>
         </p>
-        {target && login ? (
-          // Spotify plays it once the visitor has logged in: they come back to its page.
-          <span className="shelf_actions">
-            <span data-pop>
-              <ButtonLink href={login} plain>
-                Log in to listen
-              </ButtonLink>
-            </span>
-          </span>
-        ) : target ? (
+        {target ? (
           <span className="shelf_actions">
             {/* After the track that is on; with nothing on, it plays. */}
             <span data-pop>

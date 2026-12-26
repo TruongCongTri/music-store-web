@@ -88,7 +88,7 @@ export function Highlights() {
   const time = useRef<HTMLSpanElement>(null);
   const connected = library?.connected === true;
   // The demo is on show wherever a signed-in visitor's library has nothing to put in its place.
-  const demoOnShow = shop.standIn && !(connected && library !== null && library.albums.length > 0 && library.songs.length > 0);
+  const demoOnShow = !(connected && library !== null && library.albums.length > 0 && library.songs.length > 0);
   const when = (iso: string) => (now ? ago(iso, now) : "");
 
   const recent = useMemo<Item[]>(() => {

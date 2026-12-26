@@ -1,21 +1,18 @@
 import "server-only";
 import type { SpotifyPaging, SpotifyTokens } from "./contracts";
-import { ACCOUNTS, apiBaseFor, SPOTIFY_CLIENT_ID } from "./endpoints";
+import { ACCOUNTS, apiBaseFor } from "./endpoints";
 import { ApiError, backoff, problemOf, waitAsked, WAIT_AT_MOST } from "./errors";
-import { keptOr, type KeepFor } from "./kept";
 
 /*
  * The server's client for Spotify's Web API: every call to it goes through here. Each call has a timeout; GETs
  * that fail with no answer, a timeout, 429 or a 5xx are tried again (twice, backing off with jitter, as
  * `Retry-After` asks: Spotify rate-limits per app). A 429 also leaves its kind of request alone for as long as
  * `Retry-After` says, in every call of the process; one saying the app's quota is spent (a day's, on the Personal
- * tier), or asking for a longer wait than a page can give, is not tried again. A call carries a token: a
- * signed-in visitor's, or the app's own (`appToken`, the client-credentials grant). With no token it goes to the
- * stand-in (lib/mock-api).
+ * tier), or asking for a longer wait than a page can give, is not tried again. A call to Spotify carries a
+ * signed-in visitor's token; one with no token goes to the stand-in (lib/mock-api), which is the shop's own shelf.
  *
- * Callers that read what every visitor shares are `"use cache"` functions (lib/data), which keep what they make
- * in memory. What they read with the app's token (`appCaller`) is also kept on disk, so that a build or a restart
- * doesn't ask Spotify again for what it said a moment ago (lib/api/kept.ts).
+ * Callers that read what every visitor shares (the stand-in's shelf and artists) are `"use cache"` functions
+ * (lib/data), which keep what they make in memory. Nothing read with a visitor's token is kept.
  */
 
 const TIMEOUT_MS = Number(process.env.SPOTIFY_API_TIMEOUT_MS) || 10_000;
@@ -25,11 +22,8 @@ export const LIMIT_MAX = 50;
 
 export type Query = Record<string, string | number | boolean | null | undefined>;
 
-/**
- * Who is asking: a token (the visitor's or the app's), or `null` for the stand-in. `keep`: the cache profile whose
- * times the answers are kept on disk for, which only the app's own reads have (`appCaller`).
- */
-export type Caller = { token: string | null; keep?: KeepFor };
+/** Who is asking: a signed-in visitor's token, or `null` for the stand-in. */
+export type Caller = { token: string | null };
 
 function urlOf(path: string, caller: Caller, query?: Query): string {
   const qs = new URLSearchParams();
@@ -45,9 +39,7 @@ function urlOf(path: string, caller: Caller, query?: Query): string {
  * A call without a token goes to the stand-in backend in this app; any other is the network. The signal is
  * handed to `fetch` beside the address, never inside a `Request`: only so does Next.js leave the call out of its
  * sharing of one answer between equal GETs of a render, which would hand a second try the failure it is retrying.
- * `no-store`: while a build prerenders, Next.js otherwise writes each answer to `.next/cache/fetch-cache` under a
- * key that holds the token, which no later build has, and nothing deletes it there. What is kept is kept on
- * purpose, by lib/api/kept.ts.
+ * `no-store`: what a visitor's token reads is theirs alone, and no cache of Next.js's is to keep it.
  */
 async function send(url: string, init: RequestInit, caller: Caller): Promise<Response> {
   if (caller.token !== null) return fetch(url, { ...init, cache: "no-store" });
@@ -74,15 +66,9 @@ function headersFor(caller: Caller, json = false): HeadersInit {
   return h;
 }
 
-/**
- * GET a resource. `null` for an empty answer (204: nothing is playing). Throws an `ApiError` otherwise. With
- * `caller.keep`, an answer kept on disk is used while it is fresh, and stands in while Spotify can't be asked.
- */
+/** GET a resource. `null` for an empty answer (204: nothing is playing). Throws an `ApiError` otherwise. */
 export async function apiGet<T>(path: string, caller: Caller, query?: Query): Promise<T | null> {
-  const url = urlOf(path, caller, query);
-  const asked = () => ask(path, url, caller);
-  // The stand-in is the app itself: nothing of it is kept.
-  const body = caller.keep && caller.token !== null ? await keptOr(url, caller.keep, asked) : await asked();
+  const body = await ask(path, urlOf(path, caller, query), caller);
   // Spotify's shape as lib/api/contracts.ts describes it: lib/spotify/map.ts checks what it uses.
   return body as T | null;
 }
@@ -189,18 +175,14 @@ export const apiPut = (path: string, caller: Caller, query: Query, body?: unknow
 /** POST a command: a track for the queue, named in the address. */
 export const apiPost = (path: string, caller: Caller, query: Query, body?: unknown) => command("POST", path, caller, query, body);
 
-/** POSTs a form to Spotify's account service: a code or a refresh token for tokens. */
-export async function tokenRequest(form: Record<string, string>, basicAuth?: string): Promise<SpotifyTokens> {
+/** POSTs a form to Spotify's account service: a code or a refresh token for tokens (PKCE: no client secret). */
+export async function tokenRequest(form: Record<string, string>): Promise<SpotifyTokens> {
   const endpoint = "POST /api/token";
   let res: Response;
   try {
     res = await fetch(ACCOUNTS.token, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json",
-        ...(basicAuth ? { Authorization: `Basic ${basicAuth}` } : {}),
-      },
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: new URLSearchParams(form),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
@@ -215,29 +197,3 @@ export async function tokenRequest(form: Record<string, string>, basicAuth?: str
   }
   return tokens;
 }
-
-let app: { token: string; expiresAt: number } | null = null;
-let appPending: Promise<string> | null = null;
-
-/**
- * The app's own token (the client-credentials grant), for what every visitor sees. Kept in memory until a minute
- * before it expires; concurrent callers share one request.
- */
-export async function appToken(): Promise<string> {
-  if (app && app.expiresAt > Date.now()) return app.token;
-  appPending ??= (async () => {
-    try {
-      const secret = process.env.SPOTIFY_CLIENT_SECRET ?? "";
-      const basic = Buffer.from(`${SPOTIFY_CLIENT_ID}:${secret}`).toString("base64");
-      const tokens = await tokenRequest({ grant_type: "client_credentials" }, basic);
-      app = { token: tokens.access_token!, expiresAt: Date.now() + ((tokens.expires_in ?? 3600) - 60) * 1000 };
-      return app.token;
-    } finally {
-      appPending = null;
-    }
-  })();
-  return appPending;
-}
-
-/** The app itself, reading what every visitor shares: its answers are kept on disk for `keep`'s profile's times. */
-export const appCaller = async (keep: KeepFor): Promise<Caller> => ({ token: await appToken(), keep });

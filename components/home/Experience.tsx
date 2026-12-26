@@ -9,7 +9,6 @@ import { DiscScene, type DiscItem } from "@/components/three/DiscScene";
 import { useGo } from "@/components/transitions/useGo";
 import { ButtonLink } from "@/components/ui/Button";
 import { fetchLibrary, signOut } from "@/lib/api/browser";
-import { SITE_API } from "@/lib/api/endpoints";
 import { isApiError } from "@/lib/api/errors";
 import { gsap, reducedMotion, ScrollTrigger } from "@/lib/gsap";
 import { MOTION } from "@/lib/motion";
@@ -51,6 +50,7 @@ const SAYS = {
   denied: "Spotify login was cancelled.",
   failed: "Spotify could not be reached. Try again in a moment.",
   refused: "Spotify didn't let this account in: only accounts the shop's owner has added can log in for now.",
+  held: "Spotify isn't letting this shop show your library yet: its owner's Premium hasn't come through. Try again later.",
 } as const;
 const KINDS: Kind[] = ["album", "song"];
 
@@ -396,9 +396,13 @@ function Shopfront({ catalog, signIn, children }: { catalog: Catalog; signIn: bo
       .catch((e: unknown) => {
         console.error("[library] could not be read:", e instanceof Error ? e.message : e);
         if (!alive) return;
-        setLibrary(SIGNED_OUT);
+        // Spotify refusing the shop itself (its owner's Premium not seen yet) leaves the visitor logged in, with the
+        // shop's shelves.
+        const held = isApiError(e) && e.ownerPremium;
+        setLibrary(held ? { ...SIGNED_OUT, connected: true } : SIGNED_OUT);
         // Turned away by Spotify, the visitor is told why, whenever it happens; otherwise only back from a sign-in.
         if (isApiError(e) && e.code === "SPOTIFY_ACCOUNT_REFUSED") setHeard(SAYS.refused);
+        else if (held) setHeard(SAYS.held);
         else if (outcome === "connected") setHeard(SAYS.failed);
       })
       .finally(answered.resolve);
@@ -428,7 +432,7 @@ function Shopfront({ catalog, signIn, children }: { catalog: Catalog; signIn: bo
   useEffect(() => {
     if (!says) return;
     const show = window.setTimeout(() => setToast(says), 900);
-    const hide = window.setTimeout(() => setToast(null), says === SAYS.refused ? 10_000 : 7000);
+    const hide = window.setTimeout(() => setToast(null), says === SAYS.refused || says === SAYS.held ? 10_000 : 7000);
     return () => {
       window.clearTimeout(show);
       window.clearTimeout(hide);
@@ -541,12 +545,6 @@ function Shopfront({ catalog, signIn, children }: { catalog: Catalog; signIn: bo
 
   const find = useCallback((k: Kind, id: string) => byId.get(`${k}:${id}`) ?? null, [byId]);
 
-  // A record Spotify plays is heard here once the visitor has logged in; until then its buttons ask them to.
-  const signInFor = useCallback(
-    (r: Release) => (signIn && library !== null && !library.connected && !r.uri.startsWith("demo:") ? SITE_API.login(r.href) : null),
-    [signIn, library],
-  );
-
   const disconnect = useCallback(() => {
     signOut()
       .catch((e: unknown) => console.error("[library] sign-out failed:", e instanceof Error ? e.message : e))
@@ -556,7 +554,6 @@ function Shopfront({ catalog, signIn, children }: { catalog: Catalog; signIn: bo
   const revealed = intro !== "pending";
   const headerOn = greeted || revealed;
   const mine = connected && shelves[kind] !== stock[kind] && list !== stock[kind];
-  const standIn = catalog.source === "stand-in";
   const { sorts, credits } = shelved[kind];
   const { facets, count: narrowedBy, words: narrowedTo } = narrowed[kind];
   const shop = useMemo<Shop>(
@@ -564,7 +561,6 @@ function Shopfront({ catalog, signIn, children }: { catalog: Catalog; signIn: bo
       path: pathname,
       route,
       signIn,
-      standIn,
       library,
       shelves,
       list,
@@ -584,7 +580,6 @@ function Shopfront({ catalog, signIn, children }: { catalog: Catalog; signIn: bo
       clearFilters,
       bringToFront,
       find,
-      signInFor,
       greeted: headerOn,
       revealed,
       disconnect,
@@ -596,7 +591,6 @@ function Shopfront({ catalog, signIn, children }: { catalog: Catalog; signIn: bo
       pathname,
       route,
       signIn,
-      standIn,
       library,
       shelves,
       list,
@@ -616,7 +610,6 @@ function Shopfront({ catalog, signIn, children }: { catalog: Catalog; signIn: bo
       clearFilters,
       bringToFront,
       find,
-      signInFor,
       headerOn,
       revealed,
       disconnect,

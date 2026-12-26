@@ -54,6 +54,8 @@ export type PlayerErrorCode =
   | "SIGNED_OUT"
   /** Spotify only plays in a browser for Premium accounts. */
   | "PREMIUM_REQUIRED"
+  /** Spotify refuses the app itself until it sees that the app's owner has Premium: nothing the visitor can do. */
+  | "OWNER_PREMIUM_REQUIRED"
   /** This browser can't run Spotify's player (no encrypted media, or the script was blocked). */
   | "UNSUPPORTED"
   | "NO_DEVICE"
