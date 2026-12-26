@@ -233,11 +233,12 @@ function runsOf(queue: readonly UpNext[]): { key: string; group: UpNext["group"]
 }
 
 /**
- * What is to come: what was queued, which plays first, then the rest of what the player plays from. It is drawn
- * again only when one of those changes, not with every second of the track. Anything queued can be taken out: a
- * track, an album's tracks together under its name, or all of it.
+ * What is to come: what was queued, which plays first, then the rest of what the player plays from, and whether
+ * Spotify then goes on with picks of its own (which are not listed: they were neither queued nor asked for). It is
+ * drawn again only when one of those changes, not with every second of the track. Anything queued can be taken out:
+ * a track, an album's tracks together under its name, or all of it.
  */
-const Upcoming = memo(function Upcoming({ queue, upNext, context, direct, repeat }: Pick<PlayerState, "queue" | "upNext" | "context" | "direct" | "repeat">) {
+const Upcoming = memo(function Upcoming({ queue, upNext, picks, context, direct, repeat }: Pick<PlayerState, "queue" | "upNext" | "picks" | "context" | "direct" | "repeat">) {
   // Spotify can be asked again for a track of what it plays from, and for nothing else in its list.
   const reachable = (item: UpNext) => direct || (context !== null && context.tracks.some((t) => t.uri === item.uri));
   const row = (item: UpNext, numbered = false) => (
@@ -295,9 +296,14 @@ const Upcoming = memo(function Upcoming({ queue, upNext, context, direct, repeat
                 <Listed key={item.key} item={item} onPlay={reachable(item) ? () => player.playListed(item.key) : undefined} />
               ))}
             </ol>
-          ) : (
-            <p className="sheet_list-empty">{repeat === "one" ? "This track repeats." : "Nothing after this."}</p>
-          )}
+          ) : null}
+          {repeat === "one" && !upNext.length ? (
+            <p className="sheet_list-empty">This track repeats.</p>
+          ) : repeat !== "one" && picks ? (
+            <p className="sheet_list-empty">Then Spotify&rsquo;s own picks.</p>
+          ) : !upNext.length ? (
+            <p className="sheet_list-empty">Nothing after this.</p>
+          ) : null}
         </>
       ) : null}
     </>
@@ -471,7 +477,7 @@ export function PlayerSheet() {
                 <p className="sheet_list-empty">Nothing.</p>
               )}
 
-              <Upcoming queue={p.queue} upNext={p.upNext} context={context} direct={p.direct} repeat={p.repeat} />
+              <Upcoming queue={p.queue} upNext={p.upNext} picks={p.picks} context={context} direct={p.direct} repeat={p.repeat} />
             </div>
           </section>
         </div>

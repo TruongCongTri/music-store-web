@@ -53,6 +53,11 @@ export interface PlayerState {
   queue: UpNext[];
   /** The rest of what was asked for, in the order it will play. */
   upNext: UpNext[];
+  /**
+   * After what was asked for, Spotify goes on with picks of its own (its autoplay): the sheet says so, and lists none
+   * of them, since they were neither queued nor asked for.
+   */
+  picks: boolean;
   /** There is something for "next" to go to. */
   canNext: boolean;
   /** Any listed track can be gone straight to: the synthesiser's; Spotify can only be asked for one it plays from. */
@@ -87,6 +92,7 @@ const INITIAL: PlayerState = {
   repeat: "off",
   queue: [],
   upNext: [],
+  picks: false,
   canNext: false,
   direct: true,
   elsewhere: false,
@@ -164,7 +170,9 @@ function sameValue(a: PlayerState[keyof PlayerState], b: PlayerState[keyof Playe
   return a.every((item, i) => item.key === b[i].key);
 }
 
-const added = (count: number) => (count === 1 ? "Added to the queue." : `${count} tracks added to the queue.`);
+/** What a press that queued `count` tracks is answered with: at the queue's end, or (`next`) to play next. */
+const added = (count: number, next = false) =>
+  next ? (count === 1 ? "Plays next." : `${count} tracks play next.`) : count === 1 ? "Added to the queue." : `${count} tracks added to the queue.`;
 
 class PlayerController {
   private state = INITIAL;
@@ -199,6 +207,8 @@ class PlayerController {
   private checkOwed = false;
   /** A read found what this page gave it gone: the next read, owed at once, must find the same before that is acted on. */
   private doubted = false;
+  /** What was last given to it again, and after which play (`run`): never twice, so never in a loop. */
+  private rehanded: { run: number; slot: Slot } | null = null;
   private lastUri: string | null = null;
   /** The track it was just asked to play, until it comes on: it comes from what is played from, never the queue. */
   private askedUri: string | null = null;
@@ -342,10 +352,11 @@ class PlayerController {
     }
     if (id === "spotify") {
       // The track asked for comes from what is played from, and Spotify's list will be another; whatever was being
-      // passed over is forgotten.
+      // passed over, or doubted of that list, is forgotten.
       this.askedUri = track.uri;
       if (context) this.contextAt = index;
       this.listed = null;
+      this.doubted = false;
       this.passing = null;
       this.unhush();
     }
@@ -535,14 +546,14 @@ class PlayerController {
   /* ------------------------------------------------------------------ the order of play */
 
   /** The order as the sheet shows it: the synthesiser's, kept here, or Spotify's as far as it is known. */
-  private order(id: EngineId | null): Pick<PlayerState, "shuffle" | "repeat" | "queue" | "upNext" | "canNext" | "direct"> {
+  private order(id: EngineId | null): Pick<PlayerState, "shuffle" | "repeat" | "queue" | "upNext" | "picks" | "canNext" | "direct"> {
     if (id === "spotify") {
       const modes = this.modes();
-      const { queue, rest } = this.spotifyOrder(this.comingIndices(modes));
-      return { ...modes, queue, upNext: rest, canNext: queue.length > 0 || (this.said?.canNext ?? true), direct: false };
+      const { queue, rest, picks } = this.spotifyOrder(this.comingIndices(modes));
+      return { ...modes, queue, upNext: rest, picks, canNext: queue.length > 0 || (this.said?.canNext ?? true), direct: false };
     }
     const { sequence } = this;
-    return { shuffle: sequence.shuffle, repeat: sequence.repeat, queue: listOf(sequence.queue), upNext: listOf(sequence.rest), canNext: id === "demo" && sequence.canAdvance, direct: true };
+    return { shuffle: sequence.shuffle, repeat: sequence.repeat, queue: listOf(sequence.queue), upNext: listOf(sequence.rest), picks: false, canNext: id === "demo" && sequence.canAdvance, direct: true };
   }
 
   /** Spotify's shuffle and repeat: what was just asked of it, until its player has caught up, else what that last said. */
@@ -556,8 +567,10 @@ class PlayerController {
    * and the rest of what it plays from. What was queued there (here, or in another of the visitor's apps) stands
    * first, as Spotify plays it, less what was taken out here; then the rest of this page's queue, which Spotify
    * hasn't been given yet. Until Spotify's list is read, the rest of an album that isn't shuffled is known here.
+   * Of the rest only what is played from is listed: what Spotify picks to go on with once that is over (its
+   * autoplay) is said to come (`picks`), not listed as if it were queued or played from.
    */
-  private spotifyOrder(coming: readonly number[] | null): { queue: UpNext[]; rest: UpNext[] } {
+  private spotifyOrder(coming: readonly number[] | null): { queue: UpNext[]; rest: UpNext[]; picks: boolean } {
     const split = this.splitOf(this.listed ?? this.said?.next ?? [], coming);
     const handedUri = this.handed ? uriOf(this.handed) : null;
     const queue: UpNext[] = [];
@@ -572,8 +585,11 @@ class PlayerController {
       if (mine) queue.push(mine);
     }
     const context = this.state.context;
-    if (this.listed || !coming || !context) return { queue, rest: split.rest };
-    return { queue, rest: listOf(coming.slice(0, LISTED).map((index) => ({ key: `c${index}`, release: context, index }))) };
+    const played = new Set(context?.tracks.map((t) => t.uri) ?? []);
+    const ours = new Set([...(handedUri ? [handedUri] : []), ...this.withdrawn]);
+    const picks = split.rest.some((t) => !played.has(t.uri) && !ours.has(t.uri));
+    if (this.listed || !coming || !context) return { queue, rest: split.rest.filter((t) => played.has(t.uri)), picks };
+    return { queue, rest: listOf(coming.slice(0, LISTED).map((index) => ({ key: `c${index}`, release: context, index }))), picks };
   }
 
   /** Spotify's list split into what was queued and the rest of what it plays from (./spotifyQueue.ts). */
@@ -668,10 +684,10 @@ class PlayerController {
   };
 
   /**
-   * Queues a release (all of its tracks that play), or one of its tracks: it plays after the track that is on,
-   * behind what is queued already. With nothing on, it plays.
+   * Queues a release (all of its tracks that play), or one of its tracks (`index`): at the end of the queue, or
+   * (`next`) before the rest of it, to play as soon as the track that is on is over. With nothing on, it plays.
    */
-  enqueue = (release: Release, index?: number): void => {
+  enqueue = (release: Release, { index, next = false }: { index?: number; next?: boolean } = {}): void => {
     if (release.restricted) return this.say(`${availability(release.restricted)}.`);
     const loaded = this.state.release;
     if (!loaded || !this.active) return this.play(release, index ?? 0);
@@ -680,7 +696,7 @@ class PlayerController {
       fetchAlbum(release.id)
         .then((album) => {
           if (!album?.tracks.length) throw new Error(`the shelf has no tracks for the album ${release.id}`);
-          if (this.state.release) this.enqueue({ ...release, tracks: album.tracks }, index);
+          if (this.state.release) this.enqueue({ ...release, tracks: album.tracks }, { index, next });
         })
         .catch((e: unknown) => this.regret(e));
       return;
@@ -692,20 +708,26 @@ class PlayerController {
     if (id !== this.active.id) return this.say(id === "demo" ? "The demo shelf can't join Spotify's queue." : "Spotify's tracks can't join the demo shelf's queue.");
 
     if (id === "demo") {
-      this.sequence.enqueue(release, indices);
+      this.sequence.enqueue(release, indices, next);
       this.set(this.order("demo"));
-      this.say(added(indices.length));
+      this.say(added(indices.length, next));
       return;
     }
-    // Kept here. Spotify is given the queue's first now only if it has none of the queue yet: then its answer is
-    // waited for, and a refusal takes back what this press queued and says why.
+    // Kept here. Into an empty queue, Spotify is given the press's first now: its answer is waited for, and a
+    // refusal takes back what this press queued and says why.
     const first = !this.handed && !this.handing && !this.upcoming.list.length;
-    const slots = this.upcoming.add(release, indices);
+    const slots = this.upcoming.add(release, indices, next);
     for (const slot of slots) this.know(uriOf(slot), slot);
+    if (next && this.handed) {
+      // Spotify has what was first, which now comes after these: it is passed over when it comes on, and given
+      // again in its turn.
+      this.withdraw(uriOf(this.handed));
+      this.handed = null;
+    }
     this.set(this.order("spotify"));
-    if (first) return this.handOn({ group: slots[0].group ?? "", count: slots.length });
-    this.say(added(slots.length));
-    // Spotify has had none of the queue since a refusal: it is tried again.
+    if (first) return this.handOn({ group: slots[0].group ?? "", count: slots.length, next });
+    this.say(added(slots.length, next));
+    // To play next, the press's first is given now; and since a refusal, Spotify has none of the queue: it is tried again.
     this.handOn();
   };
 
@@ -713,7 +735,7 @@ class PlayerController {
    * Gives Spotify the queue's first, if it has none of the queue: when that comes on, the next is given (`arrive`).
    * `press`: what the visitor's press queued, which a refusal takes back, saying why; given, the press is answered.
    */
-  private handOn(press?: { group: string; count: number }) {
+  private handOn(press?: { group: string; count: number; next: boolean }) {
     if (this.state.engine !== "spotify" || this.handed || this.handing) return;
     const head = this.upcoming.list[0];
     const uri = head ? uriOf(head) : "";
@@ -723,11 +745,12 @@ class PlayerController {
       .enqueue([uri])
       .then(
         () => {
-          // Dropped or taken out meanwhile: Spotify has it all the same, so it is passed over when it comes on.
-          if (epoch !== this.queueEpoch || !this.upcoming.list.includes(head)) return this.withdraw(uri);
+          // Dropped, taken out, or put behind what was queued to play next meanwhile: Spotify has it all the same, so
+          // it is passed over when it comes on (and, still queued, given again in its turn).
+          if (epoch !== this.queueEpoch || this.upcoming.list[0] !== head) return this.withdraw(uri);
           this.handed = head;
           this.handedAt = performance.now();
-          if (press) this.say(added(press.count));
+          if (press) this.say(added(press.count, press.next));
         },
         (e: unknown) => {
           if (press && epoch === this.queueEpoch) {
@@ -804,10 +827,10 @@ class PlayerController {
   };
 
   /**
-   * Reads Spotify's own list of what comes next, once its commands have had time to land: while the sheet that
-   * shows it is open, or (`check`) to see whether Spotify still holds what this page gave it.
+   * Reads Spotify's own list of what comes next, once its commands have had time to land (`wait`): while the sheet
+   * that shows it is open, or (`check`) to see whether Spotify still holds what this page gave it.
    */
-  private readQueue(check = false) {
+  private readQueue(check = false, wait = QUEUE_SETTLE_MS) {
     window.clearTimeout(this.queueTimer);
     this.checkOwed ||= check;
     if (this.state.engine !== "spotify" || (!this.state.sheet && !this.checkOwed)) return;
@@ -824,34 +847,56 @@ class PlayerController {
           this.set(this.order("spotify"));
         })
         .catch((e: unknown) => console.error("[player] Spotify's queue could not be read:", e instanceof Error ? e.message : e));
-    }, QUEUE_SETTLE_MS);
+    }, wait);
   }
 
   /**
-   * What a read of Spotify's list says of what this page gave it. Only a list whose head is surely the rest of what
-   * Spotify plays from (nothing of anyone's queue before it) says that is gone, and then only of what it has had
-   * a while to show. Two reads in a row must say so: what was taken out here has then gone by (played in another of
-   * the visitor's apps, say), and what was given went too (a new play may empty Spotify's queue): it is given again.
+   * What a read of Spotify's list says of what this page gave it, and of what was taken out once Spotify had it.
+   * Spotify plays its queue first, so what it holds of the queue stands before the rest of what it plays from; where
+   * that line isn't found (a song, an album's last track, Spotify's own picks after it), it may be anywhere in the
+   * list. What isn't there has gone: a new play may empty Spotify's queue, and what was queued may have played in
+   * another of the visitor's apps. Only what Spotify has had time to show counts, and two reads in a row must miss
+   * it. Then what was taken out is no longer passed over, and what was given is given again (once after a play).
    */
   private reconcile(list: readonly UpNext[], asked: number) {
-    const settled = (at: number) => asked - at > QUEUE_SETTLE_MS * 2;
-    const gone = (this.withdrawn.length > 0 && settled(this.withdrawnAt)) || (this.handed !== null && settled(this.handedAt));
-    const split = gone ? this.splitOf(list, this.comingIndices(this.modes())) : null;
-    if (!split?.sure || split.queued.length) {
+    const split = this.splitOf(list, this.comingIndices(this.modes()));
+    const holds = (split.sure ? split.queued : [...split.queued, ...split.rest]).map((t) => t.uri);
+    // Each of Spotify's copies of a track answers for one of this page's.
+    const held = (uri: string) => {
+      const at = holds.indexOf(uri);
+      if (at >= 0) holds.splice(at, 1);
+      return at >= 0;
+    };
+    const handedGone = this.handed !== null && !held(uriOf(this.handed));
+    const withdrawnGone = this.withdrawn.filter((uri) => !held(uri));
+    if (!handedGone && !withdrawnGone.length) {
       this.doubted = false;
       return;
+    }
+    // Too soon to say: Spotify's list may not show yet what it was just given. It is read again once it would.
+    const since = Math.max(handedGone ? this.handedAt : 0, withdrawnGone.length ? this.withdrawnAt : 0);
+    const wait = since + QUEUE_SETTLE_MS * 2 - asked;
+    if (wait > 0) {
+      this.doubted = false;
+      return this.readQueue(true, wait + QUEUE_SETTLE_MS);
     }
     if (!this.doubted) {
       this.doubted = true;
       return this.readQueue(true);
     }
     this.doubted = false;
-    if (settled(this.withdrawnAt)) this.withdrawn = [];
-    if (this.handed && settled(this.handedAt)) {
-      console.warn("[player] Spotify's queue no longer holds the track it was given: it is given again.");
-      this.handed = null;
-      this.handOn();
+    for (const uri of withdrawnGone) this.withdrawn.splice(this.withdrawn.indexOf(uri), 1);
+    const slot = this.handed;
+    if (!handedGone || !slot) return;
+    if (this.rehanded?.run === this.run && this.rehanded.slot === slot) {
+      // Given again since this play, and missed again: Spotify's list may not show it at all. It is left as it is.
+      console.warn("[player] Spotify's queue still doesn't list the track it was given again: it is not given a third time.");
+      return;
     }
+    console.warn("[player] Spotify's queue no longer holds the track it was given: it is given again.");
+    this.rehanded = { run: this.run, slot };
+    this.handed = null;
+    this.handOn();
   }
 
   /* ------------------------------------------------------------------ sound, the sheet, words to the visitor */
@@ -954,9 +999,9 @@ class PlayerController {
     } else {
       const at = this.state.context?.tracks.findIndex((t) => t.uri === uri) ?? -1;
       if (at >= 0) this.contextAt = at;
-      // Spotify plays its queue first: what it plays from coming on by itself says it may not hold the queue's
-      // first any more. Its list is read to see.
-      if (at >= 0 && !asked && this.handed) this.readQueue(true);
+      // Anything else that comes on may mean Spotify no longer holds what it was given: a new play may empty its
+      // queue, and something else coming on by itself says the queue's first wasn't there. Its list is read to see.
+      if (this.handed || this.withdrawn.length) this.readQueue(true);
     }
     this.handOn();
   }

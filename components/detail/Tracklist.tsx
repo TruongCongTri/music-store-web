@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShop } from "@/components/home/store";
+import { useQueueChoice } from "@/components/player/QueueChoice";
 import { PageLink } from "@/components/transitions/PageLink";
 import { Button } from "@/components/ui/Button";
 import { AddIcon } from "@/components/ui/icons";
@@ -18,8 +19,9 @@ import { Credit, DetailRow } from "./parts";
 /**
  * A release's tracks, set the way the page's head is: a heading over its credits, then a row to a track, from one
  * edge of the page to the other. A row plays the release from that track; the one that is playing is marked, and
- * a tap on it pauses. At a row's end its track can be added to the queue, and under the heading the whole release
- * can (it plays after the track that is on; with nothing on, it plays). A record of several discs names each over
+ * a tap on it pauses. At a row's end its track can be added to the queue (to play next, or at the queue's end, as
+ * chosen), and under the heading the whole release can, by one button for each (with nothing on, it plays). A
+ * record of several discs names each over
  * its first track, a track with an advisory wears its mark, and one Spotify won't play is there to read and not
  * to press. A song's list is the song itself (and its single's other sides, when it came with them), with the
  * album it comes from when the shelf holds it. At the list's foot, the record's small print: its copyright lines
@@ -32,6 +34,7 @@ import { Credit, DetailRow } from "./parts";
 export function Tracklist({ release }: { release: Release }) {
   const shop = useShop();
   const p = usePlayer();
+  const choice = useQueueChoice();
   const root = useRef<HTMLElement>(null);
   const pending = tracksPending(release);
   const [read, setRead] = useState<Release | null>(null);
@@ -146,7 +149,12 @@ export function Tracklist({ release }: { release: Release }) {
         {release.restricted ? null : (
           <div className="release-tracks_actions">
             <span data-pop>
-              <Button onClick={() => player.enqueue(playable)} aria-label={`Add ${release.title} to the queue`}>
+              <Button onClick={() => player.enqueue(playable, { next: true })} aria-label={`Play ${release.title} next`}>
+                Play next
+              </Button>
+            </span>
+            <span data-pop>
+              <Button onClick={() => player.enqueue(playable)} aria-label={`Add ${release.title} to the end of the queue`}>
                 Add to queue
               </Button>
             </span>
@@ -210,7 +218,7 @@ export function Tracklist({ release }: { release: Release }) {
                   className="track_add"
                   disabled={!track?.playable}
                   aria-hidden={track ? undefined : true}
-                  onClick={() => player.enqueue(playable, i)}
+                  {...choice.ask(playable, i)}
                   aria-label={track ? `Add ${said} to the queue` : undefined}
                 >
                   <AddIcon />
@@ -222,6 +230,8 @@ export function Tracklist({ release }: { release: Release }) {
         {/* The room of the discs that are not named yet. */}
         {!tracks && discs > 1 ? Array.from({ length: discs - 1 }, (_, n) => <li key={`disc-${n}`} className="track-disc" aria-hidden />) : null}
       </ol>
+      {/* Where in the queue a row's track goes: one choice for all the rows. */}
+      {choice.menu}
 
       {failed ? (
         <div className="release-tracks_failed" role="status">

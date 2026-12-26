@@ -41,11 +41,11 @@ export class Queued {
     return this.slots;
   }
 
-  /** Adds tracks of a release at the end, as one press's; says what was added. */
-  add(release: Release, indices: readonly number[]): Slot[] {
+  /** Adds tracks of a release as one press's: at the end, or (`next`) first, to play next. Says what was added. */
+  add(release: Release, indices: readonly number[], next = false): Slot[] {
     const group = `g${++serial}`;
     const added = indices.map((index) => ({ key: `q${++serial}`, group, release, index }));
-    this.slots = [...this.slots, ...added];
+    this.slots = next ? [...added, ...this.slots] : [...this.slots, ...added];
     return added;
   }
 
@@ -181,9 +181,9 @@ export class Sequence {
     this.at = Math.max(0, this.order.indexOf(now));
   }
 
-  /** Adds tracks of a release to the end of the queue, as one press's. */
-  enqueue(release: Release, indices: readonly number[]) {
-    this.queued.add(release, indices);
+  /** Adds tracks of a release to the queue, as one press's: at its end, or (`next`) to play next. */
+  enqueue(release: Release, indices: readonly number[], next = false) {
+    this.queued.add(release, indices, next);
   }
 
   /** Takes a track out of the queue, or all of a press's tracks. */

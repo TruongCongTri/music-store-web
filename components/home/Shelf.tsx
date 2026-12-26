@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useQueueChoice } from "@/components/player/QueueChoice";
 import { PageLink } from "@/components/transitions/PageLink";
 import { Button } from "@/components/ui/Button";
 import { Cd } from "@/components/ui/Cd";
@@ -44,6 +45,7 @@ export function Shelf() {
   const p = usePlayer();
   const lenis = useLenis();
   const target = list[lead] ?? null;
+  const choice = useQueueChoice();
   const [shown, setShown] = useState(target);
   const info = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -181,12 +183,13 @@ export function Shelf() {
         </p>
         {target ? (
           <span className="shelf_actions">
-            {/* After the track that is on; with nothing on, it plays. */}
+            {/* To play next or at the queue's end, as chosen; with nothing on, it plays. */}
             <span data-pop>
-              <button type="button" className="queue-button" onClick={() => player.enqueue(target)} aria-label={`Add ${target.title} to the queue`} title="Add to queue">
+              <button type="button" className="queue-button" {...choice.ask(target)} aria-label={`Add ${target.title} to the queue`} title="Add to queue">
                 <AddIcon />
               </button>
             </span>
+            {choice.menu}
             <span data-pop>
               <Button onClick={() => (here ? player.toggle() : player.play(target))} aria-label={going ? `Pause ${target.title}` : `Play ${target.title}`}>
                 {going ? "Pause" : "Play"}

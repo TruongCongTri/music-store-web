@@ -37,6 +37,8 @@ export const CloseIcon = svg("M6.5 5.1L12 10.6l5.5-5.5 1.4 1.4L13.4 12l5.5 5.5-1
 export const QueueIcon = svg("M4 5.5h16v2H4zM4 11h9.5v2H4zM4 16.5h9.5v2H4zM16 11.2v7.6l5-3.8z");
 /** A list, and one more for it. */
 export const AddIcon = svg("M4 5.5h16v2H4zM4 11h9v2H4zM4 16.5h9v2H4zM17 11h2v3.2h3.2v2H19v3.2h-2v-3.2h-3.2v-2H17z");
+/** A list, and what goes in at its head: the queue's own picture turned over. */
+export const PlayNextIcon = svg("M4 5.5h9.5v2H4zM4 11h9.5v2H4zM4 16.5h16v2H4zM16 5.2v7.6l5-3.8z");
 /** Two lines that cross on their way. */
 export const ShuffleIcon = line("M3 7h3.2c1.9 0 3.1.9 4.1 2.6l2.4 4.8c1 1.7 2.2 2.6 4.1 2.6H20M3 17h3.2c1.5 0 2.6-.6 3.5-1.7M13.3 8.7C14.2 7.6 15.3 7 16.8 7H20M17.6 4.2L20.4 7l-2.8 2.8M17.6 14.2l2.8 2.8-2.8 2.8");
 const ROUND = "M4 12.5V10a3 3 0 0 1 3-3h12.5M16.7 4.2L19.5 7l-2.8 2.8M20 11.5V14a3 3 0 0 1-3 3H4.5M7.3 19.8L4.5 17l2.8-2.8";

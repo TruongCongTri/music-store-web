@@ -39,7 +39,9 @@ function goesOn(list: readonly UpNext[], from: number, expected: readonly string
  * Spotify's list split into what was queued and the rest of what it plays from. `expected`: the rest of what it
  * plays from, in order, when that is known here (null while Spotify shuffles it); `context`: every track it plays
  * from; `ours`: tracks this page knows to be in Spotify's queue (the one it handed over, those taken out since).
- * Spotify plays its queue first, so what was queued leads the list.
+ * Spotify plays its queue first, so what was queued leads the list; once what it plays from is over, it goes on
+ * with picks of its own (its autoplay). With none of what it plays from in the list (a song, an album's last
+ * track), nothing tells those picks from what was queued elsewhere: only what this page put there counts as queued.
  */
 export function splitListed(list: readonly UpNext[], expected: readonly string[] | null, context: ReadonlySet<string>, ours: readonly string[]): SplitList {
   const all = withoutPadding(list);
@@ -61,12 +63,14 @@ export function splitListed(list: readonly UpNext[], expected: readonly string[]
     }
     return { queued: all.slice(0, j), rest: all.slice(j), sure: false };
   }
-  // Shuffled: what leads the list and is none of what is played from was queued.
-  for (; j < all.length; j++) {
-    if (isMine(all[j].uri)) continue;
-    if (context.has(all[j].uri)) break;
+  // Shuffled: what leads the list and is none of what is played from was queued, if some of that comes after it.
+  let k = j;
+  for (; k < all.length; k++) {
+    if (isMine(all[k].uri)) continue;
+    if (context.has(all[k].uri)) break;
   }
-  return { queued: all.slice(0, j), rest: all.slice(j), sure: j < all.length };
+  if (k < all.length) return { queued: all.slice(0, k), rest: all.slice(k), sure: true };
+  return { queued: all.slice(0, j), rest: all.slice(j), sure: false };
 }
 
 /** A list without one of each of these tracks (each the first of its address). */

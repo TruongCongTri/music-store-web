@@ -2390,6 +2390,59 @@ span[data-button] {
     transform: scale(0.94);
   }
 }
+/*
+ * Where in the queue (components/player/QueueChoice.tsx): to play next, or at its end. The browser's own popover,
+ * over everything, beside the button that opened it (placed by script as it opens, and seen once placed). Black, as
+ * the word at the foot of the screen is.
+ */
+.queue-menu {
+  position: fixed;
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: max-content;
+  min-width: 11.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--color-black);
+  color: var(--color-white);
+  font-size: 0.875rem;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity var(--duration-ui) var(--ease-energy);
+}
+.queue-menu[data-placed] {
+  opacity: 1;
+}
+.queue-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 1.1rem 0 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) linear;
+}
+.queue-menu button + button {
+  box-shadow: inset 0 0.5px 0 rgb(242 242 242 / 0.22);
+}
+.queue-menu svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: currentColor;
+}
+.queue-menu button:active {
+  background: rgb(242 242 242 / 0.14);
+}
+@media (hover: hover) and (pointer: fine) {
+  .queue-menu button:is(:hover, :focus-visible) {
+    background: rgb(242 242 242 / 0.14);
+  }
+}
 .shelf_hint {
   display: flex;
   flex-direction: column;
@@ -3033,7 +3086,9 @@ span[data-button] {
 }
 .release-tracks_actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 0.75rem;
   padding-top: 1.75rem;
 }
 /* A row and, at its end, the way to add its track to the queue. */
@@ -4130,6 +4185,8 @@ button.queue-row_main:active :is(.queue-row_artists, .queue-row_time, .queue-row
   button.queue-row_main::before,
   .queue-row_remove svg,
   .queue-button,
+  .queue-menu,
+  .queue-menu button,
   .track_add svg,
   .hover-text > span,
   .hover-text::after,

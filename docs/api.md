@@ -199,8 +199,14 @@ the changelog), for a player that goes on and back, shuffles, repeats and queues
   lists about twenty at most, that it may fill out a short list by starting it over, and that it has at times
   listed only a couple.
 - **Spotify plays its queue first**: `POST /me/player/next` "skips to next track in the user's queue". What a
-  new `PUT /me/player/play` does to the queue its page doesn't say; one report on the forum, unanswered, says it
-  empties it. The site counts on neither.
+  new `PUT /me/player/play` does to the queue its page doesn't say, nor what plays once what was asked for is
+  over (both read again on 27 December 2026); reports differ, one on the forum, unanswered, saying a play empties
+  the queue. The site counts on neither. Spotify's apps go on, once what is played from is over, with picks of
+  their own (autoplay, a setting of the visitor's), and the owner's report of 27 December 2026 fits its player in
+  the browser doing the same: after another song was chosen while the queue played, the queue's songs gave way
+  to tracks nobody had asked for. Nothing in what `GET /me/player/queue` answers (tracks and episodes, read the
+  same day) says where a track comes from, so such picks look like the rest ("Playing", below, for what the page
+  does about it).
 - **`PUT /me/player/shuffle`** takes `state` (`true` or `false`) and **`PUT /me/player/repeat`** takes `state`
   (`track`, `context` or `off`), in the address, each with an optional `device_id`; both need
   `user-modify-playback-state` and Premium.
@@ -560,11 +566,14 @@ each with the device's id:
   once and held for 1.5 s, by when the player's own word has caught up; refused, it is put back and a word says
   so.
 - **The queue** (`POST /api/player/queue`, one track a request). A press queues one track, or all of a
-  release's tracks that play; the sheet lists a press of several under the release's name, numbered, with a
-  cross for the whole and one for each track. Into an empty queue, the press's first track goes to Spotify at
-  once and the press is answered ("Added to the queue.", "5 tracks added to the queue.") when Spotify has taken
-  it; refused, the press is taken back and a word says why. When the track Spotify has comes on, it leaves the
-  queue and the next is given. The visitor's other Spotify apps therefore see only that one track of the queue,
+  release's tracks that play, at the end of the queue or, as the visitor chooses, to play next, before the rest
+  of it; the sheet lists a press of several under the release's name, numbered, with a cross for the whole and
+  one for each track. Into an empty queue, the press's first track goes to Spotify at once and the press is
+  answered ("Added to the queue.", "5 tracks added to the queue.", "Plays next.", "5 tracks play next.") when
+  Spotify has taken it; refused, the press is taken back and a word says why. When the track Spotify has comes
+  on, it leaves the queue and the next is given. A press to play next, put before the track Spotify has, has its
+  own first given at once: the one Spotify had is passed over when it comes on (below), and given again in its
+  turn. The visitor's other Spotify apps therefore see only that one track of the queue,
   and with the tab shut the rest of it doesn't play. The release of each queued track is remembered (the last
   400), so that when one comes on its title, its cover and the disc that goes into the CD player are the right
   ones. With nothing on, queueing plays.
@@ -576,17 +585,25 @@ each with the device's id:
   past it.
 - **What is to come** (`GET /api/player/queue`) is read when the sheet opens, when another track comes on, and
   0.7 s after a track is queued or shuffle is changed, while the sheet, which lists it, is open. Open or not, it
-  is also read after a new play while Spotify holds a track of the queue, and when a track of the album comes on
-  where the queue's first was due. Spotify's list draws no line between what was queued and the rest: the page
-  finds where the rest of the album begins (its tracks after the one it is at, up to four in a row), or, while
-  shuffled, the first of the album's tracks after what the page put there. A list that starts over part-way is
-  cut there. What stands before that point was queued: what Spotify was given, and what another of the visitor's
-  apps queued, listed as it will play, with a cross. When two reads in a row find nothing queued before the
-  album's rest, what was taken out has gone by and is forgotten, and what Spotify was given is given again (a new
-  play may have emptied its queue). Were Spotify's list to leave out a track it holds twice in a row, that track
-  would play twice: not seen, and not known to happen. Until a read, the sheet shows the rest of the album as
-  the page knows it, or, shuffled, the couple of tracks the SDK names. **Next** waits up to 2 s for the queue's
-  first to reach Spotify, so as to go to it.
+  is also read, to check, when anything but the queue's first comes on while Spotify holds a track of the queue
+  (the track a new play asked for, or one Spotify went on to by itself). Spotify's list draws no line between
+  what was queued and the rest: the page finds where the rest of the album begins (its tracks after the one it is
+  at, up to four in a row), or, while shuffled, the first of the album's tracks after what the page put there
+  (what leads the list and is none of the album's counts as queued only if some of the album comes after it). A
+  list that starts over part-way is cut there. What stands before that point was queued: what Spotify was given,
+  and what another of the visitor's apps queued, listed as it will play, with a cross. With nothing of an album
+  to come (a song, or an album's last track), the page can't tell where the queue ends: only what it put there
+  counts as queued, and the rest is Spotify's own picks. The sheet lists none of those, nor anything else of
+  Spotify's list that isn't of the album: under what is to come it says "Then Spotify's own picks.".
+- **A check** counts what Spotify was given (the queue's first, and what was taken out) against the queued part
+  of its list, or the whole list where that can't be told, each track listed answering for one copy given. When
+  one is missing from two reads in a row, made at least 1.4 s after it was given or taken out, what was taken out
+  has gone by and is forgotten, and the queue's first is given again (a new play may have emptied Spotify's
+  queue, as seemed to happen in the owner's report of 27 December 2026), each track once in a play at most, so
+  that a list that never shows it can't have it given over and over. Were Spotify's list to leave out a track it
+  holds, twice in a row, that track would play twice: not seen, and not known to happen. Until a read, the sheet
+  shows the rest of the album as the page knows it, or, shuffled, the couple of tracks the SDK names. **Next**
+  waits up to 2 s for the queue's first to reach Spotify, so as to go to it.
 - **A track the page didn't ask for** (queued in another app, or Spotify's own choice once the album is over) is
   shown as itself, from what the SDK says of it: its title, artists, cover and album, "Playing from Spotify",
   and its page only if it is one of the visitor's songs.

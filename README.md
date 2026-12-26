@@ -464,12 +464,16 @@ seconds, is to its start, and before that to the track before. For Spotify's tra
 the page asks for it and shows it (`docs/api.md`, "Playing"). For the demo shelf it is kept in the page
 (`lib/player/sequence.ts`). The queue is the page's for both: Spotify's can be added to but never taken from, so
 Spotify is given the queue's first track only, and the next when that comes on. A track taken out after Spotify
-has it is passed over, unheard and unshown, when it comes on. Taking the disc out (the plate's cross, or
-**Eject**) drops the queue, and what Spotify has of it is passed over in the same way.
-**Add to queue** is on a shelf's panel (the release in front), at the head of a tracklist (the whole release)
-and on each of its rows (that track); with nothing on, it plays. A word at the foot of the screen says what
-was added. The two kinds of track each have a queue of their own, and a word says so when one is offered to
-the other's.
+has it is passed over, unheard and unshown, when it comes on. Another record or track chosen while the queue
+plays leaves the queue as it was, to play after that track: with Spotify, the page checks that Spotify still
+holds the queue's next (a new play may empty Spotify's queue) and gives it again if not. Taking the disc out (the
+plate's cross, or **Eject**) drops the queue, and what Spotify has of it is passed over in the same way.
+A shelf's panel has a round **+** for the release in front, and each row of a tracklist one for its track: with
+something on, a press asks where (`components/player/QueueChoice.tsx`), **Play next** (after the track that is
+on, before the rest of the queue) or **Add to queue** (at its end); with nothing on, it plays. The head of a
+tracklist has both as buttons, for the whole release. A word at the foot of the screen says what was added
+("Plays next.", "5 tracks added to the queue."). The two kinds of track each have a queue of their own, and a
+word says so when one is offered to the other's.
 
 **The plate** (`components/player/DockPlayer.tsx`) comes up once something has been played: on the dock on a
 phone, alone at the foot of a wide screen. On it lies the CD player, small and seen from above, the disc that
@@ -485,8 +489,10 @@ the arrow keys), and what a player has on its face: shuffle, back, play, next, r
 the queue, the sound (mute, and on a wide screen how loud; a phone has buttons of its own for that), the
 release's page, and **Eject**, which takes the disc out and puts the player away. The queue is the sheet's
 other pane, beside the player on a wide screen and in its place on a phone: what is on, what was queued, then
-the rest of what is being played from. Tracks queued together (an album's) stand under its name, numbered; a
-cross takes out one track, or the album's all at once, and **Clear** empties the queue. With Spotify, a track
+the rest of what is being played from, and, when Spotify will go on after that with picks of its own, a line
+that says so (they are not listed: nobody asked for them). Tracks queued together (an album's) stand under its
+name, numbered; a cross takes out one track, or the album's all at once, and **Clear** empties the queue. With
+Spotify, a track
 queued in another of the visitor's Spotify apps is listed as Spotify will play it, and can be taken out too; a
 track the page didn't ask for is shown as itself ("Playing from Spotify", with its album). A row goes straight to
 its track: any row on the demo shelf, and with Spotify a row of the release being played from (Spotify can be
@@ -645,7 +651,7 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `components/home/Experience.tsx` | The orchestrator: what is on the shelves, which release is in front, the first load, and how each crossing is staged. |
 | `components/home/*` | The shelf's panel, the highlights, the header (`Nav.tsx`), its Index (`NavIndex.tsx`) and its account (`NavAccount.tsx`), the first load's count (`Preloader.tsx`), smooth scrolling and the page's scrollbar (`PageScrollbar.tsx`), and the shop's context with what is kept of the order and of how each shelf is narrowed (`store.ts`). |
 | `components/detail/*` | A release's page: head, artist, tracklist, the next release. `parts.tsx` holds the credit and the row the head and the tracklist are set with; `dissolve.ts` draws the living edge at the head's foot; `ruled.ts` cuts a name into lines, stands them along a frame's rules and writes the frame in; `PlainTracks.tsx` is an album's tracks for a browser without scripts. |
-| `components/player/*` | The plate of what is playing (`DockPlayer.tsx`), the sheet and its queue (`PlayerSheet.tsx`), and what tells the 3D CD player what the site's player is doing (`Deck.tsx`). |
+| `components/player/*` | The plate of what is playing (`DockPlayer.tsx`), the sheet and its queue (`PlayerSheet.tsx`), the choice of where in the queue a press puts what it is for (`QueueChoice.tsx`), and what tells the 3D CD player what the site's player is doing (`Deck.tsx`). |
 | `components/three/DiscScene.ts` | The 3D stage: the row, the row dealt again when its shelf is narrowed, the flights, the pointer, the wheel, the first load's rise and fan, and the warm-up that compiles its shaders ahead of the first frame. `discParts.ts` builds a disc, `discSurface.ts` draws what its faces are made of (grain, scratches, the data side's rings) and the studio it mirrors, `covers.ts` loads covers into textures, `quality.ts` picks a tier for the device, `scribble.ts` draws the loops and the push's line, `wheelSteps.ts` turns a wheel's stream into steps. |
 | `components/three/DeckScene.ts` | The player's own 3D stage, over everything: the CD player in its three places (on the plate, over it, in the sheet), its lid, its little screen, and the discs put in and taken out. `deckParts.ts` builds the player, `deckRoute.ts` is the way a disc takes round its lid, `studio.ts` is the camera and the lights the two stages share, and the room the player mirrors. |
 | `components/transitions/*`, `lib/pageTransition.ts` | Links that leave with an animation (`PageLink`, `useGo`), and the hand-over to the router. |
@@ -1181,6 +1187,39 @@ so when its queue changes (the stand-in does; the sheet, open, reads the list it
 a track passed over, and how much of one is heard when it comes on unannounced over a real connection. Were
 Spotify's list to leave out a queued track it holds, twice in a row, the page would give it again, and it
 would play twice.
+
+**The queue kept through another choice, and Play next** (27 December 2026). The owner reported that, with the
+queue playing, choosing another song made the queue's songs give way to tracks nobody had asked for, and asked
+that a press could queue to play next as well as at the end. A walk against the build of the day before
+reproduced it at 390×844 (10 checks failed), with a stand-in for Spotify's player whose queue a new play
+empties and which goes on, after a song, with picks of its own: once a song (or an album's last track) had been
+chosen, the page never gave Spotify the queue's next again, because with nothing of an album to come it could
+not tell where the queue ended in Spotify's list and so decided nothing; the picks then played, and the sheet
+listed them as what came next. The page now counts what it gave Spotify against the whole list where it can't
+tell, reads that list whenever anything but the queue's first comes on while Spotify holds a track of the queue,
+gives the queue's next again when two reads miss it, and lists none of Spotify's picks: the sheet says "Then
+Spotify's own picks." (`docs/api.md`, "Playing"). A shelf's **+** and a row's now ask **Play next** or **Add to
+queue**, and a tracklist's head has a button for each; with Spotify, what is to play next is given to it at
+once, and the track it had before is passed over when it comes on and given again in its turn. The walk of the
+day before, grown to 100 checks, passed at 390×844 with touch, at 1440×900 and with reduced motion: the three
+cases above (the play emptying Spotify's queue or keeping it, a song chosen on the shelf or the album's last
+track in the sheet), in each of which the queue's next played after the track chosen and no pick was listed or
+played; an album and a song put to play next ahead of a queued album, Spotify given the new first, the old one
+passed over unheard and unshown, then given again and played in its turn; the choice standing beside the button
+that opened it, on the screen, going to another row's button and shut by the same one, by a drag or a wheel
+that turns the shelf; the demo shelf's queue in the order asked; and everything the walk held before. A probe
+at both sizes added that Escape and a scroll shut the choice, and that the keyboard alone opens it, reaches its
+two buttons and chooses, the focus going back to the button. The page's console had only the warning expected
+where a play emptied Spotify's queue. On the same build the walks from before passed again: the player after a
+page sits idle (50 checks at three sizes), a login that lapses (9), the signed-out shelf (29 at two sizes, now
+looking for both buttons under a tracklist's heading; the preload that refuses anything bound for Spotify noted
+no request) and the sign-in (27 for the header's account, 15 for a signed-in visitor, the pretend Spotify asked
+only for the visitor). The typecheck, the lint and the build (282 pages, that preload loaded 17 times over and
+noting no request) passed. Not run: Spotify itself. Whether a new play empties its queue is still not known
+(the page copes with both, and the stand-in was run both ways); that its player in the browser goes on with
+picks of its own is taken from the owner's report and from what its apps do, not from its reference, which says
+nothing of it; and how much is heard of a track passed over because another was put before it depends on a real
+connection, as it does for one taken out.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
