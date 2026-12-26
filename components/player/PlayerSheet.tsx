@@ -156,7 +156,7 @@ function Notice({ p, signIn, path }: { p: PlayerState; signIn: boolean; path: st
   const external = release && !release.uri.startsWith("demo:") ? release.externalUrl : null;
   return (
     <div className="sheet_notice" role="alert" data-ui>
-      <p>{error.code === "SIGNED_OUT" && !signIn ? "This shelf plays through Spotify, and no Spotify app is set up for this site yet." : error.message}</p>
+      <p>{error.message}</p>
       <div className="sheet_notice-actions">
         {error.code === "SIGNED_OUT" && signIn ? (
           <a href={SITE_API.login(path)}>

@@ -1131,6 +1131,20 @@ and the player's walk after a page sits idle (50 at three sizes) passed again, a
 development server took each change without an error. The typecheck, the lint and the build passed. Not run:
 Spotify itself.
 
+**The sheet's words for a site with no Spotify app, removed** (26 December 2026). The player's sheet had words of
+its own for a Spotify record pressed while no Spotify app is set up: "This shelf plays through Spotify, and no
+Spotify app is set up for this site yet." With no app nobody can log in, so every record is the stand-in's, and
+the history kept in the browser is read from that shelf: nothing could show those words, and they are gone. The
+sheet now always says what the player says; its **Log in to listen** still shows only when an app is set up
+(without one the sign-in answers 503). On the new build (the real `.env.local`, and the preload that refuses
+anything bound for Spotify, which noted no request), at 390×844 with touch, at 1440×900 and with reduced motion:
+signed out, the 29 checks passed again; against the pretend Spotify, a login that lapsed between two records (its
+cookie taken away) had the second record's start refused (401 `SIGNED_OUT`), and the sheet said "Your Spotify
+session has ended. Log in again to keep listening." with **Log in to listen**, back to the page (its sign-in
+address made, Spotify not asked), and **Open in Spotify** (9 checks); the player's walk after a page sits idle (50
+checks) passed again, asking the pretend Spotify only for the visitor. The development server took the change
+without an error. The typecheck, the lint and the build passed. Not run: Spotify itself.
+
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
 development server: their library was read, and for one of its albums Spotify accepted the command to play
