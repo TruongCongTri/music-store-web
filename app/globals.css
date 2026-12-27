@@ -3648,6 +3648,9 @@ span[data-button] {
   .sheet:not([data-pane="queue"]) .sheet_queue {
     opacity: 0;
     visibility: hidden;
+    /* Out of reach from the moment it goes, though it is seen to fade first: a press where it was is for the pane
+       that has come. */
+    pointer-events: none;
     transition-delay: 0s, var(--player-pane);
   }
 }
@@ -4614,8 +4617,6 @@ button.queue-row_main[aria-disabled="true"] {
   .dock-player,
   .dock-player_deck,
   .dock-player_key svg,
-  .sheet_now,
-  .sheet_queue,
   .sheet_frame,
   .sheet_lyrics,
   .sheet_backdrop canvas,
@@ -4635,6 +4636,12 @@ button.queue-row_main[aria-disabled="true"] {
   .button,
   [data-hover] {
     transition-duration: 0.01s;
+  }
+  /* The two panes of the player's sheet change places at once, with no transition at all: one cut to nothing would
+     still hold the pane that comes back a frame, and keep the one that goes, unseen, for the wait after its fade. */
+  .sheet_now,
+  .sheet_queue {
+    transition: none;
   }
   .button:is(:hover, :focus-visible, :active) :is(.button_rule, .button_mask) {
     animation: none;

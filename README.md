@@ -718,7 +718,9 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 - **Eject**: the lid opens, the disc leaves, the lid shuts; the sheet, if it is open, shuts 1.4 s after, and the
   plate goes 2.6 s after, once the player is back on it.
 - **In the sheet** (timed by `MOTION.player`). The CD player fades for a song's words, and for the queue on a
-  phone, in 0.35 s; the 3D one is as faint as the frame it stands in. The words move under the line being sung
+  phone, in 0.35 s; the 3D one is as faint as the frame it stands in. On a phone the pane that goes (the player,
+  or the queue) is seen through its fade but takes no press from the moment the other has its place: what is
+  pressed there is the pane that came. The words move under the line being sung
   in 0.6 s; nothing about a line changes but its colour, so no line shifts another. The light behind the player
   takes 38 s to go once round, and a new cover's colours come in over the old in 1.2 s; it is drawn small (48 by
   80) and stretched, and only while it moves. A pressed row of the queue is lit for 1.5 s: the plate rises under
@@ -731,8 +733,9 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
   buttons change at once, without the shudder; the wheel still steps the shelf, one disc at a time, without the
   glide. A shelf narrowed is simply the row that is left. The CD player simply has the new disc, or none:
   nothing flies, the sheet covers the page at once, and Eject shuts it and puts the plate away at once. In the
-  sheet the light behind the player stands still, a song's words step to the line being sung without sliding,
-  and a pressed row's plate is there and then is not, without rising or sinking.
+  sheet the player and the queue change places on a phone at once, the light behind the player stands still, a
+  song's words step to the line being sung without sliding, and a pressed row's plate is there and then is not,
+  without rising or sinking.
 
 ## Where things live
 
@@ -1467,7 +1470,7 @@ walk's own. It had moved the pretend phone to 9 s from the track's end; the page
 doing every 5 s, and where it first heard of that with under 5 s to go, the read made 5 s before the end was not
 made (`docs/api.md` now says so). Moved to 14 s, the new part passed three runs of three there. The queue's walk
 had one of its own as well: with reduced motion it pressed the sheet's timeline 0.3 s after the queue had given
-the player its place back, and the press went to the queue's list (see the end of this entry); it now waits until
+the player its place back, and the press went to the queue's list (a fault of the sheet's: the next entry); it now waits until
 the timeline is what a press reaches, and passed whole. The probe of the tab's title passed its 24 checks at the
 three settings: a release by its address, from the shelf, pushed on to, a song's album from the song, and the
 browser's Back and Forward, each named for the release and its artists ("Unknown" for a record with none); an
@@ -1485,9 +1488,40 @@ typecheck, the lint and the build (292 pages, that preload loaded 17 times over 
 run: Spotify itself and a second real device, so not how much of the next track a real phone plays before the
 pause lands, how soon Spotify's own player says it has gone on (on which hearing nothing of the next track in
 this tab depends), or what it does after a queue started by itself (the sheet says only what it may do); and the
-sign-in's walks, which nothing here touches. Seen on the way and left as it is, being none of this: on a phone,
-the pane of the sheet that has just gone (the queue, or the player) still takes presses for the 0.35 s its fade
-lasts, and with reduced motion, where no fade is seen, for as long.
+sign-in's walks, which nothing here touches. Seen on the way, being none of this, and mended after (the next
+entry): on a phone, the pane of the sheet that had just gone (the queue, or the player) still took presses for the
+0.35 s its fade lasts, and with reduced motion, where no fade is seen, for as long.
+
+**The sheet's pane that has gone takes no press** (27 December 2026, later). The fault the queue's walk had met
+(the entry above) was mended at the owner's word. On a phone the sheet's two panes share one place, the queue
+drawn over the player, and the one that went was hidden only when its fade was over. It was reproduced first, by a
+probe on the demo shelf that changes the pane and, from the moment the sheet names the new one, writes down every
+20 ms what a press on **Pause** would reach, and presses there at once. At 390×844 with touch, on the build of
+before, a row of the queue lay there for 0.36 to 0.38 s (three runs, one of them with reduced motion); the press,
+made about 20 ms after the change, went to that row, and its track came on in place of the one that was playing.
+The other way round, a row pressed just after the queue had come was reached, the queue being on top; but with
+reduced motion the queue was within reach only once the next frame had been drawn (84 ms on, in the probe): the
+0.01 s its fade was cut to was a transition of its `visibility` as well.
+
+Now the pane that goes is out of reach from the moment it goes, its fade as it was, and with reduced motion the
+two change places with no transition (`app/globals.css`; "Motion", above). On the new build the probe passed at
+390×844 with touch, with and without reduced motion, and at 1440×900, where both panes are in sight: **Pause**
+was what a press reached 5 ms after the change (3 ms with reduced motion), the press made about 20 ms after it
+paused the music on the track that was on, and a row of the queue took a press 5 ms after the queue had come.
+Read frame by frame through a change, the fade was as before (the pane that goes at about two thirds after
+0.13 s, and hidden 0.37 s after the change), with that pane out of reach from the first frame; with reduced
+motion both panes were as they end from the first frame. The three scenarios of the queue's walk that had met the
+fault passed pressed as they first were (0.3 s after the change, with reduced motion), and pressed 60 ms after it,
+with and without reduced motion (13 checks each time). The walks that change the sheet's pane passed again on that
+build: the queue's 217 checks at 390×844 with touch and with reduced motion, and nine of its scenarios (68 checks)
+at 1440×900 with and without reduced motion; the sheet's words, light, pressed row and pictures (116 checks at
+390×844, and for the first time with reduced motion too); and the devices' 249 at 390×844. The typecheck, the lint
+and the build (292 pages, the preload that refuses anything bound for Spotify loaded 17 times over and noting no
+request) passed. Not run: a real phone under a real thumb (the presses are Chrome's own touch events at a phone's
+size), Spotify itself, and the walks that never change the sheet's pane (the tab's title, a page left idle, the
+signed-out shelf, the sign-in's). Seen on the way and left as it is: with reduced motion the light behind the
+player still takes 0.35 s to go when the queue takes the player's place on a phone (its own rule outranks the one
+that cuts the sheet's fades short).
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
