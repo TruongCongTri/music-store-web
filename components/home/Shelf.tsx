@@ -183,7 +183,7 @@ export function Shelf() {
         </p>
         {target ? (
           <span className="shelf_actions">
-            {/* To play next or at the queue's end, as chosen; with nothing on, it plays. */}
+            {/* To play next or at the queue's end, as chosen; with nothing on, it starts the queue. */}
             <span data-pop>
               <button type="button" className="queue-button" {...choice.ask(target)} aria-label={`Add ${target.title} to the queue`} title="Add to queue">
                 <AddIcon />

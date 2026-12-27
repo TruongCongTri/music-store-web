@@ -20,7 +20,8 @@ import { Credit, DetailRow } from "./parts";
  * A release's tracks, set the way the page's head is: a heading over its credits, then a row to a track, from one
  * edge of the page to the other. A row plays the release from that track; the one that is playing is marked, and
  * a tap on it pauses. At a row's end its track can be added to the queue (to play next, or at the queue's end, as
- * chosen), and under the heading the whole release can, by one button for each (with nothing on, it plays). A
+ * chosen), and under the heading the whole release can, by one button for each (with nothing on, either starts
+ * the queue: its first track plays and the rest wait their turn). A
  * record of several discs names each over
  * its first track, a track with an advisory wears its mark, and one Spotify won't play is there to read and not
  * to press. A song's list is the song itself (and its single's other sides, when it came with them), with the

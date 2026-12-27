@@ -30,11 +30,12 @@ import { Tracklist } from "./Tracklist";
  */
 export function Detail({ release, next }: { release: Release; next: Release | null }) {
   const shop = useShop();
-  const { viewRef, revealed, list, lead } = shop;
+  const { viewRef, revealed, list, lead, mine } = shop;
   const p = usePlayer();
   const root = useRef<HTMLElement>(null);
   const hero = useRef<HTMLElement>(null);
   const end = useRef<ScrollNextHandle>(null);
+  const titleRef = useRef<HTMLTitleElement>(null);
 
   useGSAP(
     () => {
@@ -70,17 +71,26 @@ export function Detail({ release, next }: { release: Release; next: Release | nu
     };
   }, [viewRef]);
 
-  // A release from the visitor's own library is one the server never saw: its page gets its name here. (The
-  // shop's own releases are named by their pages' metadata, in the same words.)
+  // A release from the visitor's own library is one the server never saw, and its page's own title says no more
+  // than "Album": it is named here, in the words the shop's own releases are named in by their pages' metadata.
+  // A browser reads the first <title> of a page. React puts this one in the head before any other, and takes it
+  // out with this release; Next.js puts the page's own there the same way, in its own time and often after this
+  // one, so this one is kept the first.
   const named = `${release.title} — ${artistNames(release.artists) || "Unknown"} — ${SITE.name}`;
-  useEffect(() => {
-    const before = document.title;
-    if (before === named) return;
-    document.title = named;
-    return () => {
-      if (document.title === named) document.title = before;
+  useLayoutEffect(() => {
+    const title = titleRef.current;
+    if (!title) return;
+    const first = () => {
+      // Taken out of the page, it stays out.
+      if (!title.isConnected) return;
+      const now = document.head.querySelector("title");
+      if (now !== title) document.head.insertBefore(title, now);
     };
-  }, [named]);
+    first();
+    const watch = new MutationObserver(first);
+    watch.observe(document.head, { childList: true });
+    return () => watch.disconnect();
+  }, [mine]);
 
   const here = p.release?.id === release.id;
   const going = here && (p.status === "playing" || p.status === "loading");
@@ -90,6 +100,7 @@ export function Detail({ release, next }: { release: Release; next: Release | nu
 
   return (
     <article className="release" ref={root}>
+      {mine ? <title ref={titleRef}>{named}</title> : null}
       {/* `data-solo`: no singer to show under it, so its buttons stay on it at every width. */}
       <header className="release-hero" ref={hero} data-solo={release.artists.length ? undefined : ""}>
         <div className="release-hero_bar eyebrow">

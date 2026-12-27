@@ -7,6 +7,10 @@ import type { RepeatMode } from "./types";
  * tracks play in their order, or shuffled. What the visitor queues plays first, a track at a time, and the
  * context then takes up where it was left. At the context's end "next" has nowhere to go, unless all of it
  * repeats; one track repeats only when it has played to its own end, never when it is skipped.
+ *
+ * Two things end the order with the queue. Nothing may have been asked for at all: a press to queue, with nothing
+ * on, starts the queue by itself, and there is then no context (`unload`). And the visitor may have said that the
+ * rest of the context is not to be played: `advance` and `canAdvance` are then told so (`through` false).
  */
 
 /** A place in the order: a release, and which of its tracks (from 0). */
@@ -123,33 +127,39 @@ export class Sequence {
     this.at = Math.max(0, this.order.indexOf(index));
   }
 
-  /** Nothing is loaded and nothing queued; shuffle and repeat stay as they were set. */
-  reset() {
+  /** Nothing is asked for any more: what is queued is all there is to come. What was queued stays queued. */
+  unload() {
     this.context = null;
     this.order = [];
     this.at = 0;
-    this.queued.clear();
     this.aside = null;
   }
 
-  /** True when "next" has somewhere to go. */
-  get canAdvance(): boolean {
+  /** Nothing is loaded and nothing queued; shuffle and repeat stay as they were set. */
+  reset() {
+    this.unload();
+    this.queued.clear();
+  }
+
+  /** True when "next" has somewhere to go. `through`: the queue over, the context goes on. */
+  canAdvance(through = true): boolean {
     if (this.queued.list.length) return true;
-    return this.context !== null && (this.at + 1 < this.order.length || (this.repeat === "all" && this.order.length > 0));
+    return through && this.context !== null && (this.at + 1 < this.order.length || (this.repeat === "all" && this.order.length > 0));
   }
 
   /**
    * Moves on, and says to what; null at the end. `ended`: the track played to its end by itself (a track that
-   * repeats plays again), where a press of "next" always moves on.
+   * repeats plays again), where a press of "next" always moves on. `through`: the queue over, the context goes on;
+   * otherwise the order ends with the queue.
    */
-  advance(ended: boolean): Step | null {
+  advance(ended: boolean, through = true): Step | null {
     if (ended && this.repeat === "one") return this.current;
     const next = this.queued.shift();
     if (next) {
       this.aside = next;
       return next;
     }
-    if (!this.context || !this.order.length) return null;
+    if (!through || !this.context || !this.order.length) return null;
     if (this.at + 1 < this.order.length) this.at += 1;
     else if (this.repeat === "all") this.at = 0;
     else return null;
@@ -159,8 +169,9 @@ export class Sequence {
 
   /** Moves back, and says to what; null when there is nothing before (the track then starts again). */
   back(): Step | null {
-    // From a queued track: to the track the context was left at.
+    // From a queued track: to the track the context was left at. With no context there is nothing before it.
     if (this.aside) {
+      if (!this.context) return null;
       this.aside = null;
       return this.current;
     }

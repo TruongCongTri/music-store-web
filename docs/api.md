@@ -382,7 +382,11 @@ uses:
   them automatically."
 - **Not there at all**: nothing turns smart shuffle on or off (`smart_shuffle` is only read), and nothing in
   the player saves the track that is on (that is the library's, `PUT /me/library`, under a scope the site
-  doesn't ask for, `user-library-modify`).
+  doesn't ask for, `user-library-modify`). Nor does anything stop the player after a track or once what it was
+  given is over, or turn its autoplay on or off: the SDK's reference and the page for `PUT /me/player/play`
+  (whose body takes `context_uri`, `uris`, `offset` and `position_ms`, and nothing else) were read again for
+  that the same day, and neither says what the player does when what it was given is over. So where the
+  visitor wants nothing played after the queue, the page stops the player itself ("Playing", below).
 
 What the site does with each of these is under "Playing"; what it leaves alone, and why, under "What of
 Spotify's player the site doesn't use" there.
@@ -680,7 +684,8 @@ whatever the browser asked for.
 2. The visitor presses play. Inside that tap the player is unlocked (browsers start sound only from a gesture).
 3. When the player is ready it has a device id. The page sends `PUT /api/player/play` with it: an album as
    `contextUri` and the track's place, a song as `uris` (the song, and after it the other tracks of its single
-   that Spotify plays, when it came with them).
+   that Spotify plays, when it came with them). The first track of a queue started with nothing on goes as
+   `uris` too, alone, whatever release it is of (below).
 4. From then on the SDK reports what is playing, and the page follows: the plate of what is playing, the
    sheet's timeline, the CD player's little screen, the turning disc. Pause, seek and volume go to the SDK
    directly, and so do on and back (`nextTrack`, `previousTrack`; back, past a track's first three seconds, is a
@@ -729,7 +734,48 @@ each with the device's id:
   turn. The visitor's other Spotify apps therefore see only that one track of the queue,
   and with the tab shut the rest of it doesn't play. The release of each queued track is remembered (the last
   400), so that when one comes on its title, its cover and the disc that goes into the CD player are the right
-  ones. With nothing on, queueing plays.
+  ones. With nothing on, a press to queue starts the queue (next).
+- **A queue started with nothing on** (since 27 December 2026). Until then such a press played the release, as
+  **Play** does: an album queued first became what was played from, listed under "Next from …" with nothing
+  under "Next in queue", while the next album queued was listed there whole (the owner's report of that day).
+  Now the press's first track comes on by itself: `PUT /api/player/play` is sent that one track's address
+  (`uris`, a list of one), not the album's, so Spotify plays from nothing. The rest of the press is the queue,
+  listed under the release's name and given to Spotify a track at a time as above, and a word says so ("The
+  first of 5 tracks plays now; the rest are queued."). The sheet says "Playing from the queue", and has no "Next
+  from …": after the queue Spotify stops, or goes on with picks of its own where the visitor's Autoplay is on
+  ("After the queue: Then Spotify’s own picks, if its Autoplay is on."). Set to repeat everything, Spotify
+  would go round the one track it was given: there is nothing to go round, so the page stops it after the
+  queue (next). **Play**, and a press on a track's row, still play the release from that track: that is then
+  what is played from.
+- **What comes after the queue can be switched off** (since 27 December 2026). In the sheet, the heading of
+  what follows the queue ("Next from …", or "After the queue") has a switch: **Don’t play**, and once pressed
+  **Play these**. It is the visitor's for every record, kept in their browser (`localStorage`,
+  `my-collection:go-on`; on until they say otherwise, and read when the tab opens). Switched off, the queue
+  still plays, then the music stops: the rest of the album stays listed, dimmed, over "Not played: the music
+  stops when the queue is over." (a row of it can still be gone to), and **Next** has nowhere to go once the
+  queue is empty. Spotify can't be told any of this ("Read on 27 December 2026", above), so the page stops its
+  player itself (`halt` in `lib/player/store.ts`):
+  - **The sound goes** 0.25 s before the last track ends (the SDK's `setVolume(0)`). When the player then says
+    it has gone on by itself (to another track that nobody asked for, or to the start of the same one, within
+    3 s of the end of the one that was on), it is paused there, unheard (the SDK's `pause`), and the sound is
+    put back. The track that was on stays the one that is shown, over and at its start; what the paused player
+    says for the next 2 s is not shown; a word says why ("Stopped here: what comes after the queue is switched
+    off."); and **Play** starts that track again.
+  - **A track queued in another of the visitor's apps plays first**, where the page knows of it. So for as long
+    as the music is to stop after the queue, Spotify's list is read whether the sheet is open or not: as each
+    track comes on, and once more 5 s before its end. A track queued later than that is not known of, and is
+    stopped as it comes on. That last read is not made where the page first hears with under 5 s to go that a
+    track is ending (it was moved about in, here or on the device that is followed, which the page asks only
+    every 5 s). Nor can such a track be told from Spotify's own picks where no more of an album is
+    to come ("What is to come", below: after a song, an album's last track, or in a queue started by itself):
+    there it is stopped like a pick.
+  - **On a device the page follows** the sound isn't the page's to turn off, and the page learns of the next
+    track only by asking (0.6 s after the last should have ended): the pause (`PUT /api/player/pause`) lands
+    after that, so the start of the next track is heard there.
+  - **A skip made in another app** within the last 3 s of a track is taken for that track's own end, and what
+    it went to is stopped. Earlier than that it is a press like any other, and what it goes to plays.
+  - **Repeat** of one track still repeats it, and the line under the dimmed rest says so ("Not played: this
+    track repeats."). Repeating everything has nothing to go on with while the switch is off.
 - **A track taken out that Spotify already has** (the queue's first, one queued in another of the visitor's
   Spotify apps, or what Spotify was given before **Eject**) is passed over when it comes on. The sound goes (the
   SDK's `setVolume(0)`, from 0.25 s before the end of the track before it when the SDK names it as next), the
@@ -739,15 +785,17 @@ each with the device's id:
 - **What is to come** (`GET /api/player/queue`) is read when the sheet opens, when another track comes on, and
   0.7 s after a track is queued or shuffle is changed, while the sheet, which lists it, is open. Open or not, it
   is also read, to check, when anything but the queue's first comes on while Spotify holds a track of the queue
-  (the track a new play asked for, or one Spotify went on to by itself). Spotify's list draws no line between
-  what was queued and the rest: the page finds where the rest of the album begins (its tracks after the one it is
-  at, up to four in a row), or, while shuffled, the first of the album's tracks after what the page put there
-  (what leads the list and is none of the album's counts as queued only if some of the album comes after it). A
-  list that starts over part-way is cut there. What stands before that point was queued: what Spotify was given,
-  and what another of the visitor's apps queued, listed as it will play, with a cross. With nothing of an album
-  to come (a song, or an album's last track), the page can't tell where the queue ends: only what it put there
-  counts as queued, and the rest is Spotify's own picks. The sheet lists none of those, nor anything else of
-  Spotify's list that isn't of the album: under what is to come it says "Then Spotify's own picks.".
+  (the track a new play asked for, or one Spotify went on to by itself); and, where the music is to stop after
+  the queue (above), at those same moments and once more 5 s before a track's end. Spotify's list draws no line
+  between what was queued and the rest: the page finds where the rest of the album begins (its tracks after the
+  one it is at, up to four in a row), or, while shuffled, the first of the album's tracks after what the page
+  put there (what leads the list and is none of the album's counts as queued only if some of the album comes
+  after it). A list that starts over part-way is cut there. What stands before that point was queued: what
+  Spotify was given, and what another of the visitor's apps queued, listed as it will play, with a cross. With
+  nothing of an album to come (a song, an album's last track, or a queue started by itself), the page can't
+  tell where the queue ends: only what it put there counts as queued, and the rest is Spotify's own picks. The
+  sheet lists none of those, nor anything else of Spotify's list that isn't of the album: under what is to come
+  it says "Then Spotify's own picks.".
 - **A check** counts what Spotify was given (the queue's first, and what was taken out) against the queued part
   of its list, or the whole list where that can't be told, each track listed answering for one copy given. When
   one is missing from two reads in a row, made at least 1.4 s after it was given or taken out, what was taken out
@@ -769,10 +817,13 @@ each with the device's id:
 Spotify's tracks and the stand-in's each have an order of their own and cannot share a queue. The stand-in's
 (`lib/player/sequence.ts`) is kept in the page and goes by the same rules: what is queued plays first and the
 album then goes on from where it was, shuffle and repeat work as above, and any row, queued or not, goes
-straight to its track. **Eject** (the plate's cross, or the sheet's foot) puts the page's player away and drops
-the queue. The stand-in's music stops. Spotify's player is paused and nothing more is asked of it. The one track
-it was given stays in its queue, since nothing empties one: it is passed over if it comes on in this tab, and
-plays if the visitor goes on in another of their apps.
+straight to its track. With nothing on, a press to queue starts its queue too (an album of the shop's shelf,
+which comes without its tracks, is read first: `GET /api/albums/{id}`), and after that queue the music stops.
+The switch holds back the rest of what is played from here as well: the synthesiser simply isn't given the
+next track, and a word says so where there was one to give. **Eject** (the plate's cross, or the sheet's foot)
+puts the page's player away and drops the queue. The stand-in's music stops. Spotify's player is paused and
+nothing more is asked of it. The one track it was given stays in its queue, since nothing empties one: it is
+passed over if it comes on in this tab, and plays if the visitor goes on in another of their apps.
 
 ### On another device
 

@@ -510,16 +510,17 @@ export class SpotifyEngine implements Engine {
     void this.player?.activateElement().catch(() => undefined);
   }
 
-  async play({ release, index, positionMs }: PlayOrder) {
+  async play({ release, index, positionMs, alone }: PlayOrder) {
     const track = release.tracks[index];
     if (!track) return;
     // Whatever was being asked of where the music is, this comes after it.
     this.asks++;
     this.tell();
     // An album plays as itself, from this track. A song plays by its own address, and a single's other sides
-    // (those Spotify will play) after it.
+    // (those Spotify will play) after it. A track that came on from the queue, with nothing asked for to play
+    // from, plays by its own address alone: the queue's next is what follows it.
     const sides = release.tracks.slice(index).filter((t, i) => i === 0 || t.playable);
-    const what = release.kind === "album" ? { contextUri: release.uri, offset: index } : { uris: sides.map((t) => t.uri) };
+    const what = alone ? { uris: [track.uri] } : release.kind === "album" ? { contextUri: release.uri, offset: index } : { uris: sides.map((t) => t.uri) };
     let retried = false;
     for (;;) {
       // On the device that is followed, when one is; here otherwise.

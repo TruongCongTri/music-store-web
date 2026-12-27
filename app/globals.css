@@ -4123,12 +4123,22 @@ h3.sheet_list-head,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sheet_list-clear {
+.sheet_list-clear,
+.sheet_list-switch {
   flex: none;
   margin-block: -0.5rem;
   padding: 0.5rem 0 0.5rem 1rem;
   color: var(--color-grey);
   cursor: pointer;
+}
+/* Whether what comes after the queue is played: either of its words takes the same room, so the heading holds still. */
+.sheet_list-switch {
+  min-width: 11.5em;
+  text-align: right;
+}
+/* Switched off, the rest stays where it was, and is seen not to be played. */
+.sheet_list ol[data-off] {
+  opacity: 0.4;
 }
 .sheet_list-empty {
   padding: 0.9rem 0.5rem 0.25rem;

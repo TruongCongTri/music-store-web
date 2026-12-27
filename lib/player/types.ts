@@ -132,6 +132,8 @@ export interface PlayOrder {
   release: Release;
   index: number;
   positionMs: number;
+  /** That track and no more of its release: it came on from the queue, with nothing asked for to play from. */
+  alone?: boolean;
 }
 
 export interface Engine {

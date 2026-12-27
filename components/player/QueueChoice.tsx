@@ -11,12 +11,13 @@ const EDGE = 8;
 
 /**
  * Where in the queue a press of a way to queue puts what it is for (a release, or one of its tracks): to play next,
- * straight after the track that is on, or at the queue's end. With nothing on there is nothing to choose: it plays,
- * at once. One choice serves every button that asks for it (a tracklist's rows share one): `ask` gives a button its
- * part, and `menu` is the choice, to be drawn once beside them (not inside what the page's own motion hides). It is
- * the browser's own popover, so it stands over everything and goes with Escape; it opens beside the button pressed
- * (under it or, short of room, over it). It goes as soon as a press begins anywhere else (the browser would wait for
- * a click, which a drag across the shelf never makes), and once the page, or the shelf, moves.
+ * straight after the track that is on, or at the queue's end. With nothing on there is nothing to choose: it starts
+ * the queue, and its first track plays at once. One choice serves every button that asks for it (a tracklist's rows
+ * share one): `ask` gives a button its part, and `menu` is the choice, to be drawn once beside them (not inside what
+ * the page's own motion hides). It is the browser's own popover, so it stands over everything and goes with Escape;
+ * it opens beside the button pressed (under it or, short of room, over it). It goes as soon as a press begins
+ * anywhere else (the browser would wait for a click, which a drag across the shelf never makes), and once the page,
+ * or the shelf, moves.
  */
 export function useQueueChoice() {
   const p = usePlayer();
@@ -38,7 +39,7 @@ export function useQueueChoice() {
 
   /**
    * A button's part: with something on, it opens the choice for what it is for (pressed again, it shuts it); with
-   * nothing on, that plays.
+   * nothing on, that starts the queue.
    */
   const ask = (release: Release, index?: number) =>
     p.release
