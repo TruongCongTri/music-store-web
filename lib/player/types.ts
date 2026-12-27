@@ -20,7 +20,7 @@ export interface PlayerDevice extends DeviceInfo {
  */
 export type Refusal = "back" | "seek" | "shuffle" | "repeat-all" | "repeat-one";
 
-/** What happens when what was asked for runs out: nothing, it starts again (`all`), or the track that is on plays again (`one`). */
+/** What repeats: nothing; everything (`all`: what has played comes round again when the queue runs out); or the track that is on (`one`). */
 export type RepeatMode = "off" | "all" | "one";
 
 /** A track that is to come, as the player lists it. */
@@ -37,9 +37,11 @@ export interface UpNext {
   group?: { key: string; title: string; artists: string };
   /** Its place on its disc, where the release it was queued from is known. */
   number?: number;
+  /** Queued in another of the visitor's Spotify apps, not here: it plays in its turn, and can't be gone straight to. */
+  elsewhere?: true;
 }
 
-/** The order of play, as an engine that keeps it itself (Spotify's) says it stands. */
+/** What Spotify's player says of the order of play: how it is set, and what it will go on to by itself. */
 export interface EngineOrder {
   shuffle: boolean;
   repeat: RepeatMode;
@@ -73,6 +75,11 @@ export interface EngineSnapshot {
   /** The track that is playing, as the engine names it. */
   uri: string | null;
   /**
+   * Spotify's own name for this playing of the track, where its player gives one: another when the same track begins
+   * anew. Left out by an engine that has none (the synthesiser, and another device that is followed).
+   */
+  playId?: string;
+  /**
    * What the engine itself knows of the track (Spotify's player may go on to tracks the shelf doesn't carry).
    * `kind`: it is no track but a podcast's episode, or an advertisement.
    */
@@ -82,7 +89,7 @@ export interface EngineSnapshot {
    * nothing (tracks asked for on their own), and left out by an engine that plays only what it is given.
    */
   contextUri?: string | null;
-  /** Said by an engine that keeps the order of play itself; the player keeps it for the other (./sequence.ts). */
+  /** Said by Spotify's player, which has a queue and settings of its own; the order of play is kept here (./sequence.ts). */
   order?: EngineOrder;
 }
 
@@ -127,13 +134,11 @@ export interface EngineEvents {
   onOutput(output: EngineOutput): void;
 }
 
-/** What to play: a release, the track of it to start at (from 0), and where in that track. */
+/** What to play: one track of a release (from 0), by itself, and from where in it. What follows it is the queue's to say. */
 export interface PlayOrder {
   release: Release;
   index: number;
   positionMs: number;
-  /** That track and no more of its release: it came on from the queue, with nothing asked for to play from. */
-  alone?: boolean;
 }
 
 export interface Engine {

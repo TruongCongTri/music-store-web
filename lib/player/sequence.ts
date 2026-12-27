@@ -2,15 +2,16 @@ import type { Release } from "@/lib/music/types";
 import type { RepeatMode } from "./types";
 
 /*
- * The order of play, kept here for the engine that plays one track at a time (the synthesiser); Spotify keeps its
- * own. It goes by Spotify's rules. What was asked for, a release from one of its tracks, is the context: its
- * tracks play in their order, or shuffled. What the visitor queues plays first, a track at a time, and the
- * context then takes up where it was left. At the context's end "next" has nowhere to go, unless all of it
- * repeats; one track repeats only when it has played to its own end, never when it is skipped.
+ * The order of play, kept here for both engines: one queue. A press of Play puts a track on and queues the tracks
+ * that follow it on its release, to play next; a press to queue adds to the queue (at its end, or to play next);
+ * whatever was queued before stays, behind. So what is listed as to come is all that will play, in that order, and
+ * any of it can be taken out. Each track is asked of its engine by itself (lib/player/store.ts): the synthesiser
+ * is given the next when one ends, and Spotify is handed it a little ahead.
  *
- * Two things end the order with the queue. Nothing may have been asked for at all: a press to queue, with nothing
- * on, starts the queue by itself, and there is then no context (`unload`). And the visitor may have said that the
- * rest of the context is not to be played: `advance` and `canAdvance` are then told so (`through` false).
+ * Shuffle puts an album's tracks in a random order where they stand in the queue: what one press queued stays
+ * together, and a track queued by itself stays where it was put. With everything set to repeat, what has played
+ * since a press of Play comes round again when the queue runs out; one track repeats only when it has played to its
+ * own end, never when it is skipped. Back is to what was on before.
  */
 
 /** A place in the order: a release, and which of its tracks (from 0). */
@@ -20,69 +21,26 @@ export interface Step {
 }
 
 /**
- * A track in a list of what is to come: `key` is its own, since a track may be queued twice. A queued one has the
- * `group` of the press that queued it (an album's tracks, queued together, are one group).
+ * A track in the order: `key` is its own, since a track may be queued twice, and `group` the press that queued it
+ * (an album's tracks, queued together, are one group: they are listed together and can be taken out together).
  */
 export interface Slot extends Step {
   key: string;
-  group?: string;
+  group: string;
+  /** Its turn among what its press queued: the order they go back to when shuffle is switched off. */
+  no: number;
+  /** A press of Play brought it, with the rest of its release: the same release, played again, takes its place. */
+  rest?: true;
+  /** Queued again, everything being set to repeat, for a round that hasn't begun: gone if that is switched off first. */
+  again?: true;
 }
 
-/** As many of a list as the player's sheet is given to draw. */
-export const LISTED = 60;
+/** How many of the tracks that were on are kept to go back to. */
+const PAST_AT_MOST = 50;
+/** How many tracks a round may come to, to be brought round again. */
+const ROUND_AT_MOST = 500;
 
 let serial = 0;
-
-/**
- * What the visitor queued, in order: it plays before the rest of what was asked for. Each press's tracks stay
- * together as a group, which can be taken out whole. The synthesiser's order keeps one (below); so does the player
- * for Spotify's tracks, which it hands to Spotify one at a time (lib/player/store.ts).
- */
-export class Queued {
-  private slots: Slot[] = [];
-
-  get list(): readonly Slot[] {
-    return this.slots;
-  }
-
-  /** Adds tracks of a release as one press's: at the end, or (`next`) first, to play next. Says what was added. */
-  add(release: Release, indices: readonly number[], next = false): Slot[] {
-    const group = `g${++serial}`;
-    const added = indices.map((index) => ({ key: `q${++serial}`, group, release, index }));
-    this.slots = next ? [...added, ...this.slots] : [...this.slots, ...added];
-    return added;
-  }
-
-  /** Takes out a track, or all of a press's tracks (`key` is then the press's); says what was taken out. */
-  remove(key: string): Slot[] {
-    const gone = this.slots.filter((s) => s.key === key || s.group === key);
-    if (gone.length) this.slots = this.slots.filter((s) => !gone.includes(s));
-    return gone;
-  }
-
-  /** Takes everything out; says what was. */
-  clear(): Slot[] {
-    const gone = this.slots;
-    this.slots = [];
-    return gone;
-  }
-
-  /** The first, which comes on: it leaves the queue. */
-  shift(): Slot | undefined {
-    const [first, ...rest] = this.slots;
-    this.slots = rest;
-    return first;
-  }
-
-  /** Goes straight to a queued track: it, and what was queued ahead of it, leave the queue. */
-  take(key: string): Slot | null {
-    const at = this.slots.findIndex((s) => s.key === key);
-    if (at < 0) return null;
-    const slot = this.slots[at];
-    this.slots = this.slots.slice(at + 1);
-    return slot;
-  }
-}
 
 function shuffled<T>(list: readonly T[]): T[] {
   const out = [...list];
@@ -93,144 +51,202 @@ function shuffled<T>(list: readonly T[]): T[] {
   return out;
 }
 
-/** The tracks of a release that play, by their place in it; `keep` is one of them whatever is said of it. */
-const playable = (release: Release, keep: number) => release.tracks.map((_, i) => i).filter((i) => i === keep || release.tracks[i].playable);
+/** Each run of tracks that one press queued, changed by `change`; the runs stay where they stand. */
+function byRuns(slots: readonly Slot[], change: (run: Slot[]) => Slot[]): Slot[] {
+  const out: Slot[] = [];
+  for (let from = 0; from < slots.length; ) {
+    let to = from + 1;
+    while (to < slots.length && slots[to].group === slots[from].group) to++;
+    out.push(...change(slots.slice(from, to)));
+    from = to;
+  }
+  return out;
+}
+
+/** Two places in the order are the same track. */
+const same = (a: Step, b: Step) => a.release.tracks[a.index]?.uri === b.release.tracks[b.index]?.uri;
 
 export class Sequence {
   shuffle = false;
   repeat: RepeatMode = "off";
-  /** What was asked for, its tracks in the order they come, and which of them the context is at. */
-  private context: Release | null = null;
-  private order: number[] = [];
-  private at = 0;
-  private readonly queued = new Queued();
-  /** The queued track that is on, while one is: the context waits where it was. */
-  private aside: Slot | null = null;
-
-  /** What was asked for; null when nothing is loaded. */
-  get from(): Release | null {
-    return this.context;
-  }
-
   /** The track that is on. */
-  get current(): Step | null {
-    if (this.aside) return this.aside;
-    return this.context && this.order.length ? { release: this.context, index: this.order[this.at] } : null;
+  private now: Slot | null = null;
+  /** What is to come, in the order it will play. */
+  private slots: Slot[] = [];
+  /** What was on before, the oldest first: where Back goes. */
+  private past: Slot[] = [];
+  /** What has come on since a press of Play (or since the queue was started from nothing): what comes round again. */
+  private round: Slot[] = [];
+
+  /** The track that is on; null when nothing is loaded. */
+  get current(): Slot | null {
+    return this.now;
   }
 
-  /** A new context: this release, from this track. What was queued stays queued. */
-  load(release: Release, index: number) {
-    const natural = playable(release, index);
-    this.context = release;
-    this.aside = null;
-    this.order = this.shuffle ? [index, ...shuffled(natural.filter((i) => i !== index))] : natural;
-    this.at = Math.max(0, this.order.indexOf(index));
+  /** What is to come, in the order it will play. */
+  get queue(): readonly Slot[] {
+    return this.slots;
   }
 
-  /** Nothing is asked for any more: what is queued is all there is to come. What was queued stays queued. */
-  unload() {
-    this.context = null;
-    this.order = [];
-    this.at = 0;
-    this.aside = null;
+  /** Something was on before the track that is. */
+  get canBack(): boolean {
+    return this.past.length > 0;
   }
 
   /** Nothing is loaded and nothing queued; shuffle and repeat stay as they were set. */
   reset() {
-    this.unload();
-    this.queued.clear();
+    this.now = null;
+    this.slots = [];
+    this.past = [];
+    this.round = [];
   }
 
-  /** True when "next" has somewhere to go. `through`: the queue over, the context goes on. */
-  canAdvance(through = true): boolean {
-    if (this.queued.list.length) return true;
-    return through && this.context !== null && (this.at + 1 < this.order.length || (this.repeat === "all" && this.order.length > 0));
+  /** One press's tracks, in the order given. */
+  private make(release: Release, indices: readonly number[], rest = false): Slot[] {
+    const group = `g${++serial}`;
+    return indices.map((index) => ({ key: `q${++serial}`, group, no: ++serial, release, index, ...(rest ? { rest: true as const } : {}) }));
   }
 
   /**
-   * Moves on, and says to what; null at the end. `ended`: the track played to its end by itself (a track that
-   * repeats plays again), where a press of "next" always moves on. `through`: the queue over, the context goes on;
-   * otherwise the order ends with the queue.
+   * A press of Play: this track comes on, and the tracks that follow it on its release are queued to play next,
+   * ahead of whatever was queued. With shuffle on, all its other tracks are, in a random order; with everything set
+   * to repeat, those before it follow those after. What an earlier press of Play queued of the same release goes:
+   * it is asked for anew. Says what comes on, and what was queued behind it.
    */
-  advance(ended: boolean, through = true): Step | null {
-    if (ended && this.repeat === "one") return this.current;
-    const next = this.queued.shift();
-    if (next) {
-      this.aside = next;
-      return next;
-    }
-    if (!through || !this.context || !this.order.length) return null;
-    if (this.at + 1 < this.order.length) this.at += 1;
-    else if (this.repeat === "all") this.at = 0;
-    else return null;
-    this.aside = null;
-    return this.current;
+  play(release: Release, index: number): { first: Slot; queued: Slot[] } {
+    const others = release.tracks.map((_, i) => i).filter((i) => i !== index && release.tracks[i].playable);
+    const after = others.filter((i) => i > index);
+    const wanted = this.shuffle ? others : this.repeat === "all" ? [...after, ...others.filter((i) => i < index)] : after;
+    const [first, ...made] = this.make(release, [index, ...wanted], true);
+    const queued = this.shuffle ? shuffled(made) : made;
+    this.slots = [...queued, ...this.slots.filter((s) => !(s.rest && s.release.id === release.id))];
+    this.round = [];
+    this.turnTo(first);
+    return { first, queued };
   }
 
-  /** Moves back, and says to what; null when there is nothing before (the track then starts again). */
-  back(): Step | null {
-    // From a queued track: to the track the context was left at. With no context there is nothing before it.
-    if (this.aside) {
-      if (!this.context) return null;
-      this.aside = null;
-      return this.current;
-    }
-    if (!this.context || !this.order.length) return null;
-    if (this.at > 0) this.at -= 1;
-    else if (this.repeat === "all") this.at = this.order.length - 1;
-    else return null;
-    return this.current;
+  /**
+   * The queue started from nothing (a press to queue, with nothing on): the first of these tracks comes on, and the
+   * others are queued behind it, ahead of whatever was still queued. Says what comes on, and what was queued.
+   */
+  begin(release: Release, indices: readonly number[]): { first: Slot; queued: Slot[] } | null {
+    const [first, ...queued] = this.add(release, indices, true);
+    if (!first) return null;
+    this.slots = this.slots.filter((s) => s !== first);
+    this.round = [];
+    this.turnTo(first);
+    return { first, queued };
   }
 
-  /** Shuffles what is left of the context round the track it is at, or puts it back in its own order. */
-  setShuffle(on: boolean) {
-    this.shuffle = on;
-    if (!this.context || !this.order.length) return;
-    const now = this.order[this.at];
-    const natural = playable(this.context, now);
-    this.order = on ? [now, ...shuffled(natural.filter((i) => i !== now))] : natural;
-    this.at = Math.max(0, this.order.indexOf(now));
+  /** Adds tracks of a release as one press's: at the queue's end, or (`next`) first, to play next. Says what was added. */
+  add(release: Release, indices: readonly number[], next = false): Slot[] {
+    const made = this.make(release, indices);
+    const added = this.shuffle ? shuffled(made) : made;
+    this.slots = next ? [...added, ...this.slots] : [...this.slots, ...added];
+    return added;
   }
 
-  /** Adds tracks of a release to the queue, as one press's: at its end, or (`next`) to play next. */
-  enqueue(release: Release, indices: readonly number[], next = false) {
-    this.queued.add(release, indices, next);
+  /**
+   * On to the queue's first, which leaves the queue: says what comes on, or null when nothing is queued. `ended`:
+   * the track played to its own end, where one that is set to repeat plays again.
+   */
+  advance(ended = false): Slot | null {
+    if (ended && this.repeat === "one" && this.now) return this.now;
+    const [next, ...rest] = this.slots;
+    if (!next) return null;
+    this.slots = rest;
+    this.turnTo(next);
+    return next;
   }
 
-  /** Takes a track out of the queue, or all of a press's tracks. */
-  remove(key: string) {
-    this.queued.remove(key);
+  /** Back to what was on before: the track that is on goes back to the queue's head. Null when nothing was before it. */
+  back(): Slot | null {
+    const before = this.past.at(-1);
+    if (!before) return null;
+    this.past = this.past.slice(0, -1);
+    if (this.now) this.slots = [this.now, ...this.slots];
+    this.now = before;
+    return before;
   }
 
-  clear() {
-    this.queued.clear();
-  }
-
-  /** Goes straight to a queued track: what was queued ahead of it is passed over, as Spotify passes over it. */
-  take(key: string): Step | null {
-    const slot = this.queued.take(key);
-    if (slot) this.aside = slot;
+  /** Goes straight to a queued track: it, and what was queued ahead of it, leave the queue. */
+  take(key: string): Slot | null {
+    const at = this.slots.findIndex((s) => s.key === key);
+    if (at < 0) return null;
+    const slot = this.slots[at];
+    this.slots = this.slots.slice(at + 1);
+    this.turnTo(slot);
     return slot;
   }
 
-  /** Goes straight to one of the context's tracks that is still to come. The queue stays. */
-  jump(index: number): Step | null {
-    const at = this.order.indexOf(index);
-    if (!this.context || at < 0) return null;
-    this.at = at;
-    this.aside = null;
-    return this.current;
+  /**
+   * Takes a track out of the queue, or all of a press's tracks (`key` is then the press's); says what was taken
+   * out. What is taken out does not come round again either.
+   */
+  remove(key: string): Slot[] {
+    const gone = this.slots.filter((s) => s.key === key || s.group === key);
+    if (!gone.length) return gone;
+    this.slots = this.slots.filter((s) => !gone.includes(s));
+    this.round = this.round.filter((r) => (this.now !== null && same(r, this.now)) || !gone.some((g) => same(g, r)));
+    return gone;
   }
 
-  /** What the visitor queued, in order. */
-  get queue(): readonly Slot[] {
-    return this.queued.list;
+  /**
+   * What presses of Play brought with them (the rest of their releases) goes from the queue: something else has
+   * taken their place. What was queued by itself stays.
+   */
+  dropRest() {
+    this.slots = this.slots.filter((s) => !s.rest);
+    this.round = this.now ? [this.now] : [];
   }
 
-  /** The rest of the context, in the order it will play (keyed by each track's place in its release). */
-  get rest(): Slot[] {
-    const context = this.context;
-    if (!context) return [];
-    return this.order.slice(this.at + 1, this.at + 1 + LISTED).map((index) => ({ key: `c${index}`, release: context, index }));
+  /** Takes everything out of the queue; says what was. What had played is not brought round again: the round starts over. */
+  clear(): Slot[] {
+    const gone = this.slots;
+    this.slots = [];
+    this.round = this.now ? [this.now] : [];
+    return gone;
+  }
+
+  /**
+   * Shuffle on: each album in the queue has its tracks in a random order; off: back in their own. `held`: how many
+   * at the queue's head stay where they are (Spotify may have the first already).
+   */
+  setShuffle(on: boolean, held = 0) {
+    this.shuffle = on;
+    const rest = byRuns(this.slots.slice(held), (run) => (on ? shuffled(run) : [...run].sort((a, b) => a.no - b.no)));
+    this.slots = [...this.slots.slice(0, held), ...rest];
+  }
+
+  /** What repeats. With everything, a queue that has run out is filled again now; without, what was queued for a round to come goes. */
+  setRepeat(mode: RepeatMode) {
+    this.repeat = mode;
+    if (mode === "all") this.refill();
+    else this.slots = this.slots.filter((s) => !s.again);
+  }
+
+  /** A track comes on: what was on is behind it, and it is one of the round. */
+  private turnTo(slot: Slot) {
+    if (this.now) this.past = [...this.past, this.now].slice(-PAST_AT_MOST);
+    this.now = slot;
+    // The round it was queued again for has begun: its tracks are simply queued now.
+    if (slot.again) for (const s of [slot, ...this.slots]) delete s.again;
+    if (!this.round.some((r) => same(r, slot))) this.round = [...this.round, slot].slice(-ROUND_AT_MOST);
+    this.refill();
+  }
+
+  /**
+   * With everything set to repeat, the queue never runs out: when its last track comes on, what has played this
+   * round is queued again, in the order it played (each album anew at random, with shuffle on), as presses of its own.
+   */
+  private refill() {
+    if (this.repeat !== "all" || this.slots.length || !this.now) return;
+    const groups = new Map<string, string>();
+    const again = this.round.map((s): Slot => {
+      const group = groups.get(s.group) ?? `g${++serial}`;
+      groups.set(s.group, group);
+      return { ...s, key: `q${++serial}`, group, again: true };
+    });
+    this.slots = this.shuffle ? byRuns(again, shuffled) : again;
   }
 }

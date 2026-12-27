@@ -49,12 +49,13 @@ import {
  * one made. After a while unused, or once playing has moved to another device, it may hold nothing to resume: then
  * what was playing starts again from where it was (`holds`). Spotify's own words go to the console only.
  *
- * The order of play is Spotify's own: an album plays as itself, so Spotify runs through it without a gap, and
- * goes on, back, shuffles, repeats and queues by its own rules. Its player is told to go on or back directly;
- * shuffle, repeat and the queue are asked of Spotify through this site's routes (PUT /api/player/shuffle and
- * /repeat, POST and GET /api/player/queue), and what its player then says of itself is what the page shows.
- * Spotify can add to its queue but never take from it, so the page keeps the visitor's queue and hands Spotify
- * one track of it at a time (lib/player/store.ts).
+ * The order of play is the page's (lib/player/store.ts): Spotify is asked for one track at a time, by the track's
+ * own address, and plays after it whatever is in its own queue, which can be added to but never taken from (POST
+ * and GET /api/player/queue). So the page keeps the queue and hands Spotify the next track of it a little ahead.
+ * Played like that, Spotify stops at a track's end when its queue is empty, and its own "previous" goes back to the
+ * track it was last asked for, whatever has played since (both seen on 27 December 2026): going back is the page's
+ * to do. Shuffle and repeat are told to Spotify as well (PUT /api/player/shuffle and /repeat), so that the visitor's
+ * other apps show them; of the two, Spotify itself only does the repeating of one track.
  *
  * The music need not play here (Spotify Connect). The visitor's other devices, their apps and their speakers, are
  * listed (GET /api/player/devices), and what is playing can be moved to one of them and back (PUT
@@ -125,6 +126,11 @@ interface SdkState {
   disallows?: Record<string, boolean | undefined>;
   /** `next_tracks`: the couple of tracks that come next ("number can vary", says Spotify). */
   track_window: { current_track: SdkTrack | null; next_tracks?: SdkTrack[] };
+  /**
+   * Its name for this playing of the track: not in Spotify's reference, but there, and another each time a track
+   * begins, the same one over again included (seen on 27 December 2026).
+   */
+  playback_id?: string;
 }
 
 interface SdkEvents {
@@ -483,6 +489,7 @@ export class SpotifyEngine implements Engine {
       at: performance.now(),
       durationMs: state.duration,
       uri: track?.linked_from?.uri ?? track?.uri ?? null,
+      ...(typeof state.playback_id === "string" && state.playback_id ? { playId: state.playback_id } : {}),
       meta: track
         ? {
             title: track.name,
@@ -510,17 +517,14 @@ export class SpotifyEngine implements Engine {
     void this.player?.activateElement().catch(() => undefined);
   }
 
-  async play({ release, index, positionMs, alone }: PlayOrder) {
+  async play({ release, index, positionMs }: PlayOrder) {
     const track = release.tracks[index];
     if (!track) return;
     // Whatever was being asked of where the music is, this comes after it.
     this.asks++;
     this.tell();
-    // An album plays as itself, from this track. A song plays by its own address, and a single's other sides
-    // (those Spotify will play) after it. A track that came on from the queue, with nothing asked for to play
-    // from, plays by its own address alone: the queue's next is what follows it.
-    const sides = release.tracks.slice(index).filter((t, i) => i === 0 || t.playable);
-    const what = alone ? { uris: [track.uri] } : release.kind === "album" ? { contextUri: release.uri, offset: index } : { uris: sides.map((t) => t.uri) };
+    // By its own address, and nothing with it: what follows it is the queue's first, which the page hands over.
+    const what = { uris: [track.uri] };
     let retried = false;
     for (;;) {
       // On the device that is followed, when one is; here otherwise.
@@ -559,13 +563,13 @@ export class SpotifyEngine implements Engine {
     }
   }
 
-  /** On to what Spotify has next: what was queued, then the rest of what it plays from. */
+  /** On to what Spotify has next: its queue's first, or the rest of what it plays that wasn't asked for here. */
   async next() {
     if (this.remote) return this.command((deviceId) => skipToNext({ deviceId }), "Spotify couldn't go on to the next track. Try again in a moment.");
     await this.player?.nextTrack();
   }
 
-  /** Back to the track before. */
+  /** Back to the track before, as Spotify has it: for what it plays that wasn't asked for here. */
   async previous() {
     if (this.remote) return this.command((deviceId) => skipToPrevious({ deviceId }), "Spotify couldn't go back a track. Try again in a moment.");
     await this.player?.previousTrack();
@@ -620,7 +624,8 @@ export class SpotifyEngine implements Engine {
     if (!remote) {
       this.volume = volume;
       this.loudAt = performance.now();
-      void this.player?.setVolume(volume).catch(() => undefined);
+      // Silent for a moment (`hush`): it is as loud as this when the sound comes back.
+      if (!this.hushed) void this.player?.setVolume(volume).catch(() => undefined);
       return;
     }
     const percent = Math.round(Math.max(0, Math.min(1, volume)) * 100);

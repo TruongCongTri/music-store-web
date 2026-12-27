@@ -269,48 +269,34 @@ function runsOf(queue: readonly UpNext[]): { key: string; group: UpNext["group"]
 }
 
 /**
- * What is to come: what was queued, which plays first, then the rest of what the player plays from, and whether
- * Spotify then goes on with picks of its own (which are not listed: they were neither queued nor asked for). Where
- * Spotify plays from something that wasn't asked for here (begun in another of the visitor's apps), the rest is its
- * own list. It is drawn again only when one of those changes, not with every second of the track. Anything queued
- * can be taken out: a track, an album's tracks together under its name, or all of it. `onChoose`: a row was pressed
- * that can be gone to; one that can't says so (`player.explainListed`).
+ * What is to come: the queue, which is all of it. A press of Play queues the rest of its release, a press to queue
+ * adds to it, and what is listed plays in that order. Anything in it can be taken out: a track, an album's tracks
+ * together under its name, or all of it. It is drawn again only when it changes, not with every second of the
+ * track. `onChoose`: a row was pressed that can be gone to; one that can't (queued in another of the visitor's
+ * Spotify apps) says so (`player.explainListed`).
  *
- * What comes after the queue was not queued, and is the visitor's to leave unplayed: its heading has the switch
- * (`player.setGoOn`). Switched off, the rest stays listed where it was, dimmed (a row still goes to its track), and
- * a line under it says where the music stops: nothing moves for the press. Where the queue was started by itself
- * (`alone`) there is no rest, and the heading stands for what Spotify may pick (`spotify`: its player plays; the
- * synthesiser picks nothing).
+ * After the queue Spotify may go on with picks of its own, which are not listed: they were neither queued nor asked
+ * for, and are the visitor's to leave unplayed. Where it will, a heading under the queue says so and has the switch
+ * (`player.setGoOn`); a line under it says where that leaves the music. Where Spotify plays what wasn't asked for
+ * here (begun in another of the visitor's apps), what it has next is listed as it gives it.
  */
 const Upcoming = memo(function Upcoming({
   queue,
   upNext,
   picks,
-  context,
-  alone,
+  asked,
   goOn,
   spotify,
-  direct,
   repeat,
   onChoose,
-}: Pick<PlayerState, "queue" | "upNext" | "picks" | "context" | "alone" | "goOn" | "direct" | "repeat"> & { spotify: boolean; onChoose: (item: UpNext) => void }) {
-  // Spotify can be asked again for a track of what it plays from, and for nothing else in its list.
-  const reachable = (item: UpNext) => direct || (context !== null && context.tracks.some((t) => t.uri === item.uri));
-  // Both of its words are as wide (the heading beside it is cut to fit, and would shift with it).
-  const turn = (these: string) => (
-    <button type="button" className="sheet_list-switch eyebrow" onClick={() => player.setGoOn(!goOn)} aria-label={goOn ? `Don’t play ${these}: stop when the queue is over` : `Play ${these} after the queue`}>
-      {goOn ? "Don’t play" : "Play these"}
-    </button>
-  );
-  // Where that leaves the music. A track set to repeat goes on repeating, whatever is said of the rest.
-  const stops = `Not played: ${repeat === "one" ? "this track repeats" : `the music stops ${queue.length ? "when the queue is over" : "after this track"}`}.`;
+}: Pick<PlayerState, "queue" | "upNext" | "picks" | "asked" | "goOn" | "repeat"> & { spotify: boolean; onChoose: (item: UpNext) => void }) {
   const row = (item: UpNext, numbered = false) => (
     <Listed
       key={item.key}
       item={item}
       numbered={numbered}
-      onPlay={direct ? () => onChoose(item) : undefined}
-      onRefuse={direct ? undefined : player.explainListed}
+      onPlay={item.elsewhere ? undefined : () => onChoose(item)}
+      onRefuse={item.elsewhere ? player.explainListed : undefined}
       onRemove={() => player.removeQueued(item.key)}
     />
   );
@@ -357,52 +343,33 @@ const Upcoming = memo(function Upcoming({
         <p className="sheet_list-empty">Nothing queued. Add a song or an album from its page, and it plays after this track.</p>
       )}
 
-      {context ? (
-        <>
-          <div className="sheet_list-head">
-            <h3 className="eyebrow">Next from {context.title}</h3>
-            {turn(`the rest of ${context.title}`)}
-          </div>
-          {upNext.length ? (
-            <ol data-off={goOn ? undefined : ""} aria-label={goOn ? undefined : "Not played"}>
-              {upNext.map((item) => (
-                <Listed key={item.key} item={item} onPlay={reachable(item) ? () => onChoose(item) : undefined} onRefuse={reachable(item) ? undefined : player.explainListed} />
-              ))}
-            </ol>
-          ) : null}
-          {repeat === "one" && !upNext.length ? (
-            <p className="sheet_list-empty">This track repeats.</p>
-          ) : !goOn && (upNext.length > 0 || picks) ? (
-            <p className="sheet_list-empty">{stops}</p>
-          ) : goOn && repeat !== "one" && picks ? (
-            <p className="sheet_list-empty">Then Spotify&rsquo;s own picks.</p>
-          ) : !upNext.length ? (
-            <p className="sheet_list-empty">Nothing after this.</p>
-          ) : null}
-        </>
-      ) : alone ? (
-        // The queue was started by itself: nothing was asked for to play from, and only Spotify has more to play.
-        spotify ? (
+      {!spotify ? null : asked ? (
+        picks ? (
           <>
             <div className="sheet_list-head">
               <h3 className="eyebrow">After the queue</h3>
-              {turn("Spotify’s own picks")}
+              {/* Both of its words are as wide (the heading beside it is cut to fit, and would shift with it). */}
+              <button
+                type="button"
+                className="sheet_list-switch eyebrow"
+                onClick={() => player.setGoOn(!goOn)}
+                aria-label={goOn ? "Don’t play Spotify’s own picks: stop when the queue is over" : "Play Spotify’s own picks after the queue"}
+              >
+                {goOn ? "Don’t play" : "Play these"}
+              </button>
             </div>
             <p className="sheet_list-empty">
+              {/* A track set to repeat goes on repeating, whatever is said of what follows. */}
               {repeat === "one"
                 ? "This track repeats."
-                : !goOn
-                  ? stops
-                  : repeat === "all"
-                    ? "Nothing after this."
-                    : picks
-                      ? "Then Spotify’s own picks."
-                      : "Then Spotify’s own picks, if its Autoplay is on."}
+                : goOn
+                  ? "Then Spotify’s own picks."
+                  : `Not played: the music stops ${queue.length ? "when the queue is over" : "after this track"}.`}
             </p>
           </>
         ) : null
       ) : upNext.length ? (
-        // Spotify plays from something that wasn't asked for here: what it has next is its own list, as it gives it.
+        // Spotify plays what wasn't asked for here: what it has next is its own list, as it gives it.
         <>
           <h3 className="sheet_list-head eyebrow">Next from Spotify</h3>
           <ol>
@@ -427,11 +394,12 @@ const REPEAT_SAYS = { off: "Repeat: off", all: "Repeat: everything", one: "Repea
  * back from an advertisement or about in it, no shuffling what it won't shuffle; and the sound is not the page's
  * to set where it isn't (an iPhone, some speakers).
  *
- * The queue is the sheet's other pane: what is on, what was queued (it plays first), and the rest of what the
- * player plays from. On a wide screen it stands beside the player; on a narrow one the two change places. What was
- * queued can be taken out, a track or an album at a time, or cleared. A row of the demo shelf's goes straight to
- * its track; of Spotify's, only a track of what it plays from does, and any other says so when pressed. A row that
- * was pressed is shown to have been: the list goes back to its head, where that track now stands, lit for a moment.
+ * The queue is the sheet's other pane: what is on, and all that is to come (the rest of the release that was
+ * played, then what was queued). On a wide screen it stands beside the player; on a narrow one the two change
+ * places. What is queued can be taken out, a track or an album at a time, or cleared, and a row goes straight to its
+ * track; only one that was queued in another of the visitor's Spotify apps can't be gone to, and says so when
+ * pressed. A row that was pressed is shown to have been: the list goes back to its head, where that track now
+ * stands, lit for a moment.
  *
  * Behind the player, the cover's colours drift for as long as the music plays (components/player/Backdrop.tsx).
  * A song's words can take the CD player's place (components/player/Lyrics.tsx), following the track; the title,
@@ -459,32 +427,19 @@ export function PlayerSheet() {
 
   const going = p.status === "playing" || p.status === "loading";
   const release = p.release;
-  const context = p.context;
   // Taken out, the track is still named for as long as the sheet takes to shut.
   const shown = p.leaving ?? p;
   const page = release && shop.find(release.kind, release.id) ? release.href : null;
   const queued = p.queue.length;
-  // A queued track is on: one that came on over what the player plays from, or the queue was started by itself.
-  const fromQueue = release !== null && (p.alone || (context !== null && release !== context));
   // What this page didn't ask for (queued, or begun, in another of the visitor's Spotify apps, or Spotify's own
-  // choice) is named as itself, with its album; Spotify may also have a podcast on, or an advertisement.
-  const theirs = release !== null && (p.elsewhere || (!context && !p.alone));
-  const what =
-    p.item === "ad"
-      ? "An advertisement"
-      : p.item === "episode"
-        ? "Playing a podcast"
-        : theirs
-          ? "Playing from Spotify"
-          : fromQueue
-            ? "Playing from the queue"
-            : context
-              ? `Playing from the ${context.kind}`
-              : "Playing from Spotify";
+  // choice) is named as itself, with its album; Spotify may also have a podcast on, or an advertisement. Anything
+  // else is a track of the release it was played or queued from.
+  const theirs = release !== null && (p.elsewhere || !p.asked);
+  const what = p.item === "ad" ? "An advertisement" : p.item === "episode" ? "Playing a podcast" : theirs || !release ? "Playing from Spotify" : `Playing from the ${release.kind}`;
   // Moved to another of the visitor's devices, it says where: the line under it still names what it plays from.
   const from = p.leaving ? "Disc out" : !release ? "Player" : p.device ? `On ${p.device.name}` : what;
   const through = p.device || theirs ? null : p.engine === "demo" ? "Demo synth" : p.engine === "spotify" ? "Spotify" : null;
-  const fromTitle = theirs ? release.album?.title || release.title : fromQueue ? release.title : (context?.title ?? shown.title);
+  const fromTitle = theirs ? release.album?.title || release.title : (release?.title ?? shown.title);
   const devices = useDeviceChoice(p, open);
   const track = release?.tracks[p.index];
   // A song's words are looked up for Spotify's tracks alone: the synthesiser plays no song, and a podcast or an
@@ -645,11 +600,9 @@ export function PlayerSheet() {
                 queue={p.queue}
                 upNext={p.upNext}
                 picks={p.picks}
-                context={context}
-                alone={p.alone}
+                asked={p.asked}
                 goOn={p.goOn}
                 spotify={p.engine === "spotify"}
-                direct={p.direct}
                 repeat={p.repeat}
                 onChoose={choose}
               />
