@@ -1474,13 +1474,25 @@ class PlayerController {
     this.noticeTimer = window.setTimeout(() => this.set({ notice: null }), long ? LONG_NOTICE_MS : NOTICE_MS);
   }
 
+  /**
+   * Spotify's engine says that nobody is logged in, which it does only once the site has said so (lib/api/browser.ts):
+   * what was Spotify's is put away at once, as when the visitor logs out. The page says why (the session has ended).
+   */
+  private lapsed(error: PlayerError | null): boolean {
+    if (error?.code !== "SIGNED_OUT") return false;
+    this.setConnected(false);
+    return true;
+  }
+
   /** Something asked of the order failed: the music goes on, and a word says so. */
   private regret(e: unknown) {
+    if (e instanceof PlayerFailure && this.lapsed(e.error)) return;
     if (!(e instanceof PlayerFailure)) console.error("[player]", e);
     this.say(e instanceof PlayerFailure ? e.error.message : "That couldn't be done. Try again in a moment.");
   }
 
   private fail(e: unknown) {
+    if (e instanceof PlayerFailure && this.lapsed(e.error)) return;
     const error: PlayerError = e instanceof PlayerFailure ? e.error : { code: "FAILED", message: "That couldn't be played. Try again in a moment." };
     if (!(e instanceof PlayerFailure)) console.error("[player]", e);
     this.clock = { ...this.clock, positionMs: this.position(), playing: false };
@@ -1833,7 +1845,7 @@ class PlayerController {
   }
 
   private onError(id: EngineId, error: PlayerError) {
-    if (id === "spotify" && !this.connected) return;
+    if (id === "spotify" && (!this.connected || this.lapsed(error))) return;
     // A refusal before anything was asked for (the device being made ahead of time) waits for a tap to matter.
     if (this.active?.id !== id) return;
     this.clock = { ...this.clock, positionMs: this.position(), playing: false };

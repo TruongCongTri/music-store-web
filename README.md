@@ -63,8 +63,32 @@ The app is made in Spotify's dashboard (the steps as Spotify's guides give them 
 **Logging in to listen.** The demo shelf plays without logging in: the synthesiser needs no account. Spotify's
 records are a visitor's own library, which is on the shelves and plays here once they have logged in. The
 header's **Log in** goes to Spotify's sign-in and back to the page it was pressed on, and the header then says
-who is logged in, with **Log out** beside it. Should a visitor's login lapse while one of Spotify's records is
-in the player, play opens the player's sheet on "Your Spotify session has ended" and **Log in to listen**.
+who is logged in, with **Log out** beside it.
+
+**Staying logged in.** A visitor stays logged in for as long as Spotify takes their sign-in: six months, by its
+own pages, or until they remove the app from their Spotify account. In between, nothing asks them to log in
+again and nothing is put away:
+
+- **Spotify's hourly token is renewed about five minutes before it runs out**, behind whatever is playing,
+  which goes on. When that can't be done just then (the browser offline for a moment, Spotify not answering)
+  it is tried again, every few seconds and then every minute, and at once when the network is back.
+- **A library that can't be read is not a logout.** When Spotify doesn't answer, or asks the shop to wait
+  (which a spent quota does for hours), the visitor stays logged in and the page says so in a passing line:
+  "Spotify isn't answering just now. You're still logged in: your library is read again as soon as it does.",
+  or "Spotify has asked this shop to wait before it reads your library again (until Mon 11:15). You're still
+  logged in." The shelves keep the library they had, or are the shop's when they had none; the header says
+  "Logged in" with **Log out**; and the library is read again by itself, after a wait when Spotify set one.
+- **The library is kept in the tab**, a day at most: a page loaded again shows it at once, and asks Spotify for
+  it again only once it is five minutes old (every read counts against the app's quota). **Log out** throws it
+  away, in this tab and, as each hears of it, in the visitor's others.
+- **Only Spotify ends a login.** When it says the sign-in is over, the page puts away what was Spotify's (the
+  player, the queue, the visitor's shelves), offers **Log in**, and says "Your Spotify session has ended. Log
+  in again to see your library and to listen." Logging in again is one press and a trip to Spotify's page and
+  back, which loads the page anew; Spotify gives an app no way to do that unseen.
+
+Until 27 December 2026 any of the first two (a moment offline, a read Spotify refused) logged the visitor out
+and put the record away mid-song. `docs/api.md`, "Staying logged in", has how it is done, and what of it
+Spotify's own pages say.
 
 | Setting | What it turns on |
 | --- | --- |
@@ -141,7 +165,10 @@ app, so neither a build nor a page made again asks Spotify anything, however oft
 Spotify is asked only for a visitor who has logged in, with their own token: their library, what they played,
 an artist of one of their records (which only their browser keeps), and the music. LRCLIB is asked only when
 a logged-in visitor asks to see the words of a song that Spotify plays, by the server, with the song's names
-and length and the site's name and address.
+and length and the site's name and address. A visitor's session is in their cookies, so whichever copy of the
+server a request reaches can answer for it. What a renewal of their token brought is held for a minute in the
+memory of the copy that made it, which the other copies don't share: so the page sends the route that renews
+one request at a time, in a tab and across the visitor's tabs (`docs/api.md`, "Staying logged in").
 
 **On a server of your own** (`npm run build`, then `npm run start` behind an https proxy), set
 `NEXT_PUBLIC_SITE_URL`, or have the proxy pass on the address the visitor used (`X-Forwarded-Host` and
@@ -282,7 +309,8 @@ The shop's name, its two shelves, the Index and the Spotify account (`components
   over a dark part of the page its text turns light. **Up to 991px** it is a dock at the foot of the screen, a
   plate of a set width in two rows: the shop's name and the account, then the two shelves and the Index.
 - **The account** says who is listening: the demo shelf (no Spotify app), "Checking…" while the page asks,
-  "Not logged in" with **Log in**, or the visitor's name with **Log out**. Its words have a set width (a long
+  "Not logged in" with **Log in**, or the visitor's name with **Log out** (plain "Spotify", "Logged in", while
+  their library can't be read). Its words have a set width (a long
   name ends in an ellipsis) and its button one size, and the button's room is kept while the page asks, so
   nothing in the header moves when the answer comes. On a wide
   screen it is the row's last item, as clear as the rest of the header, and the header's plate drops behind it
@@ -472,7 +500,10 @@ outside itself.
   list it once. After the page has sat unused, or once playing has moved to another device, Spotify's player may
   no longer hold what it played: play then starts the record again from where it was, rather than resume and
   fail. A player that drops is waited for (8 s) and otherwise replaced, and so is one Spotify no longer knows,
-  so pressing play again plays without a reload. Spotify's own words go to the console (`[player]`); the
+  so pressing play again plays without a reload. One that refuses its token while the visitor is still logged
+  in is replaced the same way ("Spotify's player lost its connection. Press play to go on."); while no token can
+  be had for it, one is asked for again, and nobody is logged out ("Staying logged in", above). Spotify's own
+  words go to the console (`[player]`); the
   visitor is told in the site's (`docs/api.md`, "Playing"). The music can also be on another of the visitor's
   devices, which the page then follows ("Where it plays", below).
 - `demo:…` → **the synthesiser** (`lib/player/demoEngine.ts`): a tune made from the track's id, so each demo
@@ -761,7 +792,7 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `app/api/auth/*`, `app/api/me/library`, `app/api/albums/[id]`, `app/api/artists/[id]`, `app/api/player/*`, `app/api/lyrics`, `app/api/art/[id]` | This site's routes: the sign-in, the visitor's library, an album of the shop's shelf with its tracks, an artist, what Spotify's player is asked and told (`play`, `pause`, `resume`, `next`, `previous`, `seek`, `volume`, `queue`, `shuffle`, `repeat`, `transfer`, and the reads `state` and `devices`), a song's words, the cover drawn for a demo record that has no sleeve. |
 | `public/covers/album`, `public/covers/song`, `public/covers/more` | The demo shelf's sleeves, by record: `<name>.webp` and a small `<name>-s.webp`; and, under `more`, the other scans of a record (`<name>-<n>.webp`). Served to be kept a day (`headers` in `next.config.ts`). |
 | `components/home/Experience.tsx` | The orchestrator: what is on the shelves, which release is in front, the first load, and how each crossing is staged. |
-| `components/home/*` | The shelf's panel, the highlights, the header (`Nav.tsx`), its Index (`NavIndex.tsx`) and its account (`NavAccount.tsx`), the first load's count (`Preloader.tsx`), smooth scrolling and the page's scrollbar (`PageScrollbar.tsx`), and the shop's context with what is kept of the order and of how each shelf is narrowed (`store.ts`). |
+| `components/home/*` | The shelf's panel, the highlights, the header (`Nav.tsx`), its Index (`NavIndex.tsx`) and its account (`NavAccount.tsx`), the first load's count (`Preloader.tsx`), smooth scrolling and the page's scrollbar (`PageScrollbar.tsx`), the visitor's library as the page holds it, with the copy the tab keeps (`library.ts`), and the shop's context with what is kept of the order and of how each shelf is narrowed (`store.ts`). |
 | `components/detail/*` | A release's page: head, artist, pictures (`Pictures.tsx`), tracklist, the next release. `parts.tsx` holds the credit and the row the head and the tracklist are set with; `dissolve.ts` draws the living edge at the head's foot; `ruled.ts` cuts a name into lines, stands them along a frame's rules and writes the frame in; `PlainTracks.tsx` is an album's tracks for a browser without scripts. |
 | `components/player/*` | The plate of what is playing (`DockPlayer.tsx`), the sheet and its queue (`PlayerSheet.tsx`), the choice of where in the queue a press puts what it is for (`QueueChoice.tsx`), the choice of the device it plays on (`DeviceChoice.tsx`), a song's words (`Lyrics.tsx`), the light behind the player (`Backdrop.tsx`), and what tells the 3D CD player what the site's player is doing (`Deck.tsx`). |
 | `components/three/DiscScene.ts` | The 3D stage: the row, the row dealt again when its shelf is narrowed, the flights, the pointer, the wheel, the first load's rise and fan, and the warm-up that compiles its shaders ahead of the first frame. `discParts.ts` builds a disc, `discSurface.ts` draws what its faces are made of (grain, scratches, the data side's rings) and the studio it mirrors, `covers.ts` loads covers into textures, `quality.ts` picks a tier for the device, `scribble.ts` draws the loops and the push's line, `wheelSteps.ts` turns a wheel's stream into steps. |
@@ -769,10 +800,10 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `components/transitions/*`, `lib/pageTransition.ts` | Links that leave with an animation (`PageLink`, `useGo`), and the hand-over to the router. |
 | `components/ui/*` | Button, the flat CSS disc (`Cd`), icons. |
 | `lib/api/endpoints.ts`, `contracts.ts` | Every endpoint in one place, and the shapes Spotify answers with. `docs/api.md` describes each call. |
-| `lib/api/http.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts` | The server's client (timeouts, retries, paging), its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes. |
+| `lib/api/http.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts` | The server's client (timeouts, retries, paging), its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes, with its hold on the visitor's session (the token asked for again before it runs out). |
 | `lib/data/*` | The server's reads: the shop's shelf (the stand-in's, cached), a visitor's library (never cached), artists, and a song's words (LRCLIB's, cached). |
 | `lib/lyrics/map.ts` | LRCLIB's answer turned into the lines the sheet shows: timed, untimed, or none. |
-| `lib/spotify/*` | Spotify's shapes turned into the shop's (`map.ts`), the visitor's session (`session.ts`), and what every command to the visitor's player goes through (`command.ts`). |
+| `lib/spotify/*` | Spotify's shapes turned into the shop's (`map.ts`), the visitor's session, its renewals and what ends it (`session.ts`), and what every command to the visitor's player goes through (`command.ts`). |
 | `lib/mock-api/*` | The stand-in: the snapshot of records (`catalogue.json`, read by `seeds.ts`), which of them has a sleeve under `public/covers`, and which other scans (`covers.json`), the cover drawn for the rest (`art.ts`), and the same paths Spotify answers. |
 | `lib/music/*` | The shop's own shapes, the orders a shelf can stand in (`sort.ts`), whose each record is (`credits.ts`), what a shelf can be narrowed by and how that is written into an address (`filter.ts`), the names releases go by in their addresses (`slug.ts`), and how many tracks an album comes with (`tracks.ts`). |
 | `lib/player/*` | The player (`store.ts`), its two engines, the order of play, one queue for both (`sequence.ts`), Spotify's own list of what comes next made sense of (`spotifyQueue.ts`), a track nobody asked for here shown as itself (`foreign.ts`), a cover's colours (`palette.ts`), and what this browser remembers of its listening. |
@@ -1636,9 +1667,109 @@ owner was listening on the development server, whose log has a part of it (after
 Spotify's queue one after another, each answered 200, and no command refused; it says neither which tracks nor what
 was heard). The third, at 16:05, found the library refused: Spotify answered its reads with 429 and a wait until
 11:14 the next morning, the day's walks, page loads and edits having met a quota (`docs/api.md`, "Seen on 27
-December 2026"). Until then a page loaded with that app shows the shop's shelves and **Log in**, though the
-visitor's session is kept; the owner's page, open since before, went on playing (two more tracks were handed over
-in the minutes after).
+December 2026"). A page loaded with that app then showed the shop's shelves and **Log in**, though the visitor's
+session was kept (the next entry changes that); the owner's page, open since before, went on playing (two more
+tracks were handed over in the minutes after).
+
+**Staying logged in** (27 and 28 December 2026). The owner reported that when a session ran out while music played,
+the page put the record away by itself and went back to **Log in**, and asked whether a visitor could be logged in
+again without being asked, the music uninterrupted. Nothing of Spotify's had ended when that happened: the site took
+a failure for a logout. A library that could not be read (a moment offline, Spotify not answering, the spent quota
+of the entry above) was taken to mean that nobody was logged in, and what played was put away; so was a token that
+could not be fetched for Spotify's player; any refusal from Spotify's account service cleared the cookies; and a
+token was renewed only when it was needed, by whichever request came first, so that two could spend one refresh
+token and Spotify turn the second away. What the site does now is under "Connecting Spotify" ("Staying logged in");
+how, and what Spotify's own pages say of it (read on 27 and 28 December 2026), is in `docs/api.md`.
+
+It was walked against a stand-in for Spotify's account service, loaded into the server of the built site, so that
+the site's own routes ran, cookies and all, and nothing reached Spotify. The stand-in's tokens run out (in seven
+minutes, or sooner where a scenario says so) and each renewal replaces the refresh token; it can be told to refuse a
+refresh token as Spotify does once a visitor has removed the app, to give no answer, to fail, to take its time, and
+to ask to be left alone; and the library behind it can be refused whole or in part. Spotify's player was the
+stand-in script of the walks above.
+
+The routes by themselves, asked by a script with no browser (44 checks). Two requests arriving together with one
+refresh token shared one renewal, and a third, a little after and still with the token that renewal had spent, was
+given the same tokens, Spotify asked once in all; a minute on, that spent token was refused, the token route alone
+cleared the cookies for it, and the token that had replaced it still renewed. The refresh token's cookie is set for
+180 days and the access token's until its end, and the answer says how long the token lasts. A 503 from the account
+service, no answer at all, and the app itself turned away (`invalid_client`) each ended in 502 with the cookies
+untouched, and a token that still worked was handed out as it was. After a 429 that set a wait, no renewal was sent
+inside it, for that visitor or for another, and the route said what was left of the wait. A token that Spotify's Web
+API refused was renewed and the call made once more. With nobody logged in the token route answered 200 and `null`,
+the library route an empty library and a player's route 401, with nothing asked of Spotify; another site asking was
+refused. A library whose albums Spotify refused for a while said which part was missing; one whose profile it
+refused answered 429 with Spotify's wait, and inside that wait Spotify was not asked.
+
+The page, at 390×844 with touch, the same with reduced motion, and at 1440×900 (14 scenarios, 107 checks at each:
+thirteen in one walk, and a fourteenth, of two tabs loaded at once, added after and walked by itself):
+
+- **Nobody logged in**: one request, answered `null`; the library was not asked for, and Spotify was asked nothing.
+- **The library refused as the page loaded** (502): the header said "Logged in" with **Log out**, the shop said that
+  Spotify wasn't answering and that the visitor was still logged in, the shelves were the shop's, the tab was made a
+  Spotify device all the same, the cookies were kept, and about 15 s later the library came by itself, the header
+  naming the visitor. Refused with a wait (429): the line with the time the wait ends; a page loaded again inside
+  the wait did not ask for the library; it was asked for 33 s after a refusal that had set 32, and came. The header
+  never said **Log in**.
+- **What the shop says**: a line stays up ten seconds, and one was still up four seconds after it came and gone by
+  eleven and a half, though what it was about was over 0.2 s after it came up. Back from Spotify's sign-in, "Logged
+  in with Spotify." was said once, and nothing at **Log out**.
+- **A token renewed while a song played.** The stand-in's token, good for six minutes (seven, less the one the site
+  keeps back), was renewed about a minute into a song, five minutes before its end, with the refresh token that the
+  renewal before had brought: the song played on, no player was made anew, the library was not read again, nothing
+  was said, the cookies held the new tokens, and Spotify's player, asking then, was handed the new token with no
+  request made. Then the stand-in was told that the app had been removed: at the next renewal the header said
+  **Log in**, the shop said "Your Spotify session has ended. Log in again to see your library and to listen.", the
+  player was put away, the shelves were the shop's, and the cookies and the tab's copy of the library were gone.
+- **The account service failing as the token came due**: three renewals failed, each tried later than the last; the
+  song played on, the header said "Logged in", nothing was said, the token route went on handing out the token that
+  still worked, and the fourth try, the service answering again, renewed it.
+- **A session that has ended, found by a press**: the play route answered 401 and the token route, asked for a fresh
+  token, `null`; the header said **Log in**, the shop that the session had ended, and the player was put away with
+  no notice left in the sheet. And a route made to answer 401 while the session stood, as one sent cookies that a
+  renewal had replaced would: the page asked for a fresh token, was given one, made the call once more, and the
+  record played, with nothing said.
+- **The tab's copy of the library**: a page loaded again asked who was logged in and did not ask for the library;
+  with the copy six minutes old it was shown at once and the library read again, another library at Spotify taking
+  its place; a read that then failed left the copy on the shelf, with the line; the albums refused alone left the
+  copy's albums there, with nothing said; a copy a day old was not shown; **Log out** removed it.
+- **Two tabs**: **Log out** in one logged the other out by itself, its shelves the shop's and its copy gone, with
+  nothing said there of a session ended. And two loaded at once, each with only a refresh token to go by: while
+  one's request to the token route was out (the stand-in took five seconds over the renewal) the browser listed the
+  lock as held by one and asked for by the other; the second request left 9, 10 and 42 ms after the first was
+  answered, found the new cookies, and Spotify was asked once.
+- **Spotify's player refusing its token**: the page asked for a fresh one, the visitor stayed logged in, the sheet
+  said "Spotify's player lost its connection. Press play to go on." with **Try again**, which made a second player,
+  and that played; refused again with the app removed, the session ended as above.
+- **No token to be had when Spotify's player asked** (the token run out, the account service giving no answer): the
+  token route answered 502, the player was handed nothing, nobody was logged out, and once the service answered the
+  player was handed a new token. The stand-in player played on meanwhile; what Spotify's own does then is not in its
+  reference.
+
+The walks of the entries above ran on the same build, each at the three settings, and passed: the queue's (125
+checks), the devices' (277, 277 and its 272 for a wide screen), the sheet's (118, 118 and 114), the tab's title
+(24), the page left idle (50) and the signed-out shelf (29, the pretend Spotify noting no request during it). Two of
+them had a check written again, a page with nobody logged in no longer asking for the library: the idle page's case
+of cookies left by another app (the token route says that nobody is logged in and clears the refused token; the
+library is not asked for), and the signed-out shelf's (who is logged in is asked on each page loaded, the library
+never). The walk of a login that lapses mid-visit is retired: its case is the session's now, and it ends in the
+header and a passing line, where it ended in the sheet with **Log in to listen**. The sign-in's two walks, on
+another build of the same code and against the pretend Spotify for sign-ins, passed at the three settings as well:
+the header's account through a whole sign-in, a logout, an account Spotify refuses and a cancelled sign-in (27
+checks, its cookie now 180 days, and a page loaded again after the refusal not asking for the library), and a
+visitor with nothing saved on the demo shelf (15). The typecheck, the lint and the build (292 pages) passed.
+
+Not run: Spotify itself. Its quota for the library's reads (the entry above) lasts until 11:14 on the 28th, and a
+session cannot be made to end on a real account without removing the app from it. So these rest on Spotify's pages
+or on a guess, and on nothing seen: that its account service answers as its pages say (a refresh token that is no
+good as `invalid_grant`, a new one with a renewal); that a token goes on working for its last minutes once a renewal
+has replaced it, which those pages don't say and renewing ahead leans on (if it does not, Spotify's player has to
+ask for a token at each renewal, and is handed the new one; should it refuse the old one instead, the sheet says
+that the player lost its connection, once an hour); and what Spotify's player does with its music while it waits for
+a token, or after refusing one, which its reference doesn't say. A real hour was not waited out: the stand-in's
+tokens last seven minutes. One copy of the server only: a host that runs several (Vercel) is what the page's one
+request at a time is for, and that was walked for two tabs on one copy, not for two copies. Chrome only, on this
+machine: no real phone, and no Safari or Firefox, where the turns the tabs take (the Web Locks API) were not tried.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
@@ -1648,6 +1779,9 @@ that was heard or watched here. With a real app whose owner had no Premium (25 D
 the app's token and refused every read with 403; the site served the demo shelf and its log quoted Spotify's
 reason. Spotify answered from 14:25 that day, about two hours after the owner subscribed. Later that day the
 owner reported that, logged in, their own albums and songs were on the shelves and played. On 27 December 2026
-Spotify's player was watched from this site on the owner's account, in fifteen walks (the entry above;
-`docs/api.md`, "Seen on 27 December 2026"): this tab's own player, in Chrome, on one account. A second device, music
-begun in another of the visitor's apps and Spotify's own picks after a queue have not been seen on Spotify itself.
+Spotify's player was watched from this site on the owner's account, in fifteen walks ("One queue, and Spotify
+itself watched", above; `docs/api.md`, "Seen on 27 December 2026"): this tab's own player, in Chrome, on one
+account. A second device, music begun in another of the visitor's apps and Spotify's own picks after a queue have
+not been seen on Spotify itself. Nor has anything of "Staying logged in", above: a token renewed ahead of its end
+while a song plays, a renewal that fails, and a session that Spotify ends were each watched against a stand-in for
+its account service only.

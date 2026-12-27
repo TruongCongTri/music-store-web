@@ -83,7 +83,7 @@ async function ask(path: string, url: string, caller: Caller): Promise<object | 
     const left = quiet ? quiet.until - Date.now() : 0;
     if (quiet && left > WAIT_AT_MOST) {
       const detail = `left alone until ${new Date(quiet.until).toISOString()}, as Spotify asked`;
-      throw new ApiError(endpoint, { status: 429, title: "Too Many Requests", code: quiet.code, detail });
+      throw new ApiError(endpoint, { status: 429, title: "Too Many Requests", code: quiet.code, detail }, { waitMs: left });
     }
     if (left > 0) await sleep(left);
     let failure: ApiError;
@@ -99,7 +99,7 @@ async function ask(path: string, url: string, caller: Caller): Promise<object | 
         return body;
       }
       retryAfter = res.headers.get("retry-after");
-      failure = new ApiError(endpoint, await problemOf(res));
+      failure = new ApiError(endpoint, await problemOf(res), { waitMs: waitAsked(retryAfter) });
     } catch (cause) {
       if (cause instanceof ApiError) throw cause;
       failure = new ApiError(endpoint, { status: 0, title: isTimeout(cause) ? "Timed out" : "No response" }, { cause });
@@ -190,7 +190,7 @@ export async function tokenRequest(form: Record<string, string>): Promise<Spotif
   } catch (cause) {
     throw new ApiError(endpoint, { status: 0, title: isTimeout(cause) ? "Timed out" : "No response" }, { cause });
   }
-  if (!res.ok) throw new ApiError(endpoint, await problemOf(res));
+  if (!res.ok) throw new ApiError(endpoint, await problemOf(res), { waitMs: waitAsked(res.headers.get("retry-after")) });
   const tokens = (await res.json()) as SpotifyTokens | null;
   if (!tokens || typeof tokens.access_token !== "string" || !tokens.access_token) {
     throw new ApiError(endpoint, { status: 502, title: "Malformed response", detail: "expected an access token" });

@@ -3,7 +3,7 @@ import type { SpotifyPlayback, SpotifyPlayHistory, SpotifySavedAlbum, SpotifySav
 import { API } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { apiAll, apiGet, LIMIT_MAX } from "@/lib/api/http";
-import type { Library, Listen, Release } from "@/lib/music/types";
+import type { Library, LibraryPart, Listen, Release } from "@/lib/music/types";
 import { albumFrom, songFrom } from "@/lib/spotify/map";
 
 /*
@@ -16,13 +16,16 @@ export const NO_LIBRARY: Library = { connected: false, profile: null, albums: []
 
 /**
  * A part of the library that may be missing without the rest failing (a scope the visitor didn't grant, a rate
- * limit). A token that is no longer good is not such a case: that fails the whole read.
+ * limit). A token that is no longer good is not such a case: that fails the whole read. A part that Spotify may
+ * well give the next time (no answer, a rate limit, a fault of its own) is noted in `leftOut`, so that it is not
+ * taken for an empty shelf.
  */
 const optional =
-  <T>(what: string, empty: T) =>
+  <T>(leftOut: LibraryPart[], part: LibraryPart, what: string, empty: T) =>
   (e: unknown): T => {
     if (e instanceof ApiError && e.unauthorized) throw e;
     console.error(`[api] library: ${what} left out:`, e instanceof Error ? e.message : e);
+    if (!(e instanceof ApiError) || e.retryable) leftOut.push(part);
     return empty;
   };
 
@@ -33,12 +36,13 @@ const unique = <T extends { id: string }>(list: (T | null)[]): T[] => {
 
 export async function readLibrary(token: string): Promise<Library> {
   const caller = { token };
+  const leftOut: LibraryPart[] = [];
   const [profile, albums, tracks, history, playback] = await Promise.all([
     apiGet<SpotifyUser>(API.me.profile, caller),
-    apiAll<SpotifySavedAlbum>(API.me.albums, caller).catch(optional("saved albums", [])),
-    apiAll<SpotifySavedTrack>(API.me.tracks, caller).catch(optional("saved songs", [])),
-    apiGet<{ items?: SpotifyPlayHistory[] }>(API.me.recentlyPlayed, caller, { limit: LIMIT_MAX }).catch(optional("last listens", null)),
-    apiGet<SpotifyPlayback>(API.me.player, caller).catch(optional("playback state", null)),
+    apiAll<SpotifySavedAlbum>(API.me.albums, caller).catch(optional(leftOut, "albums", "saved albums", [])),
+    apiAll<SpotifySavedTrack>(API.me.tracks, caller).catch(optional(leftOut, "songs", "saved songs", [])),
+    apiGet<{ items?: SpotifyPlayHistory[] }>(API.me.recentlyPlayed, caller, { limit: LIMIT_MAX }).catch(optional(leftOut, "recent", "last listens", null)),
+    apiGet<SpotifyPlayback>(API.me.player, caller).catch(optional(leftOut, "resume", "playback state", null)),
   ]);
 
   // What was played last, each song once (its latest play).
@@ -63,5 +67,6 @@ export async function readLibrary(token: string): Promise<Library> {
     resume: playing
       ? { song: playing, positionMs: Math.max(0, playback?.progress_ms ?? 0), contextUri: playback?.context?.uri ?? null }
       : null,
+    ...(leftOut.length ? { leftOut } : {}),
   };
 }

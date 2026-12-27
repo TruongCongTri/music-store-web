@@ -122,7 +122,13 @@ export interface Resume {
   contextUri: string | null;
 }
 
-/** A signed-in visitor's own library (GET /api/me/library). Never cached. */
+/** A part of a visitor's library that is read by itself, and may be missing without the rest failing. */
+export type LibraryPart = "albums" | "songs" | "recent" | "resume";
+
+/**
+ * A signed-in visitor's own library (GET /api/me/library). Never cached by the server; the visitor's browser keeps
+ * it for the tab, a little while (components/home/library.ts).
+ */
 export interface Library {
   connected: boolean;
   profile: { name: string; image: string | null } | null;
@@ -130,6 +136,11 @@ export interface Library {
   songs: Release[];
   recent: Listen[];
   resume: Resume | null;
+  /**
+   * The parts Spotify would not give just now (no answer, a rate limit): empty here, and not to be taken for
+   * empty there. Absent when every part came.
+   */
+  leftOut?: LibraryPart[];
 }
 
 export interface Artist {

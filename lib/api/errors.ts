@@ -23,16 +23,19 @@ export class ApiError extends Error {
   readonly code: string | undefined;
   /** The method and path that failed (no query string, which may carry personal data). */
   readonly endpoint: string;
+  /** How long the answer asks to be left alone before asking again (`Retry-After`), in ms; undefined when it names no wait. */
+  readonly waitMs: number | undefined;
 
-  constructor(endpoint: string, problem: Problem, options?: { cause?: unknown }) {
+  constructor(endpoint: string, problem: Problem, options?: { cause?: unknown; waitMs?: number }) {
     super(
       `${problem.title ?? "API request failed"} (${problem.status || "no response"}) — ${endpoint}${problem.detail ? `: ${problem.detail}` : ""}`,
-      options,
+      options?.cause === undefined ? undefined : { cause: options.cause },
     );
     this.name = "ApiError";
     this.status = problem.status;
     this.code = problem.code;
     this.endpoint = endpoint;
+    this.waitMs = options?.waitMs !== undefined && options.waitMs > 0 ? options.waitMs : undefined;
   }
 
   get notFound() {
@@ -42,6 +45,14 @@ export class ApiError extends Error {
   /** The visitor's token is no longer good: they sign in again. */
   get unauthorized() {
     return this.status === 401;
+  }
+
+  /**
+   * Spotify's account service no longer takes the visitor's refresh token (`invalid_grant`: it was spent, they
+   * removed the app, or its six months are over). Asking again won't help: only signing in again does.
+   */
+  get sessionEnded() {
+    return this.code === "invalid_grant";
   }
 
   /** Worth trying again: no answer, a timeout, rate limiting or a server error (not a bad request). */

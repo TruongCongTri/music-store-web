@@ -37,7 +37,9 @@ import {
  * music plays here. The SDK is Spotify's own script, loaded from Spotify when a signed-in visitor first needs it.
  * It asks for an access token (GET /api/auth/token hands over a short-lived one; the refresh token stays on the
  * server), and playback is started through this site's own route (PUT /api/player/play), which tells Spotify to
- * play on this device.
+ * play on this device. The token is renewed ahead of its end (lib/api/browser.ts), so the one handed over when the
+ * player asks again has most of an hour to run. A token that can't be had just now is asked for again, and a token
+ * that Spotify's player refuses says nothing of the session: only this site saying that nobody is signed in does.
  *
  * Spotify plays in a browser only for Premium accounts: anything else is refused (`account_error`, or a 403 from
  * the play route), which is the only way left to find out, since Spotify no longer says what plan an account has.
@@ -96,6 +98,8 @@ const VOLUME_SETTLE_MS = 2000;
 const VOLUME_EVERY_MS = 250;
 /** How long Spotify is left alone once it has asked the page to slow down. */
 const SLOW_MS = 30_000;
+/** How long after a token could not be had for Spotify's player it is asked for again: longer each time, then every half-minute. */
+const TOKEN_RETRY_MS = [2000, 5000, 10_000, 20_000, 30_000];
 
 interface SdkTrack {
   uri: string;
@@ -193,6 +197,8 @@ const AD_URI = "spotify:ad:followed";
 /** What Spotify's player says when told to resume, seek or skip with nothing loaded (seen on 26 December 2026). */
 const NO_LIST = /no list was loaded/i;
 const LET_GO = "Spotify had let go of this in the meantime. Press play to start it again.";
+/** Said when Spotify's player has refused its token though the visitor is still signed in. */
+const CUT_OFF = "Spotify's player lost its connection. Press play to go on.";
 
 let sdk: Promise<void> | null = null;
 
@@ -377,9 +383,7 @@ export class SpotifyEngine implements Engine {
       name: DEVICE_NAME,
       volume: this.volume,
       enableMediaSession: true,
-      getOAuthToken: (give) => {
-        sessionToken().then(give, () => this.events.onError({ code: "SIGNED_OUT", message: MESSAGES.SIGNED_OUT ?? "" }));
-      },
+      getOAuthToken: (give) => this.handToken(() => this.player === player, give),
     });
     this.player = player;
     this.last = null;
@@ -393,14 +397,28 @@ export class SpotifyEngine implements Engine {
         if (mine()) this.letGo(player);
         reject(e);
       };
-      const refuse = (code: PlayerErrorCode, e: { message: string }) => {
+      const refuse = (code: PlayerErrorCode, e: { message: string }, message = MESSAGES[code] ?? "") => {
         if (!mine()) return;
         console.warn(`[player] Spotify's player was refused (${code}):`, e.message);
-        const error = { code, message: MESSAGES[code] ?? "" };
+        const error = { code, message };
         // Its device is no more use; while it is being brought back, that wait ends and a new one is made.
         if (!this.back) this.device = null;
         this.events.onError(error);
         fail(new PlayerFailure(error));
+      };
+      // Spotify's player could do nothing with the token it was handed. Whether the session is over is the site's
+      // to say: it is asked for a new token. If it has one, only this player is lost, and the next press makes
+      // another; nothing is said of the session unless the site says that nobody is signed in.
+      const unauthenticated = (e: { message: string }) => {
+        if (!mine()) return;
+        sessionToken(true).then(
+          () => refuse("FAILED", e, CUT_OFF),
+          (why: unknown) => {
+            if (isApiError(why) && why.code === "SIGNED_OUT") return refuse("SIGNED_OUT", e);
+            console.warn("[player] no new token for Spotify's player just now:", said(why));
+            refuse("FAILED", e, CUT_OFF);
+          },
+        );
       };
       player.addListener("ready", ({ device_id }) => {
         if (!mine()) return;
@@ -418,7 +436,7 @@ export class SpotifyEngine implements Engine {
         if (mine() && !this.back) this.device = null;
       });
       player.addListener("initialization_error", (e) => refuse("UNSUPPORTED", e));
-      player.addListener("authentication_error", (e) => refuse("SIGNED_OUT", e));
+      player.addListener("authentication_error", unauthenticated);
       player.addListener("account_error", (e) => refuse(saysOwnerPremium(e.message) ? "OWNER_PREMIUM_REQUIRED" : "PREMIUM_REQUIRED", e));
       player.addListener("playback_error", (e) => {
         if (!mine()) return;
@@ -437,6 +455,26 @@ export class SpotifyEngine implements Engine {
         if (!ok) fail(failure("FAILED", "Spotify's player could not connect."));
       }, fail);
       timer = window.setTimeout(() => fail(failure("FAILED", "Spotify's player did not answer.")), READY_TIMEOUT_MS);
+    });
+  }
+
+  /**
+   * Hands Spotify's player a token when it asks for one: as it connects, and when the one it has runs out. One that
+   * can't be had just now (offline, Spotify's account service not answering) is asked for again, later each time,
+   * for as long as the player is this tab's; what the player does with its music while it waits is Spotify's to
+   * say, and its reference doesn't. Only the site saying that nobody is signed in is passed on as the session's end.
+   */
+  private handToken(mine: () => boolean, give: (token: string) => void, tries = 0) {
+    sessionToken().then(give, (e: unknown) => {
+      if (!mine()) return;
+      if (isApiError(e) && e.code === "SIGNED_OUT") return this.events.onError({ code: "SIGNED_OUT", message: MESSAGES.SIGNED_OUT ?? "" });
+      console.warn("[player] no token for Spotify's player just now, asked for again:", said(e));
+      window.setTimeout(
+        () => {
+          if (mine()) this.handToken(mine, give, tries + 1);
+        },
+        TOKEN_RETRY_MS[Math.min(tries, TOKEN_RETRY_MS.length - 1)],
+      );
     });
   }
 

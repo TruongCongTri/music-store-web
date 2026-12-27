@@ -43,6 +43,9 @@ export function ago(iso: string, now = Date.now()): string {
   return months < 12 ? `${months} mo ago` : `${Math.round(months / 12)} yr ago`;
 }
 
+/** A time soon to come, with its day, by the visitor's own clock: `Mon 11:15`. */
+export const dayTime = (at: number) => new Date(at).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+
 /** What a release is, for its page: `Album`, `Single`, `EP`, `Compilation`. */
 export function releaseType(r: Release): string {
   if (r.kind === "song") return "Song";

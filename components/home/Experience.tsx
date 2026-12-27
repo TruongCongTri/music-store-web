@@ -8,18 +8,18 @@ import { PlayerSheet } from "@/components/player/PlayerSheet";
 import { DiscScene, type DiscItem } from "@/components/three/DiscScene";
 import { useGo } from "@/components/transitions/useGo";
 import { ButtonLink } from "@/components/ui/Button";
-import { fetchLibrary, signOut } from "@/lib/api/browser";
-import { isApiError } from "@/lib/api/errors";
+import { dayTime } from "@/lib/format";
 import { gsap, reducedMotion, ScrollTrigger } from "@/lib/gsap";
 import { MOTION } from "@/lib/motion";
 import { facetsOf, narrow, nearestLeft, sameFilters, toggle, UNFILTERED, writeFilters, type FacetKey, type Narrowed } from "@/lib/music/filter";
 import { arrange, keepSort, readSort, SORTS, type Arranged } from "@/lib/music/sort";
-import type { Catalog, Kind, Library, Release, SortMode } from "@/lib/music/types";
+import type { Catalog, Kind, Release, SortMode } from "@/lib/music/types";
 import { onLeave } from "@/lib/pageTransition";
 import { player } from "@/lib/player/store";
 import { routeOf, SHELF_LABEL, type Route } from "@/lib/routes";
 import { shelfOf, SITE } from "@/lib/site";
 import { Highlights } from "./Highlights";
+import { SIGNED_OUT, visitorLibrary } from "./library";
 import { Nav } from "./Nav";
 import { PageScrollbar } from "./PageScrollbar";
 import { Preloader } from "./Preloader";
@@ -38,11 +38,12 @@ import { shelfFilters, ShopContext, sortPref, type Plan, type Shop, type ViewHan
  * for visitors without an account, the shop's own shelf, which the server sends with the page. A shelf stands in
  * an order (lib/music/sort.ts) and can be narrowed to some of its records (lib/music/filter.ts): its page, the
  * Index and the 3D row all show what is left of it.
+ *
+ * Whether the visitor is logged in, and their library, are kept in a store of their own (./library.ts). A library
+ * that can't be read just now leaves them logged in, with the shelves they had: the shop says what is the matter.
  */
 
 type Intro = "pending" | "running" | "done";
-
-const SIGNED_OUT: Library = { connected: false, profile: null, albums: [], songs: [], recent: [], resume: null };
 
 /** What the shop says about logging in with Spotify. */
 const SAYS = {
@@ -51,7 +52,14 @@ const SAYS = {
   failed: "Spotify could not be reached. Try again in a moment.",
   refused: "Spotify didn't let this account in: only accounts the shop's owner has added can log in for now.",
   held: "Spotify isn't letting this shop show your library yet: its owner's Premium hasn't come through. Try again later.",
+  lapsed: "Your Spotify session has ended. Log in again to see your library and to listen.",
+  unreachable: "Spotify isn't answering just now. You're still logged in: your library is read again as soon as it does.",
 } as const;
+/** Spotify has asked to be left alone, until `until` if it said when (ms since the epoch; 0 when it didn't). */
+const saysLimited = (until: number) =>
+  `Spotify has asked this shop to wait before it reads your library again${until ? ` (until ${dayTime(until)})` : ""}. You're still logged in.`;
+/** What is said only in passing: the rest takes longer to read, and stays longer. */
+const BRIEF: readonly string[] = [SAYS.connected, SAYS.denied, SAYS.failed];
 const KINDS: Kind[] = ["album", "song"];
 
 const keyOf = (r: Route) => `${r.view}:${r.kind}:${r.id ?? ""}`;
@@ -138,8 +146,11 @@ function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; si
   const playingId = useSyncExternalStore(player.subscribe, playingRelease, none);
   const notice = useSyncExternalStore(player.subscribe, playerSays, none);
 
-  // Without a Spotify app there is no library to ask for.
-  const [library, setLibrary] = useState<Library | null>(signIn ? null : SIGNED_OUT);
+  // Whether the visitor is logged in, and their library (./library.ts). Without a Spotify app there is none to ask for.
+  const visitor = useSyncExternalStore(visitorLibrary.subscribe, visitorLibrary.get, visitorLibrary.getServer);
+  const library = signIn ? visitor.library : SIGNED_OUT;
+  const theirs = library?.connected ? library : null;
+  const connected = theirs !== null;
   // The release in front of each shelf, by its id (an index would not survive another order).
   const [front, setFront] = useState<Record<Kind, string | null>>({ album: null, song: null });
   const [intro, setIntro] = useState<Intro>("pending");
@@ -149,14 +160,6 @@ function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; si
   const [toast, setToast] = useState<string | null>(null);
   // What Spotify's sign-in said on the way back (`?spotify=`), read once.
   const [outcome] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("spotify")));
-  // What the library's answer says about logging in, once it has come: whether Spotify let the account in.
-  const [heard, setHeard] = useState<string | null>(null);
-  // Resolved when the visitor's library has answered, one way or the other: the first load waits for it.
-  const [answered] = useState(() => {
-    let resolve: () => void = () => undefined;
-    const promise = new Promise<void>((r) => (resolve = r));
-    return { promise, resolve };
-  });
 
   const rootRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -175,13 +178,16 @@ function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; si
     () => ({ album: arrange(catalog.albums, chosen, false), song: arrange(catalog.songs, chosen, false) }),
     [catalog, chosen],
   );
+  // By the lists themselves, not the library: the rest of it changing (what was played last) is no other shelf.
+  const theirAlbums = theirs?.albums;
+  const theirSongs = theirs?.songs;
   const shelved = useMemo<Record<Kind, Arranged>>(() => {
-    if (!library?.connected) return stocked;
+    if (!theirAlbums || !theirSongs) return stocked;
     return {
-      album: library.albums.length ? arrange(library.albums, chosen, true) : stocked.album,
-      song: library.songs.length ? arrange(library.songs, chosen, true) : stocked.song,
+      album: theirAlbums.length ? arrange(theirAlbums, chosen, true) : stocked.album,
+      song: theirSongs.length ? arrange(theirSongs, chosen, true) : stocked.song,
     };
-  }, [library, stocked, chosen]);
+  }, [theirAlbums, theirSongs, stocked, chosen]);
   const stock = useMemo<Record<Kind, Release[]>>(() => ({ album: stocked.album.list, song: stocked.song.list }), [stocked]);
   const shelves = useMemo<Record<Kind, Release[]>>(() => ({ album: shelved.album.list, song: shelved.song.list }), [shelved]);
   // Each shelf on show, asked what it can be narrowed by, and narrowed by what is picked of that.
@@ -384,34 +390,13 @@ function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; si
 
   /* ------------------------------------------------------------------ the visitor's library */
 
+  // Asked for once, however often this is set up again (the store sees to that); back from Spotify's sign-in,
+  // whatever the tab had kept is of the session before.
   useEffect(() => {
-    if (!signIn) return answered.resolve();
-    let alive = true;
-    fetchLibrary()
-      .then((mine) => {
-        if (!alive) return;
-        setLibrary(mine);
-        if (outcome === "connected") setHeard(mine.connected ? SAYS.connected : SAYS.failed);
-      })
-      .catch((e: unknown) => {
-        console.error("[library] could not be read:", e instanceof Error ? e.message : e);
-        if (!alive) return;
-        // Spotify refusing the shop itself (its owner's Premium not seen yet) leaves the visitor logged in, with the
-        // shop's shelves.
-        const held = isApiError(e) && e.ownerPremium;
-        setLibrary(held ? { ...SIGNED_OUT, connected: true } : SIGNED_OUT);
-        // Turned away by Spotify, the visitor is told why, whenever it happens; otherwise only back from a sign-in.
-        if (isApiError(e) && e.code === "SPOTIFY_ACCOUNT_REFUSED") setHeard(SAYS.refused);
-        else if (held) setHeard(SAYS.held);
-        else if (outcome === "connected") setHeard(SAYS.failed);
-      })
-      .finally(answered.resolve);
-    return () => {
-      alive = false;
-    };
-  }, [signIn, answered, outcome]);
+    if (signIn) visitorLibrary.begin(outcome === "connected");
+  }, [signIn, outcome]);
 
-  const connected = library?.connected === true;
+  // Logged in for as long as the site says so: a library that can't be read just now takes nothing from the player.
   useEffect(() => {
     player.setConnected(connected);
   }, [connected]);
@@ -426,27 +411,45 @@ function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; si
     }
   }, [outcome]);
 
-  // And say how it went: a sign-in that went through once the library has answered, as only that says whether
-  // Spotify let the account in.
-  const says = heard ?? (outcome === "denied" ? SAYS.denied : outcome && outcome !== "connected" ? SAYS.failed : null);
+  // And say how it went. What ended a session, or keeps the library from being read, is said whenever it happens;
+  // a sign-in that went through, once the library has answered, as only that says whether Spotify let the account in.
+  const { ended, trouble, until } = visitor;
+  const says = useMemo(() => {
+    if (!signIn) return null;
+    if (ended) return ended === "refused" ? SAYS.refused : SAYS.lapsed;
+    if (trouble === "held") return SAYS.held;
+    if (trouble === "limited") return saysLimited(until);
+    if (trouble === "unreachable") return SAYS.unreachable;
+    if (outcome === "connected") return library === null ? null : connected ? SAYS.connected : SAYS.failed;
+    if (outcome === "denied") return SAYS.denied;
+    return outcome ? SAYS.failed : null;
+  }, [signIn, ended, trouble, until, outcome, library, connected]);
+  // A word stays its time once it is up, whatever becomes of what it was about. And how a sign-in went is said
+  // once: it is no news again when a notice after it has gone, or when they log out.
+  const hideRef = useRef(0);
+  const toldRef = useRef(false);
   useEffect(() => {
     if (!says) return;
-    const show = window.setTimeout(() => setToast(says), 900);
-    const hide = window.setTimeout(() => setToast(null), says === SAYS.refused || says === SAYS.held ? 10_000 : 7000);
-    return () => {
-      window.clearTimeout(show);
-      window.clearTimeout(hide);
-    };
+    const brief = BRIEF.includes(says);
+    if (brief && toldRef.current) return;
+    const show = window.setTimeout(() => {
+      if (brief) toldRef.current = true;
+      setToast(says);
+      window.clearTimeout(hideRef.current);
+      hideRef.current = window.setTimeout(() => setToast(null), brief ? 7000 : 10_000);
+    }, 900);
+    return () => window.clearTimeout(show);
   }, [says]);
 
   /* ------------------------------------------------------------------ the first load */
 
   const ready = useCallback(async () => {
-    await Promise.race([answered.promise, new Promise((r) => window.setTimeout(r, 3500))]);
+    // Until it is known who is here, and their library has answered one way or another; but not for long.
+    if (signIn) await Promise.race([visitorLibrary.settled(), new Promise((r) => window.setTimeout(r, 3500))]);
     // The visitor's shelf, if there is one, is on the stage a frame or two after it has answered.
     await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     await sceneRef.current?.whenReady();
-  }, [answered]);
+  }, [signIn]);
   const greet = useCallback(() => setGreeted(true), []);
   const begin = useCallback(() => setIntro((i) => (i === "pending" ? "running" : i)), []);
   const end = useCallback(() => setIntro("done"), []);
@@ -545,11 +548,7 @@ function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; si
 
   const find = useCallback((k: Kind, id: string) => byId.get(`${k}:${id}`) ?? null, [byId]);
 
-  const disconnect = useCallback(() => {
-    signOut()
-      .catch((e: unknown) => console.error("[library] sign-out failed:", e instanceof Error ? e.message : e))
-      .finally(() => setLibrary(SIGNED_OUT));
-  }, []);
+  const disconnect = useCallback(() => visitorLibrary.logOut(), []);
 
   const revealed = intro !== "pending";
   const headerOn = greeted || revealed;

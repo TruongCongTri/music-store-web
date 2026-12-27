@@ -2,10 +2,9 @@ import { connection } from "next/server";
 import type { ApiItem, QueueAdded, QueuedTrack, QueueRequest, SpotifyQueue } from "@/lib/api/contracts";
 import { API } from "@/lib/api/endpoints";
 import { apiGet, apiPost } from "@/lib/api/http";
-import { problem } from "@/lib/api/problem";
 import { DEVICE, fieldsOf, playerCommand, refusalOf, TRACK, unavailable } from "@/lib/spotify/command";
 import { queueFrom } from "@/lib/spotify/map";
-import { isSecure, visitorToken } from "@/lib/spotify/session";
+import { asVisitor, isSecure } from "@/lib/spotify/session";
 
 /** The most tracks one request may queue: Spotify takes a track a request, and counts each against the app. */
 const AT_MOST = 30;
@@ -57,9 +56,7 @@ export async function GET(request: Request) {
   // One visitor's answer, made when they ask: never at build time.
   await connection();
   try {
-    const session = await visitorToken(isSecure(request));
-    if (!session) return problem(401, "Unauthorized", "Not signed in with Spotify", "SIGNED_OUT");
-    const body = await apiGet<SpotifyQueue>(API.me.queue, { token: session.accessToken });
+    const body = await asVisitor(isSecure(request), (token) => apiGet<SpotifyQueue>(API.me.queue, { token }));
     return Response.json({ data: queueFrom(body) } satisfies ApiItem<QueuedTrack[]>, NO_STORE);
   } catch (e) {
     return refusalOf(e) ?? unavailable("the queue could not be read", e);

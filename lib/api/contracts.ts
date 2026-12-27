@@ -215,11 +215,13 @@ export interface ApiProblem {
   code?: string;
 }
 
-/** GET /api/auth/token. */
+/** GET /api/auth/token: the visitor's access token (the route answers `null` in its place when nobody is signed in). */
 export interface SessionToken {
   accessToken: string;
-  /** When it stops working, in ms since the epoch. */
+  /** When it stops working, in ms since the epoch, by the server's clock. */
   expiresAt: number;
+  /** How long it works from when this was answered, in ms: what a browser goes by, whose clock may be another. */
+  lastsMs: number;
 }
 
 /** PUT /api/player/play: what to play on which of the visitor's devices. */

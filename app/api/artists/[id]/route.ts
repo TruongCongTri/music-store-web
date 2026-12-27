@@ -3,7 +3,7 @@ import { isApiError } from "@/lib/api/errors";
 import { problem } from "@/lib/api/problem";
 import { getArtist, readArtist } from "@/lib/data/artists";
 import type { Artist } from "@/lib/music/types";
-import { isSecure, visitorToken } from "@/lib/spotify/session";
+import { asVisitor, isSecure } from "@/lib/spotify/session";
 
 /*
  * GET /api/artists/{id}: a singer's or band's name and picture, for a release's page. The stand-in's artists are
@@ -20,9 +20,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/artis
     if (standIn) {
       artist = await getArtist(id);
     } else {
-      const session = await visitorToken(isSecure(request));
-      if (!session) return problem(401, "Unauthorized", "Not signed in with Spotify", "SIGNED_OUT");
-      artist = await readArtist(id, session.accessToken);
+      artist = await asVisitor(isSecure(request), (token) => readArtist(id, token));
       shared = false;
     }
     if (!artist) return problem(404, "Not Found", "No such artist", "ARTIST_NOT_FOUND");

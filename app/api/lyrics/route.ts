@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import type { ApiItem, Lyrics } from "@/lib/api/contracts";
+import type { ApiItem, Lyrics, SessionToken } from "@/lib/api/contracts";
 import { lyricsConfigured } from "@/lib/api/endpoints";
 import { problem } from "@/lib/api/problem";
 import { getLyrics } from "@/lib/data/lyrics";
@@ -35,7 +35,14 @@ export async function GET(request: Request) {
   if (!title || !artist || album === null || !Number.isFinite(durationMs) || durationMs < 0 || durationMs > LENGTH_AT_MOST_MS) {
     return problem(400, "Bad Request", "Expected a title, an artist and, if at all, an album and a length in ms", "BAD_LYRICS_REQUEST");
   }
-  const session = await visitorToken(isSecure(request));
+  let session: SessionToken | null;
+  try {
+    session = await visitorToken(isSecure(request));
+  } catch (e) {
+    // Their token has run out and can't be renewed just now: whether they are signed in can't be said.
+    console.error("[lyrics] the visitor's session could not be checked:", e instanceof Error ? e.message : e);
+    return problem(502, "Bad Gateway", "Spotify did not answer", "SPOTIFY_UNAVAILABLE");
+  }
   if (!session) return problem(401, "Unauthorized", "Not signed in with Spotify", "SIGNED_OUT");
   try {
     const lyrics = await getLyrics(title, artist, album, Math.round(durationMs / 1000));

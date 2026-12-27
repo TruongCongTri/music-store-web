@@ -4,7 +4,7 @@ import { isApiError, OWNER_PREMIUM_REQUIRED } from "@/lib/api/errors";
 import { problem } from "@/lib/api/problem";
 import { NO_LIBRARY, readLibrary } from "@/lib/data/library";
 import type { Library } from "@/lib/music/types";
-import { clearTokens, isSecure, visitorToken } from "@/lib/spotify/session";
+import { asVisitor, clearTokens, isSecure } from "@/lib/spotify/session";
 
 const NO_STORE = { headers: { "Cache-Control": "private, no-store" } };
 const answer = (data: Library) => Response.json({ data } satisfies ApiItem<Library>, NO_STORE);
@@ -14,21 +14,19 @@ const answer = (data: Library) => Response.json({ data } satisfies ApiItem<Libra
  * Spotify with their token. `connected: false` (and empty shelves) when they aren't signed in. It belongs to
  * one visitor: never cached, by the server or by anything in between. 403 `SPOTIFY_ACCOUNT_REFUSED` when Spotify
  * won't let their account use the app, and they are signed out; 403 `OWNER_PREMIUM_REQUIRED` when it refuses the
- * app itself, its owner having no Premium, and they stay signed in.
+ * app itself, its owner having no Premium, and they stay signed in. They stay signed in, too, when Spotify can't
+ * be read just now: 429 `RATE_LIMITED` when it asks to be left alone (`Retry-After` says until when), 502
+ * `SPOTIFY_UNAVAILABLE` when it doesn't answer.
  */
 export async function GET(request: Request) {
   // One visitor's answer, made when they ask: never at build time.
   await connection();
   try {
-    const session = await visitorToken(isSecure(request));
-    if (!session) return answer(NO_LIBRARY);
-    return answer(await readLibrary(session.accessToken));
+    return answer(await asVisitor(isSecure(request), readLibrary));
   } catch (e) {
-    // Spotify no longer takes the token (the visitor removed the app): they are signed out here too.
-    if (isApiError(e) && e.unauthorized) {
-      await clearTokens();
-      return answer(NO_LIBRARY);
-    }
+    // Nobody is signed in, or Spotify no longer takes their refresh token. The cookies are left as they are: the
+    // page asks GET /api/auth/token, which ends a session that is over (lib/spotify/session.ts).
+    if (isApiError(e) && e.unauthorized) return answer(NO_LIBRARY);
     // Spotify refuses the app itself until it sees its owner's Premium, and says so (docs/api.md): the visitor's
     // account is not at fault, so they stay signed in, and the library is read again on the next page.
     if (isApiError(e) && e.ownerPremium) {
@@ -43,6 +41,8 @@ export async function GET(request: Request) {
       return problem(403, "Forbidden", "Spotify does not let this account use this site", "SPOTIFY_ACCOUNT_REFUSED");
     }
     console.error("[api] the visitor's library could not be read:", e instanceof Error ? e.message : e);
+    // Asked to slow down, or left alone until a quota is back: the page is told until when, and asks no sooner.
+    if (isApiError(e) && e.status === 429) return problem(429, "Too Many Requests", "Spotify asks to be left alone for a while", "RATE_LIMITED", e.waitMs);
     return problem(502, "Bad Gateway", "Spotify did not answer", "SPOTIFY_UNAVAILABLE");
   }
 }

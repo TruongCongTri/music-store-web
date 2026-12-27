@@ -3,7 +3,7 @@ import type { DeviceRequest } from "@/lib/api/contracts";
 import { isApiError, OWNER_PREMIUM_REQUIRED } from "@/lib/api/errors";
 import { problem, sameSite } from "@/lib/api/problem";
 import { DEVICE_ID } from "./map";
-import { isSecure, visitorToken } from "./session";
+import { asVisitor, isSecure } from "./session";
 
 /*
  * What every command to the visitor's player goes through (app/api/player/*): it is taken only from this site's
@@ -79,9 +79,8 @@ export async function playerCommand<T>(
   if (!order) return problem(400, "Bad Request", expected.detail, expected.code);
 
   try {
-    const session = await visitorToken(isSecure(request));
-    if (!session) return problem(401, "Unauthorized", "Not signed in with Spotify", "SIGNED_OUT");
-    return await run(order, session.accessToken);
+    // Refused for its token, a command was not carried out: with a new one it is sent once more (`asVisitor`).
+    return await asVisitor(isSecure(request), (token) => run(order, token));
   } catch (e) {
     // A command is sent once and `command` logs nothing: a refusal that keeps the visitor from playing (Premium,
     // Spotify's limits, a quota spent) gets its line here.

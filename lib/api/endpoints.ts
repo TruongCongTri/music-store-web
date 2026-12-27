@@ -114,6 +114,12 @@ export const LYRICS = {
 /** The site shows a song's words (lib/data/lyrics.ts). */
 export const lyricsConfigured = () => process.env.LYRICS?.trim().toLowerCase() !== "off";
 
+/**
+ * How long before its end `SITE_API.token` renews the visitor's access token instead of handing it out again, in
+ * ms. The page asks a minute inside that (lib/api/browser.ts), so the token it holds always has minutes to run.
+ */
+export const TOKEN_RENEWED_AHEAD_MS = 6 * 60_000;
+
 /** This site's own routes, which the browser calls (same origin). */
 export const SITE_API = {
   /** GET `?returnTo=/path`: starts the sign-in (redirects to Spotify). */
@@ -122,12 +128,20 @@ export const SITE_API = {
   callback: "/api/auth/callback",
   /** POST: forgets the visitor's tokens. */
   logout: "/api/auth/logout",
-  /** GET → `ApiItem<{ accessToken, expiresAt }>`: a short-lived token for the Web Playback SDK. 401 when signed out. */
+  /**
+   * GET → `ApiItem<SessionToken | null>`: the visitor's short-lived access token, for the Web Playback SDK, and
+   * the page's way of knowing that they are signed in; `null` when nobody is. It renews a token that has less than
+   * `TOKEN_RENEWED_AHEAD_MS` left, and `?fresh=1` has it renew whatever is left. The one route that ends a session:
+   * Spotify refusing the refresh token clears the cookies here. 502 `SPOTIFY_UNAVAILABLE` when a token that has run
+   * out can't be renewed just now (the session stands).
+   */
   token: "/api/auth/token",
   /**
-   * GET → `ApiItem<Library>`: the visitor's albums, songs, last listens and where they left off. Never cached. 403
-   * `SPOTIFY_ACCOUNT_REFUSED` (and signed out) when Spotify won't let their account use the app; 403
-   * `OWNER_PREMIUM_REQUIRED` (still signed in) when it refuses the app itself, its owner's Premium not seen yet.
+   * GET → `ApiItem<Library>`: the visitor's albums, songs, last listens and where they left off (`leftOut`: the
+   * parts Spotify would not give just now). Never cached by the server. 403 `SPOTIFY_ACCOUNT_REFUSED` (and signed
+   * out) when Spotify won't let their account use the app; 403 `OWNER_PREMIUM_REQUIRED` (still signed in) when it
+   * refuses the app itself, its owner's Premium not seen yet; 429 `RATE_LIMITED` with `Retry-After` when Spotify
+   * asks to be left alone; 502 `SPOTIFY_UNAVAILABLE` when it doesn't answer (still signed in, both).
    */
   library: "/api/me/library",
   /**
@@ -141,7 +155,8 @@ export const SITE_API = {
    * PUT `PlayRequest`: starts playback on one of the visitor's devices: the browser's own player (the SDK's
    * device), or another the page follows. It and the commands below say Spotify's refusals as 401 `SIGNED_OUT`,
    * 403 `OWNER_PREMIUM_REQUIRED`, `PREMIUM_REQUIRED` or `NOT_ALLOWED`, 404 `NO_DEVICE` and 429 `RATE_LIMITED`
-   * (lib/spotify/command.ts).
+   * (lib/spotify/command.ts). A `SIGNED_OUT` from any route but `token` leaves the cookies alone: the page asks
+   * `token` whether the session is over.
    */
   play: "/api/player/play",
   /** POST `QueueRequest` → `ApiItem<QueueAdded>`: queues tracks on it. GET → `ApiItem<QueuedTrack[]>`: what it will go on to. */
