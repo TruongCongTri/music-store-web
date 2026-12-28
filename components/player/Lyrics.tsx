@@ -19,6 +19,9 @@ const AT = 0.38;
  * catalogue its users keep: some songs have none there, and some only words that nobody timed, which are then shown
  * as they are and don't follow.
  *
+ * They scroll in a box of their own (`boxRef`); the line that says they are LRCLIB's stands under it, at the foot of
+ * the space they have, and never moves with them, after their last line too.
+ *
  * `of`: the track, as it is looked up; null when what is on has no words to look for (the demo's synthesiser, a
  * podcast, an advertisement). `on`: they are being shown. `canSeek`: a press on a line may go to it.
  */
@@ -122,58 +125,62 @@ export function Lyrics({ of, on, canSeek }: { of: LyricsQuery | null; on: boolea
               ? "Nobody has timed these words, so they don’t follow the song."
               : null;
 
+  // Whose the words are is said wherever there are words to show.
+  const credited = words !== null && words.kind !== "instrumental";
+
   return (
-    <div className="sheet_lyrics" ref={boxRef} role="region" aria-label="Lyrics" inert={!on} data-lenis-prevent onWheel={hold} onTouchMove={hold} onPointerDown={hold}>
-      {note ? (
-        <p className="sheet_lyrics-note" role={mine?.failed ? "alert" : undefined}>
-          {note}
-          {mine?.failed ? (
-            <button
-              type="button"
-              className="sheet_lyrics-again"
-              onClick={() => {
-                setAnswer(null);
-                setTries((n) => n + 1);
-              }}
-            >
-              Try again
-            </button>
-          ) : null}
-        </p>
-      ) : null}
-      {lines ? (
-        <ol className="lyrics" ref={listRef} data-before="">
-          {lines.map((line, i) => (
-            <li key={`${i}:${line.atMs}`} aria-hidden={line.text ? undefined : true}>
-              {line.text ? (
-                <button type="button" className="lyrics_line" aria-disabled={canSeek ? undefined : true} onClick={() => go(line.atMs)}>
-                  {line.text}
-                </button>
-              ) : (
-                // A stretch without singing.
-                <span className="lyrics_line">♪</span>
-              )}
-            </li>
-          ))}
-        </ol>
-      ) : words?.kind === "plain" ? (
-        <ol className="lyrics lyrics--plain">
-          {words.lines.map((line, i) => (
-            <li key={i} aria-hidden={line ? undefined : true}>
-              {line ? <span className="lyrics_line">{line}</span> : null}
-            </li>
-          ))}
-        </ol>
-      ) : null}
-      {words && words.kind !== "instrumental" ? (
-        <p className="sheet_lyrics-source eyebrow">
-          Words from{" "}
-          <a href="https://lrclib.net" target="_blank" rel="noopener noreferrer">
-            LRCLIB
-          </a>
-          , not from Spotify
-        </p>
-      ) : null}
+    <div className="sheet_lyrics" role="region" aria-label="Lyrics" inert={!on} data-lenis-prevent>
+      <div className="sheet_lyrics-scroll" ref={boxRef} onWheel={hold} onTouchMove={hold} onPointerDown={hold}>
+        {note ? (
+          <p className="sheet_lyrics-note" role={mine?.failed ? "alert" : undefined}>
+            {note}
+            {mine?.failed ? (
+              <button
+                type="button"
+                className="sheet_lyrics-again"
+                onClick={() => {
+                  setAnswer(null);
+                  setTries((n) => n + 1);
+                }}
+              >
+                Try again
+              </button>
+            ) : null}
+          </p>
+        ) : null}
+        {lines ? (
+          <ol className="lyrics" ref={listRef} data-before="">
+            {lines.map((line, i) => (
+              <li key={`${i}:${line.atMs}`} aria-hidden={line.text ? undefined : true}>
+                {line.text ? (
+                  <button type="button" className="lyrics_line" aria-disabled={canSeek ? undefined : true} onClick={() => go(line.atMs)}>
+                    {line.text}
+                  </button>
+                ) : (
+                  // A stretch without singing.
+                  <span className="lyrics_line">♪</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        ) : words?.kind === "plain" ? (
+          <ol className="lyrics lyrics--plain">
+            {words.lines.map((line, i) => (
+              <li key={i} aria-hidden={line ? undefined : true}>
+                {line ? <span className="lyrics_line">{line}</span> : null}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
+      {/* Laid out even with nothing to credit (and then unseen), so that the words' box never changes its height. */}
+      <p className="sheet_lyrics-source eyebrow" data-shown={credited ? "" : undefined}>
+        Words from{" "}
+        <a href="https://lrclib.net" target="_blank" rel="noopener noreferrer">
+          LRCLIB
+        </a>
+        , not from Spotify
+      </p>
     </div>
   );
 }

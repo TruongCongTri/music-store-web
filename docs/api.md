@@ -1354,7 +1354,9 @@ December 2026 (its documentation, `lrclib.net/docs`):
   pace a visitor plays tracks. After a 429 LRCLIB is left alone for as long as `Retry-After` says (a minute
   when it doesn't say, ten at most), by every request of that server process; a request takes 8 s at most and
   is never tried twice.
-- **They say where they are from**: "Words from LRCLIB, not from Spotify", under the words, with a link.
+- **They say where they are from**: "Words from LRCLIB, not from Spotify", with a link, under the box the words
+  scroll in. It stays at the foot of their place whatever they do, after their last line too, and is not shown
+  (its room kept) when there are no words to credit.
 
 **Turning it off.** `LYRICS=off` (`.env.example`), set before the build: the cell is not drawn, and `GET
 /api/lyrics` answers 404 `LYRICS_OFF` and asks LRCLIB nothing.

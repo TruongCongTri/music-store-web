@@ -654,12 +654,14 @@ were put for four seconds, then follow again. They follow the track's own clock,
 the page is following. Spotify gives an app no lyrics, so these are read from [LRCLIB](https://lrclib.net), a
 free catalogue its users keep, by this site's server (`GET /api/lyrics`), and only when a visitor asks to see
 them: some songs have none there ("No words were found for this one."), some only words nobody timed, which
-are shown as they are and don't follow, and an instrumental says that it is one. Under them: "Words from
-LRCLIB, not from Spotify". Only Spotify's tracks are looked up: the demo shelf's are a synthesiser's tunes, and
-the cell is there and can't be pressed for them. Before a site with this on is put in front of the public,
-read "A song's words" in `docs/api.md`: lyrics are their writers', LRCLIB states no licence for them, and
-Spotify's developer policy has two lines that may be read against showing another service's content in time
-with its music. `LYRICS=off` leaves the cell out.
+are shown as they are and don't follow, and an instrumental says that it is one. Under the box they scroll in,
+at the foot of their place, "Words from LRCLIB, not from Spotify" stays put whatever they do: as they follow the
+song or a hand, and once their last line is sung. With no words to credit it is not shown, and its room is
+kept, so that the box keeps its height. Only Spotify's tracks are looked up: the demo shelf's are a
+synthesiser's tunes, and the cell is there and can't be pressed for them. Before a site with this on is put in
+front of the public, read "A song's words" in `docs/api.md`: lyrics are their writers', LRCLIB states no
+licence for them, and Spotify's developer policy has two lines that may be read against showing another
+service's content in time with its music. `LYRICS=off` leaves the cell out.
 
 **The light behind the player** (`components/player/Backdrop.tsx`). Spotify's own apps show a short moving
 picture behind a song (its "Canvas"); Spotify gives an app no way to have it (`docs/api.md`, read on 27
@@ -2024,6 +2026,29 @@ another when it next has something to say to Spotify. Not seen there: a renewal 
 Spotify ends (watched against the stand-in only; the second can't be made on a real account without removing
 the app from it); a track's end, or the next track's start, with the player's token run out; a second tab; a
 host with several copies of the server; a browser other than Chrome.
+
+**Whose the words are, at their foot** (28 December 2026). On the production build, with Spotify, its player and
+LRCLIB stood in for (the words invented for the test), the walk through a song's words was run at 390×844 with
+touch, the same with reduced motion, and at 1440×900: 73, 73 and 72 checks, all passed.
+
+- **Where it stands.** "Words from LRCLIB, not from Spotify" is outside the box the words scroll in, its foot at
+  the foot of their place, and the fade at the words' foot doesn't fall on it. On a phone it starts where the
+  lines start; on a desktop it is centred under them, as wide as their column.
+- **It doesn't move with the words**, to a tenth of a pixel: as they followed the song, when a hand moved them,
+  at the last line (lit at its place, about 300 px above the credit on a phone), and with the words put at the
+  very end of what scrolls.
+- **From one song to the next** (words nobody timed, an instrumental, none found, a failure and its retry,
+  another issue's words, a wait LRCLIB asked for) it was said where it was wherever there were words, and
+  where there were none it was unseen and its link out of reach, its room kept: the box the words scroll in
+  kept its height either way.
+- **What still moves it is a title of two lines.** The sheet gives a long title a second line and takes it from
+  the stage, so for such a song the whole place of the words, the credit with it, stands one title line higher
+  (24.4 px on a phone, 39.4 px on a desktop), as the CD player does. The walk measured that the stage gave up
+  just what the title took, and nothing else.
+- What the walk asked of the words before still held: the line being sung kept at 38% of their box, held for
+  four seconds by a hand, a press going to its line, nothing of the sheet moving for them.
+
+Not run: Safari, a phone in the hand, LRCLIB or Spotify themselves.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

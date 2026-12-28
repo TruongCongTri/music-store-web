@@ -3816,26 +3816,34 @@ span[data-button] {
 /*
  * A song's words (components/player/Lyrics.tsx), where the CD player stands: the line being sung is white, what was
  * sung is a little fainter and what is to come fainter still, and nothing else about a line changes, so none moves
- * but with the song. They come out of the dark at the box's head and go into it at its foot.
+ * but with the song. They scroll in a box of their own, coming out of the dark at its head and going into it at its
+ * foot; under that box, outside what scrolls, the line that says whose they are stays put, whatever they do.
  */
 .sheet_lyrics {
   position: absolute;
   inset: 0.9rem 0 1rem;
   display: flex;
   flex-direction: column;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--player-pane) linear,
+    visibility 0s linear var(--player-pane);
+}
+.sheet_lyrics-scroll {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y pinch-zoom;
   scrollbar-width: none;
   container-type: size;
-  opacity: 0;
-  visibility: hidden;
   mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 84%, transparent 100%);
-  transition:
-    opacity var(--player-pane) linear,
-    visibility 0s linear var(--player-pane);
 }
-.sheet_lyrics::-webkit-scrollbar {
+.sheet_lyrics-scroll::-webkit-scrollbar {
   display: none;
 }
 .sheet[data-pane="lyrics"] .sheet_lyrics {
@@ -3863,11 +3871,14 @@ span[data-button] {
 }
 /* Room over the first line and under the last, for each to stand where the line being sung is kept. */
 .lyrics {
-  padding-top: 9rem;
-  padding-top: 38cqh;
+  padding: 9rem 0 14rem;
+  padding: 38cqh 0 62cqh;
 }
+/* Words nobody timed don't follow the song: under the last, only room enough for it to be read clear of the dark at
+   the foot. */
 .lyrics--plain {
-  padding-top: 0.5rem;
+  padding: 0.5rem 0 4rem;
+  padding: 0.5rem 0 calc(16cqh + 0.5rem);
 }
 .lyrics li {
   color: var(--sheet-soft);
@@ -3908,12 +3919,13 @@ button.lyrics_line[aria-disabled="true"] {
   line-height: 1.35;
 }
 .sheet_lyrics-source {
-  padding: 2rem 0 14rem;
-  padding-bottom: 56cqh;
+  flex: none;
+  padding-top: 0.75rem;
   color: var(--sheet-soft);
 }
-.lyrics--plain + .sheet_lyrics-source {
-  padding-bottom: 4rem;
+/* Nothing to credit (no words, an instrumental): its room is kept, so that the words' box keeps its height. */
+.sheet_lyrics-source:not([data-shown]) {
+  visibility: hidden;
 }
 .sheet_lyrics-source a {
   text-decoration: underline;
@@ -4522,12 +4534,17 @@ button.queue-row_main[aria-disabled="true"] {
   .sheet_backdrop {
     right: calc(29rem + 2rem);
   }
-  .sheet_lyrics {
+  /* The words' box is as wide as the pane, so that a wheel anywhere over it moves them; what it holds is not. */
+  .sheet_lyrics-scroll {
     align-items: center;
   }
-  .sheet_lyrics > * {
+  .sheet_lyrics-scroll > *,
+  .sheet_lyrics-source {
     width: 100%;
     max-width: 44rem;
+  }
+  .sheet_lyrics-source {
+    align-self: center;
   }
   .lyrics_line,
   .sheet_lyrics-note,
