@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ComponentProps } from "react";
+import { useRef, type ComponentProps } from "react";
 import { useLenis } from "@/components/home/SmoothScroll";
 import { reducedMotion } from "@/lib/gsap";
 import { isHere, planTransition, runTransition, transitioning } from "@/lib/pageTransition";
 
-type PageLinkProps = Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & { href: string };
+type PageLinkProps = Omit<ComponentProps<typeof Link>, "href" | "onNavigate" | "ref"> & { href: string };
 
 /**
  * A link to another of the shop's pages that crosses to it the shop's way (lib/pageTransition.ts): the page on
@@ -17,10 +17,13 @@ type PageLinkProps = Omit<ComponentProps<typeof Link>, "href" | "onNavigate"> & 
 export function PageLink({ href, ...rest }: PageLinkProps) {
   const router = useRouter();
   const lenis = useLenis();
+  // The link itself: the page that is left may have something of its own to do with what was pressed.
+  const linkRef = useRef<HTMLAnchorElement>(null);
   return (
     <Link
       href={href}
       {...rest}
+      ref={linkRef}
       onNavigate={(e) => {
         // Already here: back to the top of the page, where its shelf (or its disc) is.
         if (isHere(href)) {
@@ -33,7 +36,7 @@ export function PageLink({ href, ...rest }: PageLinkProps) {
         if (!planTransition(href)) return;
         e.preventDefault();
         // The experience places the new page itself (its top), so the router is asked not to.
-        void runTransition(href, () => router.push(href, { scroll: false }));
+        void runTransition(href, () => router.push(href, { scroll: false }), linkRef.current);
       }}
     />
   );

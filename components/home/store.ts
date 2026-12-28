@@ -82,9 +82,11 @@ export const shelfFilters = (() => {
  * How a crossing to another page goes (lib/pageTransition.ts):
  *  - `flight`: shelf to a release and back, the disc in front flying between its two places;
  *  - `next`: from a release to the one after it, whose disc is already waiting at the page's end;
+ *  - `pick`: from a release to one picked from a row that shows its sleeve, whose disc comes out of the row and
+ *    flies to its own page;
  *  - `flip`: anything else (the other shelf, a release picked from a list): the disc turns edge-on and another turns in.
  */
-export type Plan = "flight" | "next" | "flip";
+export type Plan = "flight" | "next" | "pick" | "flip";
 
 /** How the page on screen leaves: each view says how its own copy goes. */
 export interface ViewHandle {

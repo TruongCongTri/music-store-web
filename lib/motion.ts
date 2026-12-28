@@ -183,6 +183,14 @@ export const MOTION = {
     /** Shelf to a release's page and back: the disc flies to its place there. */
     flight: { out: 0.55, travel: 1.05, others: 0.55 },
     /**
+     * A release picked from a row that shows its sleeve: its disc comes out of the sleeve edge-on, turns to face
+     * (`turn`) and flies to the page's head as any disc flies (`flight.travel`) while the page round it dims. A
+     * page that hasn't come after `giveUp` gets no disc from the row.
+     */
+    pick: { turn: 0.6, giveUp: 15 },
+    /** A release's page opened by its address: its disc comes up from under the screen's foot to its place. */
+    rise: 1.35,
+    /**
      * A shelf narrowed, or widened again (lib/music/filter.ts): the discs it no longer holds step back (`out`),
      * and the ones it gains come out (`in`) after a moment (`wait`), each a little after the one nearer the front.
      */

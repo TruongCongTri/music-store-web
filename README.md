@@ -706,8 +706,12 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
   anything moves. Until its first beat the count does not run while the page is stopped (a frame a quarter of a
   second late or more, and four seconds of that at most), so the nought is seen to come up whatever held the
   page.
-  A release's page opened directly has no count: the header's word and spinner stand for the wait, then its
-  disc turns in and the page writes itself in.
+  A release's page opened directly has no count: the header's word and spinner stand for the wait. Then its
+  disc comes up from under the screen's foot (from behind the dock, on a phone), small and tipped right back,
+  and flies to its place with one full turn, its data side flashing past, over 1.35 s
+  (`MOTION.transitions.rise`), while the page writes itself in. A visitor's own release, opened before their
+  library has answered, has no page yet when the wait for it is given up (3.5 s): nothing stands on the stage
+  meanwhile, and the disc comes up when the page does.
 - **The shelf.** Drag or flick sideways, ←/→ and Home/End; the row follows with a little give and springs to a
   whole disc. A tap on another disc brings it round; a tap on the one in front (or Enter) opens it; Space turns
   it over. The panel above rewrites itself as the disc in front changes: lines out, lines in.
@@ -735,8 +739,18 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
   push has got; let go short of it and the push runs out, and the lines come back. Pushed all the way (or
   tapped), it opens its page: the title leaves upward, the rules fold, and the same disc flies up to the top,
   still turning.
-- **Anything else** (`flip`: Albums ↔ Songs, another order, a link from a list): the disc in front turns
-  edge-on and is gone, and the new one turns in.
+- **Release → one picked by its sleeve** (`pick`): a row of "Also on the shelf", and the album's sleeve among a
+  song's pictures, show the sleeve of the release they lead to. Pressed, that release's disc comes out of the
+  sleeve edge-on, as large as the sleeve, turns to face (0.6 s) and flies to where a release's disc stands when
+  its page is at its top (1.05 s, as every flight), growing to its size, while the page round it dims. There it
+  turns on its own axis for as long as its page takes to come. Then the page writes itself in around it, and
+  the disc makes one full turn and comes to rest the right way up. It is one disc from the press to the page
+  (`call` and `land` in `components/three/DiscScene.ts`), whichever shelf it is on: a song picked from an
+  album's page lands as the songs' own. A page that hasn't come after 15 s gets no disc from the row, and
+  turns its own in.
+- **Anything else** (`flip`: Albums ↔ Songs, another order, a release named in words, as in the Index or the
+  album in a song's head): the disc in front turns edge-on and is gone, and the new one turns in at its place,
+  to face, whichever disc it was on the page before.
 - **A shelf narrowed, or widened again** (`redealItems` in `components/three/DiscScene.ts`, timed by
   `MOTION.transitions.redeal`): the row is dealt again without turning over. The discs it still holds keep to
   the row and close up round the one in front; those it no longer holds step back, shrinking, and are gone in
@@ -828,7 +842,7 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `components/home/*` | The shelf's panel, the highlights, the header (`Nav.tsx`), its Index (`NavIndex.tsx`) and its account (`NavAccount.tsx`), the first load's count (`Preloader.tsx`), smooth scrolling and the page's scrollbar (`PageScrollbar.tsx`), the visitor's library as the page holds it, with the copy the tab keeps (`library.ts`), and the shop's context with what is kept of the order and of how each shelf is narrowed (`store.ts`). |
 | `components/detail/*` | A release's page: head, artist, pictures (`Pictures.tsx`), tracklist, the next release. `parts.tsx` holds the credit and the row the head and the tracklist are set with; `dissolve.ts` draws the living edge at the head's foot; `ruled.ts` cuts a name into lines, stands them along a frame's rules and writes the frame in; `PlainTracks.tsx` is an album's tracks for a browser without scripts. |
 | `components/player/*` | The plate of what is playing (`DockPlayer.tsx`), the sheet and its queue (`PlayerSheet.tsx`), the choice of where in the queue a press puts what it is for (`QueueChoice.tsx`), the choice of the device it plays on (`DeviceChoice.tsx`), a song's words (`Lyrics.tsx`), the light behind the player (`Backdrop.tsx`), and what tells the 3D CD player what the site's player is doing (`Deck.tsx`). |
-| `components/three/DiscScene.ts` | The 3D stage: the row, the row dealt again when its shelf is narrowed, the flights, the pointer, the wheel, the first load's rise and fan, and the warm-up that compiles its shaders ahead of the first frame. `discParts.ts` builds a disc, `discSurface.ts` draws what its faces are made of (grain, scratches, the data side's rings) and the studio it mirrors, `covers.ts` loads covers into textures, `quality.ts` picks a tier for the device, `scribble.ts` draws the loops and the push's line, `wheelSteps.ts` turns a wheel's stream into steps. |
+| `components/three/DiscScene.ts` | The 3D stage: the row, the row dealt again when its shelf is narrowed, the flights, the disc called out of a row's sleeve, the pointer, the wheel, the first load's rise and fan, and the warm-up that compiles its shaders ahead of the first frame. `discParts.ts` builds a disc, `discSurface.ts` draws what its faces are made of (grain, scratches, the data side's rings) and the studio it mirrors, `covers.ts` loads covers into textures, `quality.ts` picks a tier for the device, `scribble.ts` draws the loops and the push's line, `wheelSteps.ts` turns a wheel's stream into steps. |
 | `components/three/DeckScene.ts` | The player's own 3D stage, over everything: the CD player in its three places (on the plate, over it, in the sheet), its lid, its little screen, and the discs put in and taken out. `deckParts.ts` builds the player, `deckRoute.ts` is the way a disc takes round its lid, `studio.ts` is the camera and the lights the two stages share, and the room the player mirrors. |
 | `components/transitions/*`, `lib/pageTransition.ts` | Links that leave with an animation (`PageLink`, `useGo`), and the hand-over to the router. |
 | `components/ui/*` | Button, the flat CSS disc (`Cd`), icons. |
@@ -1955,6 +1969,31 @@ a word staying its time), 15 checks, passed at 390×844 with touch, at the same 
 sign-in's 13 checks passed again with a refusal named `QUOTA_EXCEEDED`, and the server's log said so on the
 refusal's line and on each "left alone until …" after it; a refusal without a reason is logged as before. Not
 run: a real refusal since the change, which only the next spent quota will show.
+
+**A release picked from a row, and a page opened by its address** (28 December 2026). The owner reported that a
+release picked under "Also on the shelf" came with no transition, and that a release's page opened by its
+address jumped in after the first load. Both were filmed frame by frame before anything was changed (a
+production build, 390×844 with touch, the machine's own graphics card). The row's crossing was a flip: the page
+dimmed in 0.4 s and nothing was on screen until the next page came. On a production build that is about 0.7 s after
+the press. On the dev server, where the owner saw it, it was 5.4 s, 3.7 s of them the server rendering the
+page: a blank page for five seconds. And the page that came could stand its disc edge-on for good: a release
+next to the one left on the shelf already had a disc on the stage, the turn that a change of place gives a disc
+ran against the flip's own, and it finished last, a quarter turn short. The disc at the new page's end had the
+same fault when it was the page before's. A page opened by its address did have an entrance, the disc turning
+in at its place while the head wrote itself in, over in half a second and easy to miss. Now (Motion, above) a
+release picked by its sleeve sends its disc out of the row to the page's head at the press, where it turns
+until the page is there; a page opened by its address has its disc come up from the screen's foot; and a flip
+puts back whatever of the last page is still on the stage before anything turns in (`restage`). Seen on a
+production build with the stand-in for Spotify, on film: the row's crossing to the album next on the shelf and
+to a song, and the page opened by its address, at 390×844 with touch; both at 1440×900; and both with reduced
+motion, where the page changes at once with its disc in place, the right way up, and nothing flies. After a
+crossing the page's end showed its next disc facing, back and forward each turned the right disc in, the album
+named in a song's head (a flip) turned its disc in to face, and the album's sleeve among a song's pictures sent
+its disc out as a row does. A signed-in visitor's own album, opened by its address with a library that took
+5.2 s: nothing on the stage from the wait's end at 4.9 s until the page came at 8.4 s, then the head wrote
+itself in and the disc came up. On the dev server, signed out, the disc turned at the head's place through the
+wait and landed when the page came. No console errors in any of it. Not run: a library read from Spotify
+itself (its quota was spent that morning), Safari, or a phone in the hand.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

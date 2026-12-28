@@ -207,6 +207,15 @@ const PLAY_SPIN = 1.15;
 const GONE = 0.001;
 /** In place of an item's number: a disc on its way out of a row dealt again shows none of the row's. */
 const LEAVING = -2;
+/** And a disc called out of a row of the page has none yet: its own page gives it one (`land`). */
+const CALLED = -3;
+/**
+ * A disc called out of a row that shows its sleeve (`call`) starts as large as fits in the sleeve (`sleeve` of
+ * it), and turns about its axis on its way and while its page is on its own (`spin`, radians a second). One that
+ * comes up at a page opened by its address (`rise`) starts `riseScale` of its size, tipped right back (`riseTilt`,
+ * degrees).
+ */
+const CALL = { sleeve: 0.9, spin: -2.4, riseScale: 0.42, riseTilt: { x: -62, y: 12 } } as const;
 /** Shaders not compiled by now are waited for on the frame that needs them, as they would be without a warm-up. */
 const WARM_UP_MS = 8000;
 
@@ -261,6 +270,13 @@ export class DiscScene {
   private fanned: Promise<void> | null = null;
   /** A release's page, loading: its disc is held back until the counter is done. */
   private held = false;
+  /**
+   * A disc called out of a row of the page (`call`): what is printed on it, how it stood in its sleeve (`from`),
+   * where a release's disc stands when its page is at its top (`to`), and how far it has come from the one to
+   * the other (`v`).
+   */
+  private called: { actor: Actor; cover: string; from: Pose; to: Pose; pop: { v: number } } | null = null;
+  private calledWait: gsap.core.Tween | null = null;
   private locked = false;
   private swapId = 0;
 
@@ -573,19 +589,17 @@ export class DiscScene {
   /** The way in after `flipOut`, once the stage holds what comes next: its disc turns in, and its shelf after it. */
   async flipIn(): Promise<void> {
     const id = ++this.swapId;
+    this.held = false;
+    this.uncall();
     if (this.reduced || !this.items.length) return this.settle();
     const flip = MOTION.transitions.flip;
     this.locked = true;
     gsap.killTweensOf(this.flight);
     Object.assign(this.flight, { others: 0, active: GONE, inbound: true });
     this.sync();
+    this.restage();
     const incoming = this.byIndex.get(this.lead);
-    if (incoming) {
-      incoming.turn?.kill();
-      incoming.turn = null;
-      incoming.spinX = 0;
-      incoming.spinY = -Math.PI / 2;
-    }
+    if (incoming) incoming.spinY = -Math.PI / 2;
     this.wake(3);
     // The cover is worth a moment's wait, not a stalled shelf.
     await Promise.race([this.covers.load(this.items[this.lead]?.cover ?? ""), new Promise((r) => setTimeout(r, 900))]);
@@ -597,6 +611,151 @@ export class DiscScene {
     if (this.view === "shelf") tl.to(this.flight, { others: 1, duration: flip.in * 0.85, ease: "none" }, flip.in * 0.28);
     // Usable before the last disc has landed.
     await this.wait(flip.in * 0.6);
+    if (id === this.swapId) this.locked = false;
+  }
+
+  /**
+   * What a way out has left on the stage is put back as it stands: face up, and placed where its page has it
+   * without a flight there. A disc that was turned edge-on to leave may be the next page's too (the one in front,
+   * or the one at its end), and one that stood in the row has no flight to make under a page that turns in.
+   */
+  private restage() {
+    for (const actor of this.byIndex.values()) {
+      actor.turn?.kill();
+      actor.turn = null;
+      gsap.killTweensOf(actor, "spinX,spinY");
+      actor.spinX = actor.spinY = 0;
+      actor.fresh = true;
+    }
+  }
+
+  /** Sends a disc from `actor.from` to where its role puts it, over `travel`: it turns once on the way, as every flight does. */
+  private flyIn(actor: Actor, travel: number) {
+    gsap.killTweensOf(actor.blend);
+    actor.blend.u = 0;
+    actor.fresh = false;
+    gsap.to(actor.blend, { u: 1, duration: travel, ease: EASE.energy.gsap, onUpdate: () => this.wake() });
+    actor.turn?.kill();
+    actor.spinX = 0;
+    actor.turn = gsap.fromTo(
+      actor,
+      { spinY: -TAU },
+      { spinY: 0, duration: travel * 0.92, ease: "power3.out", onUpdate: () => this.wake(), onComplete: () => void (actor.turn = null) },
+    );
+    this.wake(3);
+  }
+
+  /**
+   * A release is called for from a row of the page that shows its sleeve (`sleeve`; `cover` is what is printed
+   * on its disc): the disc comes out of the sleeve edge-on, turns to face, and flies to where a release's disc
+   * stands when its page is at its top, where it turns until its own page is here (`land`). False where nothing
+   * glides, or no disc is free: the page is then crossed as any other is.
+   */
+  call(cover: string, sleeve: HTMLElement): boolean {
+    if (this.reduced || this.disposed) return false;
+    this.uncall();
+    const r = sleeve.getBoundingClientRect();
+    const half = Math.min(r.width, r.height) / 2;
+    const actor = half > 0 ? this.pool.find((a) => a.index === -1) : undefined;
+    if (!actor) return false;
+    const { pick, flight } = MOTION.transitions;
+    const from = newPose();
+    const to = newPose();
+    this.anchor();
+    this.toWorld(r.left + r.width / 2, r.top + r.height / 2, from.p);
+    from.q.setFromEuler(this.euler.set(-0.4, -0.44, 0, "XYZ"));
+    from.s = (half * CALL.sleeve) / this.unit;
+    // The page it goes to is laid out as this one is: its disc stands where this page's does, the scroll undone.
+    this.poseHero(to, window.scrollY);
+    actor.index = CALLED;
+    actor.spinY = -Math.PI / 2;
+    copyPose(actor.live, from);
+    const pop = { v: 0 };
+    this.called = { actor, cover, from, to, pop };
+    void this.covers.load(cover).then(() => this.wake(2));
+    gsap.to(pop, { v: 1, duration: flight.travel, ease: EASE.energy.gsap, onUpdate: () => this.wake() });
+    actor.turn = gsap.to(actor, { spinY: 0, duration: pick.turn, ease: "power2.out", onUpdate: () => this.wake(), onComplete: () => void (actor.turn = null) });
+    // A page that never comes must not leave it standing there.
+    this.calledWait = gsap.delayedCall(pick.giveUp, () => this.uncall());
+    this.wake(3);
+    return true;
+  }
+
+  /** The called disc is taken off the stage: its page never came, or what came is crossed another way. */
+  private uncall() {
+    const called = this.called;
+    this.calledWait?.kill();
+    this.calledWait = null;
+    if (!called) return;
+    this.called = null;
+    gsap.killTweensOf(called.pop);
+    this.release(called.actor);
+    this.wake(2);
+  }
+
+  /**
+   * The page of the disc that was called is here (the stage has its shelf, and it is the disc in front): it is
+   * this page's disc now, and flies to its place from where it stood, its turn running down. With no disc
+   * called, the page's turns in as after any other way out.
+   */
+  land(): Promise<void> {
+    const called = this.called;
+    if (!called || this.view !== "detail" || !this.items.length) return this.flipIn();
+    ++this.swapId;
+    this.called = null;
+    this.calledWait?.kill();
+    this.calledWait = null;
+    this.held = false;
+    gsap.killTweensOf(called.pop);
+    gsap.killTweensOf(this.flight);
+    Object.assign(this.flight, { active: 1, others: 0, inbound: false });
+    this.locked = false;
+    this.sync();
+    this.restage();
+    const { actor } = called;
+    const had = this.byIndex.get(this.lead);
+    if (had) this.release(had);
+    actor.index = this.lead;
+    actor.role = "hero";
+    this.byIndex.set(this.lead, actor);
+    copyPose(actor.from, actor.live);
+    actor.whirl = CALL.spin;
+    this.flyIn(actor, MOTION.transitions.flight.travel);
+    return this.wait(MOTION.transitions.flight.travel * 0.6);
+  }
+
+  /**
+   * A release's page opened by its address: its disc comes up from under the screen's foot, small and tipped
+   * right back, and flies to its place while the page writes itself in. Resolves as the page can be used.
+   */
+  private async rise(): Promise<void> {
+    const id = ++this.swapId;
+    if (this.reduced || !this.items.length) return this.settle();
+    const { rise } = MOTION.transitions;
+    this.locked = true;
+    gsap.killTweensOf(this.flight);
+    Object.assign(this.flight, { others: 0, active: GONE, inbound: true });
+    this.wake(3);
+    // The cover is worth a moment's wait, not a stalled page.
+    await Promise.race([this.covers.load(this.items[this.lead]?.cover ?? ""), new Promise((r) => setTimeout(r, 900))]);
+    if (this.disposed || id !== this.swapId) return;
+    this.flight.active = 1;
+    this.sync();
+    const incoming = this.byIndex.get(this.lead);
+    if (incoming) {
+      this.anchor();
+      this.measure();
+      const size = this.heroPose.s * CALL.riseScale;
+      // From just under the screen's foot, and no nearer its place than twice its size.
+      this.toWorld(0, window.innerHeight, this.vec);
+      incoming.role = "hero";
+      incoming.from.p.copy(this.heroPose.p);
+      incoming.from.p.y = Math.min(this.vec.y - size * 1.2, this.heroPose.p.y - this.heroPose.s * 2);
+      incoming.from.q.setFromEuler(this.euler.set(rad(CALL.riseTilt.x), rad(CALL.riseTilt.y), 0, "XYZ"));
+      incoming.from.s = size;
+      this.flyIn(incoming, rise);
+    }
+    await this.wait(rise * 0.6);
     if (id === this.swapId) this.locked = false;
   }
 
@@ -713,6 +872,8 @@ export class DiscScene {
   setView(view: StageView, immediate = false) {
     if (view === this.view) return;
     this.view = view;
+    this.held = false;
+    this.uncall();
     this.endPointer(true);
     this.hovered = -1;
     this.keyboardBrowse = false;
@@ -771,6 +932,12 @@ export class DiscScene {
    */
   setSlots(hero: HTMLElement | null, next: HTMLElement | null, nextIndex: number) {
     this.heroEl = hero;
+    // Held back at a first load that had no page to show yet (a visitor's own release, their library still on
+    // its way): its disc comes up now that the page is here.
+    if (hero && this.held && this.fanned) {
+      this.held = false;
+      void this.rise();
+    }
     const index = next ? nextIndex : -1;
     if (next !== this.nextEl || index !== this.nextIndex) {
       // The disc that waited here keeps the turn it had: it whirls on to wherever it goes next.
@@ -881,7 +1048,7 @@ export class DiscScene {
 
   /**
    * The first load. A shelf is held back, its first disc waiting under its place, edge-on and no size at all; a
-   * release's disc is simply kept out of sight.
+   * release's disc is kept out of sight, and comes up from under the screen's foot when its page opens (`rise`).
    */
   beginPreload() {
     if (this.reduced) return;
@@ -991,8 +1158,10 @@ export class DiscScene {
 
   private fan(): Promise<void> {
     if (this.held) {
+      // No page to stand a disc on yet: it comes up when there is one (`setSlots`).
+      if (!this.heroEl) return Promise.resolve();
       this.held = false;
-      return this.flipIn();
+      return this.rise();
     }
     if (!this.preload.active) {
       this.settle();
@@ -1151,6 +1320,24 @@ export class DiscScene {
     return out.set((x - this.width / 2) / this.unit, (this.top + this.height / 2 - y) / this.unit, 0);
   }
 
+  /** Where the page stands its release's disc, were the page `down` pixels lower on the screen than it is. Writes `out`. */
+  private poseHero(out: Pose, down = 0) {
+    const h = window.innerHeight;
+    if (this.heroEl) {
+      const r = this.heroEl.getBoundingClientRect();
+      const cy = r.top + down + r.height / 2;
+      this.toWorld(r.left + r.width / 2, cy, out.p);
+      out.s = Math.min(r.width, r.height) / 2 / this.unit;
+      // Scrolled away, it tips back and turns a little: it leaves like something set down.
+      const gone = clamp((h * 0.42 - cy) / h, -0.5, 1);
+      out.q.setFromEuler(this.euler.set(-0.4 - gone * 0.55, -0.44 + gone * 0.25, 0, "XYZ"));
+    } else {
+      this.toWorld(this.width / 2, h * 0.45, out.p);
+      out.s = 0.5;
+      out.q.setFromEuler(this.euler.set(-0.4, -0.44, 0, "XYZ"));
+    }
+  }
+
   /** Reads where the page has put the shelf and the release's two discs. */
   private measure() {
     const h = window.innerHeight;
@@ -1160,20 +1347,7 @@ export class DiscScene {
     } else {
       this.toWorld(this.width / 2, h / 2, this.origin);
     }
-
-    if (this.heroEl) {
-      const r = this.heroEl.getBoundingClientRect();
-      const cy = r.top + r.height / 2;
-      this.toWorld(r.left + r.width / 2, cy, this.heroPose.p);
-      this.heroPose.s = Math.min(r.width, r.height) / 2 / this.unit;
-      // Scrolled away, it tips back and turns a little: it leaves like something set down.
-      const gone = clamp((h * 0.42 - cy) / h, -0.5, 1);
-      this.heroPose.q.setFromEuler(this.euler.set(-0.4 - gone * 0.55, -0.44 + gone * 0.25, 0, "XYZ"));
-    } else {
-      this.toWorld(this.width / 2, h * 0.45, this.heroPose.p);
-      this.heroPose.s = 0.5;
-      this.heroPose.q.setFromEuler(this.euler.set(-0.4, -0.44, 0, "XYZ"));
-    }
+    this.poseHero(this.heroPose);
 
     if (this.nextEl) {
       const r = this.nextEl.getBoundingClientRect();
@@ -1536,6 +1710,29 @@ export class DiscScene {
       group.visible = actor.come > ROW.flightPopScale;
     }
 
+    // The disc called out of a row is on its way from its sleeve to the page's head, or turns there.
+    const called = this.called;
+    if (called) {
+      const { actor, from, to } = called;
+      const { group, spin, front } = actor.disc;
+      const u = called.pop.v;
+      actor.spinZ = (actor.spinZ + CALL.spin * dt) % TAU;
+      actor.live.p.lerpVectors(from.p, to.p, u);
+      // As every flight does, it arcs towards the visitor.
+      actor.live.p.z += Math.sin(u * Math.PI) * 0.35;
+      actor.live.q.slerpQuaternions(from.q, to.q, u);
+      actor.live.s = mix(from.s, to.s, u);
+      group.position.copy(actor.live.p);
+      group.quaternion.copy(actor.live.q);
+      group.scale.setScalar(Math.max(1e-4, actor.live.s));
+      spin.rotation.set(0, actor.spinY, actor.spinZ);
+      actor.visible = true;
+      group.visible = true;
+      group.renderOrder = 600;
+      const cover = this.covers.peek(called.cover) ?? this.covers.placeholder;
+      if (front.map !== cover) front.map = cover;
+    }
+
     // Round the disc a click would open, loops are drawn: the one in front on the shelf, the next one at a page's
     // end (until it is pushed: the line round its rim is then the push's own).
     const row = this.dragging || this.velocity !== 0 || this.spring !== 0 || gsap.isTweening(this.proxy);
@@ -1550,6 +1747,7 @@ export class DiscScene {
     if (this.rings.update(marked?.visible ? marked.disc.group : null, now, dt, row, this.reduced)) restless += 1;
 
     return (
+      called !== null ||
       this.dragging ||
       this.pointer !== null ||
       this.velocity !== 0 ||
@@ -1898,6 +2096,8 @@ export class DiscScene {
     this.canvas.removeEventListener("webglcontextlost", this.onLost);
     this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
     gsap.killTweensOf([this.proxy, this.flight, this.nextPop, this.nextExit]);
+    this.calledWait?.kill();
+    if (this.called) gsap.killTweensOf(this.called.pop);
     for (const actor of this.pool) {
       actor.turn?.kill();
       gsap.killTweensOf(actor.blend);

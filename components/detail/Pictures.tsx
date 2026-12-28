@@ -123,7 +123,17 @@ export function Pictures({ release }: { release: Release }) {
           <figure className="picture" key={frame.key} data-fade>
             <Framed frame={frame}>
               {frame.src ? (
-                <img src={frame.src} alt={frame.alt} width={frame.width} height={frame.height} loading="lazy" decoding="async" draggable={false} />
+                <img
+                  src={frame.src}
+                  alt={frame.alt}
+                  width={frame.width}
+                  height={frame.height}
+                  loading="lazy"
+                  decoding="async"
+                  draggable={false}
+                  // A sleeve that leads to its record's page: the disc comes out of it (components/home/Experience.tsx).
+                  data-sleeve={frame.href && !frame.external ? "" : undefined}
+                />
               ) : frame.src === "" ? (
                 <span className="picture_none eyebrow">No picture</span>
               ) : null}

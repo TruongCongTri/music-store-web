@@ -388,7 +388,7 @@ export function ArtistSection({ release }: { release: Release }) {
             {also.map((r) => (
               <PageLink key={`${r.kind}-${r.id}`} href={r.href} className="detail-row detail-row--pictured" data-hover>
                 <span className="divider" data-rule />
-                <span className="detail-row_cover" data-fade>
+                <span className="detail-row_cover" data-fade data-sleeve>
                   {r.coverSmall ? <img src={r.coverSmall} alt="" loading="lazy" decoding="async" draggable={false} /> : null}
                 </span>
                 <span className="eyebrow">

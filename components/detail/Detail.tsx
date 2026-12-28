@@ -55,14 +55,14 @@ export function Detail({ release, next }: { release: Release; next: Release | nu
   }, []);
 
   // How this page leaves. To the next release: its end plays out (ScrollNext). Otherwise the copy at its head
-  // goes, or, read past that, the whole page dims.
+  // goes, or, read past that, the whole page dims; and round a disc called out of one of its rows it always dims.
   useEffect(() => {
     viewRef.current = {
       async leave(plan) {
         if (plan === "next" && end.current) return end.current.exit();
         const head = hero.current;
         if (!head || reducedMotion()) return;
-        if (head.getBoundingClientRect().bottom > 120) await copyOut(head, { duration: MOTION.detail.out });
+        if (plan !== "pick" && head.getBoundingClientRect().bottom > 120) await copyOut(head, { duration: MOTION.detail.out });
         else await gsap.to(root.current, { autoAlpha: 0, duration: MOTION.transitions.fade, ease: "power1.in" });
       },
     };

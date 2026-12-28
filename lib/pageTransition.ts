@@ -5,7 +5,8 @@
  *
  *  - Leaving. A link (components/transitions/PageLink.tsx) hands its navigation here instead of following it.
  *    Whoever draws the page has said how to leave it (`onLeave`): the copy slides out of its masks, the disc in
- *    front is pressed, or turns edge-on, or the next release's disc lifts. When that is done, the router goes.
+ *    front is pressed, or turns edge-on, or the next release's disc lifts, or the disc of a release picked from
+ *    a row comes out of that row. When that is done, the router goes.
  *  - Arriving. TransitionDriver says when the address has changed; the experience then flies the disc to its
  *    new place and writes the new page in.
  *
@@ -13,8 +14,8 @@
  * Reduced motion: the leaving half resolves at once, and the arrival places everything without a flight.
  */
 
-/** How the current page leaves for `href`. Resolves when the router may go. */
-type Leave = (href: string) => Promise<void> | void;
+/** How the current page leaves for `href`, asked for from `from` (the link that was pressed, if one was). Resolves when the router may go. */
+type Leave = (href: string, from: Element | null) => Promise<void> | void;
 
 /** The longest an arrival is waited for before the next link is listened to again. */
 const WAIT_MS = 4000;
@@ -81,12 +82,12 @@ export function planTransition(href: string): boolean {
 }
 
 /** Plays the page's leaving, then lets the router go (`go`), and holds further links until it has arrived. */
-export async function runTransition(href: string, go: () => void): Promise<void> {
+export async function runTransition(href: string, go: () => void, from: Element | null = null): Promise<void> {
   if (busy) return;
   setBusy(true);
   hold(true);
   try {
-    await Promise.race([leave?.(href), new Promise((resolve) => window.setTimeout(resolve, LEAVE_MS))]);
+    await Promise.race([leave?.(href, from), new Promise((resolve) => window.setTimeout(resolve, LEAVE_MS))]);
   } catch (e) {
     console.error("[transition] leaving failed:", e);
   }

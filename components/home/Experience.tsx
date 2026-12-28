@@ -354,6 +354,11 @@ function Shopfront({ catalog, signIn, lyrics, trailers, children }: { catalog: C
     } else if (plan === "next" && !restocked && was.view === "detail" && route.view === "detail") {
       // The disc that waited at the last page's end is this page's: it flies up to its place.
       scene.setLead(lead, true);
+    } else if (plan === "pick" && release && was.view === "detail") {
+      // So is the disc that came out of a row of the last page, whichever shelf it is on.
+      if (restocked) scene.setItems(items, lead);
+      else scene.setLead(lead, true);
+      void scene.land();
     } else {
       if (restocked) scene.setItems(items, lead);
       else scene.setLead(lead, true);
@@ -365,7 +370,7 @@ function Shopfront({ catalog, signIn, lyrics, trailers, children }: { catalog: C
 
   // How the page on screen is left for another (lib/pageTransition.ts): the plan is chosen here, each view plays
   // its own copy out, and the stage does its part.
-  const leave = useEffectEvent(async (href: string) => {
+  const leave = useEffectEvent(async (href: string, from: Element | null) => {
     const to = resolve(routeOf(href));
     // The same release under its other address: there is nothing to leave.
     if (keyOf(to) === routeKey) return;
@@ -377,6 +382,13 @@ function Shopfront({ catalog, signIn, lyrics, trailers, children }: { catalog: C
       else if (route.view === "detail" && to.view === "shelf" && release && list === rows) plan = "flight";
       else if (route.view === "detail" && to.view === "detail" && next && to.id === next.id && slot && slot.getBoundingClientRect().top < window.innerHeight) plan = "next";
     }
+    // A release named by a row that shows its sleeve (`data-sleeve`): its disc comes out of it and goes to where
+    // the page's head will be, to wait for its page there.
+    if (plan === "flip" && route.view === "detail" && to.view === "detail" && to.id) {
+      const sleeve = from?.querySelector<HTMLElement>("[data-sleeve]");
+      const picked = sleeve ? byId.get(`${to.kind}:${to.id}`) : undefined;
+      if (sleeve && picked && scene?.call(picked.cover, sleeve)) plan = "pick";
+    }
     planRef.current = { to: keyOf(to), plan };
 
     const jobs: (PromiseLike<unknown> | null | undefined)[] = [];
@@ -387,10 +399,10 @@ function Shopfront({ catalog, signIn, lyrics, trailers, children }: { catalog: C
       jobs.push(viewRef.current?.leave(plan));
     }
     if (plan === "flight" && route.view === "shelf") scene?.press();
-    if (plan === "flip") jobs.push(scene?.flipOut());
+    if (plan === "flip" || plan === "pick") jobs.push(scene?.flipOut());
     await Promise.all(jobs);
   });
-  useEffect(() => onLeave((href) => leave(href)), []);
+  useEffect(() => onLeave((href, from) => leave(href, from)), []);
 
   /* ------------------------------------------------------------------ the visitor's library */
 
