@@ -927,10 +927,31 @@ sign-in ("Spotify's rules this is built to"), and nothing else ends it.
   by that renewal's answer, if its cookies arrive after the logout's: the page says logged out, and the next
   page loaded finds the visitor logged in.
 
-**Not tried against Spotify itself** (28 December 2026): all of this was watched against a stand-in for
-Spotify's account service whose tokens run out, are replaced and are refused on demand (`README.md`,
-"Checks"). The day's quota for the library's reads was spent (above), and a session can't be made to end on a
-real account without removing the app from it.
+**Seen on Spotify itself** (28 December 2026, 11:15 to 11:28, with the owner's leave: their account, their
+development server, Chrome, one song of 6:28 from their library). The token had been renewed an hour before, so
+its end was known: 11:24:31 as the server counts it, a minute later at Spotify.
+
+- **The renewal ahead**: the page asked the token route 4:56 before the server's end, 44 s into the song, and the
+  route, having asked Spotify, answered in 410 ms. Spotify's player was not handed the new token then and asked
+  for none. The song went on: sampled every second, 114.4 s of it in 114.5 s by the clock, never paused, and
+  Spotify's own account of it (`GET /me/player`, every 15 s) said playing each time. A pause 76 s after the
+  renewal went through.
+- **The end of the player's token**: started again 45 s before it, the song played through it and for two
+  minutes after (160.1 s in 160.1 s, never paused), the player asking for nothing. It asked for a token when the
+  song was paused, two minutes after its own had run out and 0.4 s after it had paused, and was handed the one
+  the page had renewed eight minutes before. No `authentication_error` and no `not_ready` came.
+- **The visitor** was "Logged in" in the header throughout and was told nothing; each of the 45 calls made
+  from the page to the site's routes (38 of them the walk's own, asking how Spotify had the playback) answered
+  200 or 204. The library, asked for at 11:16, was read: the quota's wait had ended at 11:14:50.
+
+So Spotify's player plays on with the token it has, and asks for another when it next has something to say to
+Spotify; what it is handed then is already there.
+
+**Not tried against Spotify itself**: a renewal that fails, a refresh token refused and a session that Spotify
+ends, which were watched against a stand-in for Spotify's account service whose tokens run out, are replaced
+and are refused on demand (`README.md`, "Checks"): a session can't be made to end on a real account without
+removing the app from it. Nor a track that ends, or the next one starting, while the player's token has run
+out; a second tab; or more than one copy of the server.
 
 ## Playing
 

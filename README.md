@@ -1824,6 +1824,8 @@ a token, or after refusing one, which its reference doesn't say. A real hour was
 tokens last seven minutes. One copy of the server only: a host that runs several (Vercel) is what the page's one
 request at a time is for, and that was walked for two tabs on one copy, not for two copies. Chrome only, on this
 machine: no real phone, and no Safari or Firefox, where the turns the tabs take (the Web Locks API) were not tried.
+(A renewal ahead of a token's end was seen on Spotify itself later that day: "Staying logged in, on Spotify
+itself", below.)
 
 **All of a long album** (28 December 2026). The owner reported that a saved album of seven discs and 80 tracks
 showed "The first 50 of 80 tracks", and asked for the rest to come as the list is scrolled, with a way to have the
@@ -1995,6 +1997,34 @@ itself in and the disc came up. On the dev server, signed out, the disc turned a
 wait and landed when the page came. No console errors in any of it. Not run: a library read from Spotify
 itself (its quota was spent that morning), Safari, or a phone in the hand.
 
+**Staying logged in, on Spotify itself** (28 December 2026, 11:15 to 11:28). With the owner's leave, on their
+account and their development server, in Chrome at 390×844: one song of their library, 6:28 long, played through
+a renewal of the page's token and past the end of the token that Spotify's player held. The token had been
+renewed an hour before through the site's own route, so that its end was known: 11:24:31 as the server counts
+it, a minute later at Spotify. What was written down is the timing and status of each call to the site's routes,
+each event of Spotify's player, the song's position every second and what the page showed; no token left the
+page.
+
+- **The library was read again.** Loaded at 11:16, after the quota's wait had ended at 11:14:50, the page was
+  given a token, read the library (200, in 4.3 s) and said "Logged in".
+- **The page renewed its token while the song played**: 4:56 before the server's end, 44 s into the song, and
+  the token route, having asked Spotify, answered in 410 ms. The song went on: 114.4 s of it in 114.5 s by the
+  clock, never paused, and Spotify's own account of the playback, asked every 15 s, said playing each time.
+  Spotify's player asked for no token then, nor at the pause 76 s later.
+- **Spotify's player played on past the end of its token.** Started again 45 s before that end, the song went
+  through it and on for two minutes more (160.1 s in 160.1 s, never paused) without the player asking for
+  anything. It asked for a token when the song was paused, 0.4 s after pausing, and was handed the one the page
+  had renewed eight minutes before. No error came from the player.
+- **Nothing was said to the visitor**: the header said "Logged in" in each of 668 samples, a second apart, no
+  notice and no passing line showed, and each of the 45 calls made from the page to the site's routes (38 of
+  them the walk's own, asking how Spotify had the playback) answered 200 or 204.
+
+So what renewing ahead leans on held on the day: Spotify's player plays on with the token it has, and asks for
+another when it next has something to say to Spotify. Not seen there: a renewal that fails, and a session that
+Spotify ends (watched against the stand-in only; the second can't be made on a real account without removing
+the app from it); a track's end, or the next track's start, with the player's token run out; a second tab; a
+host with several copies of the server; a browser other than Chrome.
+
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
 development server: their library was read, and for one of its albums Spotify accepted the command to play
@@ -2006,6 +2036,6 @@ owner reported that, logged in, their own albums and songs were on the shelves a
 Spotify's player was watched from this site on the owner's account, in fifteen walks ("One queue, and Spotify
 itself watched", above; `docs/api.md`, "Seen on 27 December 2026"): this tab's own player, in Chrome, on one
 account. A second device, music begun in another of the visitor's apps and Spotify's own picks after a queue have
-not been seen on Spotify itself. Nor has anything of "Staying logged in", above: a token renewed ahead of its end
-while a song plays, a renewal that fails, and a session that Spotify ends were each watched against a stand-in for
-its account service only.
+not been seen on Spotify itself. Of "Staying logged in", a token renewed ahead of its end while a song plays was
+seen there on 28 December 2026 (the entry above); a renewal that fails and a session that Spotify ends were each
+watched against a stand-in for its account service only.
