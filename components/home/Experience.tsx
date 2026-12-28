@@ -55,9 +55,13 @@ const SAYS = {
   lapsed: "Your Spotify session has ended. Log in again to see your library and to listen.",
   unreachable: "Spotify isn't answering just now. You're still logged in: your library is read again as soon as it does.",
 } as const;
-/** Spotify has asked to be left alone, until `until` if it said when (ms since the epoch; 0 when it didn't). */
+/**
+ * Spotify has asked to be left alone, until `until` if it said when (ms since the epoch; 0 when it didn't). What
+ * it limits is what the shop asks of it for everybody it lets in, its owner too: the words say so, as logging in
+ * again changes nothing.
+ */
 const saysLimited = (until: number) =>
-  `Spotify has asked this shop to wait before it reads your library again${until ? ` (until ${dayTime(until)})` : ""}. You're still logged in.`;
+  `Spotify limits this shop's requests, whoever is logged in. Your library is read again ${until ? `after ${dayTime(until)}` : "in a while"}. You're still logged in.`;
 /** What is said only in passing: the rest takes longer to read, and stays longer. */
 const BRIEF: readonly string[] = [SAYS.connected, SAYS.denied, SAYS.failed];
 const KINDS: Kind[] = ["album", "song"];

@@ -7,9 +7,10 @@ import { ApiError, backoff, problemOf, waitAsked, WAIT_AT_MOST } from "./errors"
  * The server's client for Spotify's Web API: every call to it goes through here. Each call has a timeout; GETs
  * that fail with no answer, a timeout, 429 or a 5xx are tried again (twice, backing off with jitter, as
  * `Retry-After` asks: Spotify rate-limits per app). A 429 also leaves its kind of request alone for as long as
- * `Retry-After` says, in every call of the process; one saying the app's quota is spent (a day's, on the Personal
- * tier), or asking for a longer wait than a page can give, is not tried again. A call to Spotify carries a
- * signed-in visitor's token; one with no token goes to the stand-in (lib/mock-api), which is the shop's own shelf.
+ * `Retry-After` says, in every call of the process, until somebody signs in; one saying the app's quota is spent
+ * (a day's, on the Personal tier), or asking for a longer wait than a page can give, is not tried again. A call
+ * to Spotify carries a signed-in visitor's token; one with no token goes to the stand-in (lib/mock-api), which is
+ * the shop's own shelf.
  *
  * Callers that read what every visitor shares (the stand-in's shelf and artists) are `"use cache"` functions
  * (lib/data), which keep what they make in memory. Nothing read with a visitor's token is kept.
@@ -56,8 +57,24 @@ const isTimeout = (e: unknown) => e instanceof DOMException && (e.name === "Time
  * request, not one item. Each process keeps its own, as it keeps its own cache.
  */
 const leftAlone = new Map<string, { until: number; code: string | undefined }>();
+
+/**
+ * Forgets every wait Spotify has asked for: somebody has just signed in, and what is asked for them next goes to
+ * Spotify as on any other day. A wait that still holds is answered again, with the same end as Spotify has been
+ * seen to give each time it is asked (docs/api.md), and is kept again.
+ */
+export function forgetWaits() {
+  leftAlone.clear();
+}
+
 /** A request's kind: its path with Spotify's ids (22 characters of base 62) folded. */
 const kindOf = (path: string) => `GET ${path.replace(/\/[A-Za-z0-9]{22}(?=\/|$)/g, "/{id}")}`;
+
+/**
+ * Spotify's reason for a refusal, as the log says it: `[QUOTA_EXCEEDED]` is the developer account's quota spent,
+ * a 429 without a reason a rate limit (docs/api.md). Only a code's own characters are printed.
+ */
+const reasonSaid = (code: string | undefined) => (code && /^[\w.-]{1,64}$/.test(code) ? ` [${code}]` : "");
 
 function headersFor(caller: Caller, json = false): HeadersInit {
   const h: Record<string, string> = { Accept: "application/json" };
@@ -82,7 +99,7 @@ async function ask(path: string, url: string, caller: Caller): Promise<object | 
     const quiet = leftAlone.get(kind);
     const left = quiet ? quiet.until - Date.now() : 0;
     if (quiet && left > WAIT_AT_MOST) {
-      const detail = `left alone until ${new Date(quiet.until).toISOString()}, as Spotify asked`;
+      const detail = `left alone until ${new Date(quiet.until).toISOString()}, as Spotify asked${reasonSaid(quiet.code)}`;
       throw new ApiError(endpoint, { status: 429, title: "Too Many Requests", code: quiet.code, detail }, { waitMs: left });
     }
     if (left > 0) await sleep(left);
@@ -114,7 +131,7 @@ async function ask(path: string, url: string, caller: Caller): Promise<object | 
       // A missing item and a signed-out visitor are ordinary; anything else is worth a line in the log.
       if (!failure.notFound && !failure.unauthorized) {
         const until = wait > WAIT_AT_MOST ? `; ${kind} is left alone until ${new Date(Date.now() + wait).toISOString()}` : "";
-        console.error(`[api] ${failure.message} (attempt ${attempt})${until}`);
+        console.error(`[api] ${failure.message}${reasonSaid(failure.code)} (attempt ${attempt})${until}`);
       }
       throw failure;
     }

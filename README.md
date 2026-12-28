@@ -75,9 +75,13 @@ again and nothing is put away:
 - **A library that can't be read is not a logout.** When Spotify doesn't answer, or asks the shop to wait
   (which a spent quota does for hours), the visitor stays logged in and the page says so in a passing line:
   "Spotify isn't answering just now. You're still logged in: your library is read again as soon as it does.",
-  or "Spotify has asked this shop to wait before it reads your library again (until Mon 11:15). You're still
-  logged in." The shelves keep the library they had, or are the shop's when they had none; the header says
-  "Logged in" with **Log out**; and the library is read again by itself, after a wait when Spotify set one.
+  or "Spotify limits this shop's requests, whoever is logged in. Your library is read again after Mon 11:15.
+  You're still logged in." The shelves keep the library they had, or are the shop's when they had none; the
+  header says "Logged in" with **Log out**; and the library is read again by itself, after a wait when Spotify
+  set one. A new sign-in doesn't wait: it asks Spotify at once, and only Spotify's answer brings the wait back.
+  It does while the limit holds, for the app's owner as for anyone: what Spotify counts is every request the
+  app makes, and each is made with somebody's login. Logging out and in again only throws away the library the
+  tab had kept to show meanwhile.
 - **The library is kept in the tab**, a day at most: a page loaded again shows it at once, and asks Spotify for
   it again only once it is five minutes old (every read counts against the app's quota). **Log out** throws it
   away, in this tab and, as each hears of it, in the visitor's others.
@@ -1920,6 +1924,37 @@ the site on its host, where YouTube answers the search for another country than 
 trailer's cache is the host's shared one; a visitor in
 a country a trailer is blocked in (After Yang's is, in fourteen: the page shows its still and its button all the
 same, and what YouTube's player says there was not seen); Safari, or a phone in the hand.
+
+**A sign-in asks Spotify again** (28 December 2026). With the day's quota for the library's reads spent, the owner
+logged out and in again and was told, as before, "Spotify has asked this shop to wait before it reads your
+library again (until Mon 11:14)", and asked that a sign-in work as it normally does. The development server's
+log showed why: after the new sign-in, the server answered the library from the wait it had kept, without asking
+Spotify. A sign-in that goes through now forgets the waits the server kept, as the tab already did, so the
+library is asked of Spotify at once; if Spotify still refuses, the wait is kept again. Checked against `next
+start` with the stand-in for Spotify's account service and Web API (13 checks): Spotify made to refuse `GET /me`
+with a `Retry-After` of nineteen hours; refused, then refused from the server's memory without asking; still
+refused so once Spotify would have answered; then, after a sign-in, asked at once and read. A sign-in while
+Spotify still refuses: asked once, refused, and left alone again; a sign-in that fails (a state the browser
+wasn't given) forgets nothing. Against Spotify itself it was seen that morning on the development server, in the
+owner's own sign-ins: the second asked Spotify at once, where the first's wait was still kept, and Spotify
+refused the four reads again, with the same end (11:14:50).
+
+**Whose limit a wait is** (28 December 2026). The owner asked again for that wait to go, taking it for a limit on
+requests made without a login, as they had logged in with the account the app is registered with. It is not
+the site's to lift. Their log shows Spotify refusing, at both sign-ins, the requests made with the token each had
+just brought; the site makes no request to Spotify without one; and Spotify's page on quotas, read again that
+day, counts every request of a developer account's apps (`docs/api.md`, "The wait held for the owner's own new
+sign-ins"). What changed is what the site says of it. The passing line is now "Spotify limits this shop's
+requests, whoever is logged in. Your library is read again after Mon 11:14. You're still logged in." And the
+server's log names Spotify's reason for a refusal when it gives one (`[QUOTA_EXCEEDED]`), which tells a spent
+quota from a rate limit: until then nothing recorded which of the two a wait was. Checked against `next start`
+with the stand-in for Spotify: the two scenarios of the session's walk that show the line ("Staying logged in",
+above: asked to wait at load, told so with until when, not asked again before, read again by itself after; and
+a word staying its time), 15 checks, passed at 390×844 with touch, at the same with reduced motion, and at
+1440×900; on a phone the line takes the four lines it took before, and one at the foot of a wide screen. The
+sign-in's 13 checks passed again with a refusal named `QUOTA_EXCEEDED`, and the server's log said so on the
+refusal's line and on each "left alone until …" after it; a refusal without a reason is logged as before. Not
+run: a real refusal since the change, which only the next spent quota will show.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

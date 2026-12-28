@@ -287,6 +287,11 @@ the authorization-code flow with PKCE, and the Web Playback SDK's page), for the
   several are asked for by id; it is answered 429 with `reason: QUOTA_EXCEEDED` and a `Retry-After` that "can
   be much longer": stop asking those endpoints, don't retry, and wait until it has passed. Spotify publishes
   neither the window, the buckets nor how big the quota is, and advises caching rather than asking again.
+  Read again on 28 December 2026, when the owner took a wait for a limit on requests made without a login:
+  unchanged. "Personal apps are subject to a quota system that limits the total number of requests made across
+  all apps belonging to a single developer account"; "A 429 response without a reason field means you hit a
+  rate limit". Nothing on the page sets apart the requests made with a signed-in user's token, or the app
+  owner's: they are what is counted.
 
 Seen on 25 December 2026, with a real app:
 
@@ -468,6 +473,15 @@ asking for a track outright wherever Spotify does otherwise ("Playing", below):
   whenever their library couldn't be read, though their session was kept. Since later that day it shows them
   logged in, says that Spotify has asked the shop to wait and until when, and reads the library again by itself
   once the wait is over ("Signing in", "Staying logged in").
+- **The wait held for the owner's own new sign-ins** (28 December 2026, the development server's log). Twice
+  that morning the owner, whose account the app is registered with, signed in anew, and each time the library
+  was asked of Spotify at once with the token that sign-in had just brought (the second time because a sign-in
+  now forgets the waits the server kept: "How the web calls the API"). `GET /me`, `GET /me/tracks`,
+  `GET /me/albums` and `GET /me/player/recently-played` were each refused at the first try, 429 "Too many
+  requests", with the same end as the day before (04:14:49 to 04:14:50 UTC). So the wait is no matter of being
+  logged in, nor of who is: every request the site makes to Spotify carries a signed-in visitor's token, and
+  those are what Spotify counts, for the developer account. The log's line did not yet say whether Spotify
+  named the refusal `QUOTA_EXCEEDED`; since that day it does (below).
 
 Read on 27 December 2026 (the reference's pages for an album, a track and an artist; the Developer Policy,
 "Effective as of 7 January, 2027", and the Developer Terms, "Last Updated: December 8, 2026"; the page on design
@@ -562,7 +576,9 @@ What the site does with this is under "Signing in", "Staying logged in".
   request alone (its path, an id in it standing for any) for as long as `Retry-After` asks, in every call of
   the process: a call that comes meanwhile waits out a wait of 8 s or less, and fails at once without asking
   when it is longer. A 429 for a spent quota (`QUOTA_EXCEEDED`), or one asking for more than 8 s, is not tried
-  again (`lib/api/http.ts`). A command to the player (the `PUT`
+  again (`lib/api/http.ts`). A sign-in that goes through forgets every such wait (since 28 December 2026): the
+  library is then asked of Spotify at once, and a wait that still holds is answered again (with the same end,
+  as Spotify gave each time on 25 December) and kept again. A command to the player (the `PUT`
   that starts playback, shuffle, repeat, a track for the queue, and those for a device the page follows: pause,
   go on, next, back, seek, volume, the move itself) is never tried twice: a second "play" would restart the
   song, a second "queue" would queue it again, and a second "next" would skip a track, as Spotify's own page
@@ -591,8 +607,10 @@ What the site does with this is under "Signing in", "Staying logged in".
   still works). None of these lines holds a token. A refusal that leaves its kind of request alone for longer
   than a retry waits says until when
   (`; GET /albums is left alone until <ISO time>`); the calls it stops meanwhile fail with "left alone until
-  …, as Spotify asked" and are not logged there. A command that Spotify refuses with 403 or 429 is
-  logged by the route that sent it (`[api] playback could not be started: Forbidden (403) — PUT
+  …, as Spotify asked" and are not logged there. Since 28 December 2026 both name Spotify's reason for the
+  refusal when it gave one, in square brackets after what it said (`… Too many requests [QUOTA_EXCEEDED]
+  (attempt 1); …`): a spent quota, where a 429 without a reason is a rate limit. A command that Spotify refuses
+  with 403 or 429 is logged by the route that sent it (`[api] playback could not be started: Forbidden (403) — PUT
   /me/player/play: …`): a command is sent once, and the visitor is told only the gist.
 
 ## Endpoints read from Spotify
@@ -887,10 +905,15 @@ sign-in ("Spotify's rules this is built to"), and nothing else ends it.
 - **A library that can't be read says nothing of the session.** The visitor stays logged in, with the library
   the page has or, failing one, the shop's shelves, and is told why: "Spotify isn't answering just now. You're
   still logged in: your library is read again as soon as it does."; or, when Spotify asks to be left alone
-  (429), "Spotify has asked this shop to wait before it reads your library again (until Mon 11:15). You're
-  still logged in." It is read again after 15 s, a minute, 5 and 15 minutes, then every half-hour, and at once
-  when the browser is back on a network; after a 429, when the wait Spotify set is over and no sooner, a page
-  loaded meanwhile included (the tab keeps until when: `my-collection:library-wait` in `sessionStorage`).
+  (429), "Spotify limits this shop's requests, whoever is logged in. Your library is read again after Mon
+  11:15. You're still logged in." (Until 28 December 2026 it said "Spotify has asked this shop to wait before
+  it reads your library again (until Mon 11:15)", which its owner read as a limit on requests made without a
+  login, and logged in again: there are no such requests, and what Spotify counts is what the app asks for
+  everybody it lets in, its owner too.) It is read again after 15 s, a minute, 5 and 15 minutes, then every
+  half-hour, and at once when the browser is back on a network; after a 429, when the wait Spotify set is over
+  and no sooner, a page loaded meanwhile included (the tab keeps until when: `my-collection:library-wait` in
+  `sessionStorage`). Only a new sign-in asks sooner: the tab and the server both forget the wait, and Spotify is
+  asked at once; while its limit still holds it refuses again, and the wait is back.
 - **The visitor's other tabs** hear of a login and of a logout (a mark in `localStorage`,
   `my-collection:session`, which holds a time and nothing else): each forgets what it kept, and asks the token
   route again.
@@ -1233,7 +1256,7 @@ What can go wrong, and what the visitor is told (`PlayerErrorCode` in `lib/playe
 | `UNSUPPORTED` | The browser can't run the player (no encrypted media, the script blocked) | (the link below) |
 | `NO_DEVICE` | The player wasn't ready when asked, or Spotify no longer knows it (it is then replaced); or the device the page was following is gone (the page stops following, and the next press plays here) | Try again |
 | `NOT_ALLOWED` | Spotify refuses the command for a reason other than the account's plan (an advertisement is on, there is nothing before). Said as a passing word; the sheet is not opened and the music goes on | nothing |
-| `RATE_LIMITED` | Spotify asks to slow down (a spent quota comes the same way: the server's log says which) | Try again |
+| `RATE_LIMITED` | Spotify asks to slow down (a spent quota comes the same way: the server's log says which, `[QUOTA_EXCEEDED]`) | Try again |
 | `BLOCKED` | The browser held the sound back | Try again |
 | `UNAVAILABLE` | Spotify has said it won't play the release (`restricted`) or any of its tracks from the one asked for. Nothing is sent to Spotify | (the link below) |
 | `FAILED` | Anything else, such as Spotify's player having let go of what it played (above), or having refused its token while the visitor is still logged in | Try again |
