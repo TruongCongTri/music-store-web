@@ -539,6 +539,15 @@ long a visitor stays logged in, and what ends it:
   and send the user through authorization again." Anything else is not about the visitor: "A network error, a
   timeout, a `429` or a `5xx` ... the refresh token may still be valid. Keep the stored tokens and try again
   later."; and `invalid_client` "means the token endpoint rejected your app, not the user."
+- **What the account service itself answered**, asked on 28 December 2026 with requests made up for it
+  (nothing of a visitor's in them, and of the app's only its client id, where that is said). A refresh grant
+  with a made-up refresh token and no client id: 400 `invalid_client`. The same with a client id it doesn't
+  know: 400 `invalid_grant`, "Invalid refresh token"; and with the app's own client id, the same words. With a
+  made-up id and secret in a Basic header: 400 `invalid_client`, "Invalid client secret". With no refresh
+  token: 400 `invalid_request`, "refresh_token must be supplied". With a grant type it doesn't have: 400
+  `unsupported_grant_type`. So a refresh token that Spotify can't place is "no good" whoever presents it, and
+  what it calls the app's fault is a client id left out, or a wrong secret. And each of the app's own four
+  renewals that day was answered with an access token for 3600 s and no `refresh_token` field.
 - **The SDK and its token**: `getOAuthToken` "will be called every time you run Spotify.Player#connect or when
   a user's access token has expired" (a token's life being a "maximum of 60 minutes"); `authentication_error` is
   "Emitted when the `Spotify.Player` fails to instantiate a valid Spotify connection from the access token
@@ -553,8 +562,10 @@ long a visitor stays logged in, and what ends it:
   is still signed in to Spotify in that browser, may be back from **Log in** without having pressed anything
   there: "may", and not seen here.
 - **Not said anywhere read**: whether an access token still works once a renewal has brought another (the site
-  takes it that it does, until its own end); what the SDK's player does with its music while it waits to be
-  handed a token; and whether it connects again by itself after an authentication error.
+  takes it that it does, until its own end; it did each time it was watched); what the SDK's player does with
+  its music while it waits to be handed a token (watched too: it plays on, and pauses and plays again); and
+  whether it connects again by itself after an authentication error (not seen: none has come). What was
+  watched is under "Staying logged in", "Seen on Spotify itself".
 
 What the site does with this is under "Signing in", "Staying logged in".
 
@@ -920,12 +931,14 @@ sign-in ("Spotify's rules this is built to"), and nothing else ends it.
 - **What can still cost a session**, short of Spotify ending it. A renewal whose answer never reaches the
   browser (the connection cut in that moment, the tab closed on it) leaves the browser with the refresh token
   that the renewal spent: asked again within the minute at the same copy of the server, it is given that
-  renewal's tokens; otherwise Spotify refuses it, and the visitor has to log in again. A browser without the
-  Web Locks API, on a host with several copies of the server, can still send two tabs' renewals to two copies
-  in the same moment, with the same end. Sessions kept on the server would mend both; the site keeps nothing
-  there (it has no database). And a **Log out** pressed in the moment a renewal is on its way can be undone
-  by that renewal's answer, if its cookies arrive after the logout's: the page says logged out, and the next
-  page loaded finds the visitor logged in.
+  renewal's tokens; otherwise Spotify refuses it, and the visitor has to log in again. That is so of a renewal
+  that brings another refresh token, which Spotify's page says only some do: none of the four watched on 28
+  December 2026 did, and the one whose answer was thrown away cost nothing ("Seen on Spotify itself, later
+  that day", below). A browser without the Web Locks API, on a host with several copies of the server, can
+  still send two tabs' renewals to two copies in the same moment, with the same end. Sessions kept on the
+  server would mend both; the site keeps nothing there (it has no database). And a **Log out** pressed in the
+  moment a renewal is on its way can be undone by that renewal's answer, if its cookies arrive after the
+  logout's: the page says logged out, and the next page loaded finds the visitor logged in.
 
 **Seen on Spotify itself** (28 December 2026, 11:15 to 11:28, with the owner's leave: their account, their
 development server, Chrome, one song of 6:28 from their library). The token had been renewed an hour before, so
@@ -947,11 +960,56 @@ its end was known: 11:24:31 as the server counts it, a minute later at Spotify.
 So Spotify's player plays on with the token it has, and asks for another when it next has something to say to
 Spotify; what it is handed then is already there.
 
-**Not tried against Spotify itself**: a renewal that fails, a refresh token refused and a session that Spotify
-ends, which were watched against a stand-in for Spotify's account service whose tokens run out, are replaced
-and are refused on demand (`README.md`, "Checks"): a session can't be made to end on a real account without
-removing the app from it. Nor a track that ends, or the next one starting, while the player's token has run
-out; a second tab; or more than one copy of the server.
+**Seen on Spotify itself, later that day** (13:57 to 15:13: the built site on a server of this machine's own,
+the owner's account and test profile, Chrome). A preload in the server sent everything to Spotify as it was,
+but a renewal of the visitor's token, which went through, was not sent (no answer), was sent with nothing of
+the visitor's or the app's so that Spotify refused the app, was answered and thrown away, or was sent with a
+made-up refresh token in place of the visitor's, as the walk said. Two walks, at two tokens' ends: 14:07:21
+and 15:09:09 as the server counts them (`README.md`, "Checks", has them whole).
+
+- **Renewals that fail.** The page asked eight times before the end (4:48 ahead of it, then 5, 10, 20 and 40 s
+  later and every minute): six renewals with no answer, two that were Spotify's own 400 `invalid_client`. The
+  route handed out the token it had each time, and the song played on through the server's end and through
+  Spotify's end of the player's token, never paused, the player asking for nothing.
+- **No token to be had.** Past the server's end the token route answered 502 `SPOTIFY_UNAVAILABLE`, as did a
+  player's route; the access token's cookie had run out and the refresh token's was kept. Paused 10 s after
+  its token's end, Spotify's player paused, and asked for a token 0.6 s after the press. Handed none, it sent
+  no `authentication_error` and no `not_ready`, and when Play was pressed 35 s later it played on from where
+  it was (43.4 s in 43.4 s). The page asked the token route again after 2, 5, 10, 20 and 30 s
+  (`TOKEN_RETRY_MS`).
+- **The account service back.** The next of those askings, 17 s after it answered again, brought a token in
+  334 ms, and the player was handed it as it came; the song's position, as the player gave it, stepped back a
+  second then. What the player had done with no token reached Spotify's servers only with it, and as if done
+  then: `GET /me/player` had the song 35 s ahead of the player as the token came (the pause unheard of) and
+  62 s behind it from then on (the play taken for that moment's). The page shows its own player's position;
+  what reads Spotify's account of it (another device, following along) is that far out.
+- **A renewal's answer lost.** Spotify had answered it with a token and no refresh token, and the refresh
+  token the browser kept renewed again 53 minutes later. None of the four renewals of that day brought a
+  refresh token.
+- **A track's end past the player's token.** The page's own renewal came five minutes before the server's end,
+  and the player kept the token it had. 29.7 s after Spotify's end of that token the page handed the queue's
+  first to Spotify (`POST /me/player/queue`, 200); 0.5 s after Spotify's answer the player asked for a token
+  and was handed the renewed one, with no request made for it. The track ended 29 s later and the next came on
+  in the same moment (playing 0.04 s after it was named), as it had an hour before with the token good. So
+  with something queued the hand-over is the player's occasion to ask, half a minute before the end.
+- **A refresh token that Spotify turns away.** Sent a made-up refresh token in place of the visitor's, Spotify
+  answered each renewal 400 `invalid_grant`, "Invalid refresh token". With the access token's cookie put away
+  as its end would and Next pressed, `PUT /api/player/play` answered 401 `SIGNED_OUT` and left the cookies;
+  `GET /api/auth/token?fresh=1` cleared them and answered `null`; the music stopped 0.7 s after the press, the
+  header offered **Log in** a second after it, and the shop said that the session had ended. The tab's copy of
+  the library was gone. Spotify's player was paused and not disconnected: its state could still be read half a
+  minute later (`setConnected(false)` stops what plays and keeps the player). So the tab is left among the
+  visitor's devices until it is closed, as by the same code it is after **Log out**; that much is read from
+  the player's staying connected, since Spotify's list of devices could not be asked by then, with no token.
+
+**Not tried against Spotify itself**: a sign-in that Spotify ends (the app removed from the account, or its
+six months over), which can't be made without removing the app and was watched against a stand-in for
+Spotify's account service only (`README.md`, "Checks"): so neither what Spotify then does to a player in a
+browser and to an access token already handed out, nor that it answers `invalid_grant` then. Nor a 5xx, a 429
+or a timeout of the account service's own (a renewal not sent stood for them); a renewal that brings another
+refresh token; a track that ends with nothing handed over before it (the queue's last, a track set to repeat,
+Spotify's own picks) while the player's token has run out; a track that has to start with no token to be had;
+a second tab; or more than one copy of the server.
 
 ## Playing
 

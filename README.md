@@ -1829,7 +1829,9 @@ tokens last seven minutes. One copy of the server only: a host that runs several
 request at a time is for, and that was walked for two tabs on one copy, not for two copies. Chrome only, on this
 machine: no real phone, and no Safari or Firefox, where the turns the tabs take (the Web Locks API) were not tried.
 (A renewal ahead of a token's end was seen on Spotify itself later that day: "Staying logged in, on Spotify
-itself", below.)
+itself", below. So were renewals that fail, what Spotify's player does with no token to be had, and Spotify's
+`invalid_grant` as it really comes: "Renewals that fail, a track's end on a token run out, and a session's end,
+on Spotify itself", below.)
 
 **All of a long album** (28 December 2026). The owner reported that a saved album of seven discs and 80 tracks
 showed "The first 50 of 80 tracks", and asked for the rest to come as the list is scrolled, with a way to have the
@@ -2027,7 +2029,9 @@ So what renewing ahead leans on held on the day: Spotify's player plays on with 
 another when it next has something to say to Spotify. Not seen there: a renewal that fails, and a session that
 Spotify ends (watched against the stand-in only; the second can't be made on a real account without removing
 the app from it); a track's end, or the next track's start, with the player's token run out; a second tab; a
-host with several copies of the server; a browser other than Chrome.
+host with several copies of the server; a browser other than Chrome. (The first three were walked on Spotify
+itself later that day, the second as far as it can be with the app left on the account: "Renewals that fail, a
+track's end on a token run out, and a session's end, on Spotify itself", below.)
 
 **Whose the words are, at their foot** (28 December 2026). On the production build, with Spotify, its player and
 LRCLIB stood in for (the words invented for the test), the walk through a song's words and the sheet around them
@@ -2053,6 +2057,93 @@ the demo shelf as well: 112 and 109 checks, all passed; with reduced motion, the
 
 Not run: Safari, a phone in the hand, LRCLIB or Spotify themselves.
 
+**Renewals that fail, a track's end on a token run out, and a session's end, on Spotify itself** (28 December
+2026, 13:57 to 15:13). With the owner's leave, on their account: the built site on a server of this machine's own
+(not the owner's development server), Chrome at 390×844 with touch, in their test profile. A preload in that
+server sent everything to Spotify as it was, but a renewal of the visitor's token, which did what the walk said
+at that moment: went through; was not sent (no answer, as when the account service can't be reached); was sent
+with a made-up refresh token and no client id, nothing of the visitor's or the app's, so that Spotify itself
+refused the app (`invalid_client`); was answered by Spotify and the answer thrown away; or was sent with a
+made-up refresh token in place of the visitor's, for Spotify to turn away (`invalid_grant`). Written down: each
+call to the site's routes with its status and timing, what Spotify's account service was sent and answered (never
+a token), each event of Spotify's player and each time it asked for a token, the track's position every second,
+what the page showed, and when the cookies ran out, by name. There were two walks, each rehearsed in four minutes
+beforehand and timed against the end of a token renewed an hour earlier: 14:07:21 and 15:09:09 as the server
+counts it, a minute later at Spotify.
+
+- **Renewals failing as the token came due** (a song of 10:11, pressed 5:40 before the server's end). The page
+  asked the token route 4:48 before the end, then 5, 10, 20 and 40 s later, then every minute: eight times before
+  the end. Six of those renewals got no answer and two were Spotify's own refusal of the app (400
+  `invalid_client`, in 291 and 257 ms). Each time the route handed out the token it had, which still worked. The
+  song went on: 243.4 s of it in 243.4 s by the clock and, brought back to 0:20 so as to last, 148.4 s in 148.4 s
+  through the server's end and through Spotify's end of the token its player held, never paused. Spotify's own
+  account of the playback, asked every 15 s until 45 s before the end, said playing each of 20 times.
+- **Past the end, with no token to be had.** From the server's end the token route answered 502 (seven times in
+  two and a half minutes), and so did a player's route, asked once; the access token's cookie had run out, and
+  the refresh token's stayed. Spotify's player played on and asked for nothing. Paused ten seconds after its
+  token's end, it paused (0.06 s) and asked for a token 0.6 s after the press; none could be had, and the page
+  asked again after 2, 5, 10, 20 and 30 s. Play, pressed 35 s later with still no token to be had, started the
+  song again in 0.05 s, and it played on (43.4 s in 43.4 s).
+- **The account service answering again**, 2:31 after the server's end: the page's next asking, 17 s later, was
+  answered in 334 ms with a new token, which Spotify's player was handed in the same moment. The song went on
+  (96.0 s in 97.0 s: its position, as the player gave it, stepped back a second as the token came; it never
+  paused).
+- **Nothing was said to the visitor**: "Logged in" in the header in each of 738 samples a second apart, no notice
+  and no passing line; and no `authentication_error`, no `not_ready` and no other error came from Spotify's
+  player.
+- **Spotify's own account of the song was a minute off afterwards.** What the player did with no token (the
+  pause, the play) reached Spotify's servers only with the new token, and as if done then: asked as the token
+  came, Spotify had the song 35 s ahead of the player (the pause unheard of), and from then on 62 s behind it
+  (the play taken for that moment's). The page shows its own player's position, which was the true one; another
+  of the visitor's devices, following along, would have shown Spotify's.
+- **A renewal's answer lost.** With the song paused, one renewal was sent whose answer was thrown away before the
+  site had it. Spotify had answered 200 with an hour's token and no refresh token, so the one the browser kept
+  stayed good: the page's next renewal, 53 minutes later, was made with it and went through. None of the four
+  renewals that Spotify answered for this session that day brought a refresh token.
+- **A track's end with the player's token run out** (the second walk: a track of 8:01 on an album of the library,
+  pressed 5:40 before the server's end, the album's later tracks queued behind it by the page). The page renewed
+  its own token five minutes before the end (294 ms); Spotify's player was not handed it and asked for nothing.
+  Fifteen seconds past the server's end the track was brought to 1:45 before its own end, and nothing more was
+  pressed. Thirty seconds after Spotify's end of the player's token the page handed the next track to Spotify
+  (`POST /api/player/queue`, 200 in 297 ms): half a second after that answer the player asked for a token and was
+  handed the renewed one at once, with no request made for it. The track ended 29 s later and the next was named
+  in the same moment, playing 0.04 s after (59.5 s past the old token's end): 47.2 s of it in 47.2 s, never
+  paused, Spotify's own account agreeing with the player's each time it was asked. Next, pressed then, brought
+  the third track in 0.28 s. No error came from the player, and the header said "Logged in" in each of 700
+  samples. The rehearsal an hour before, with the player's token good, had gone the same way but for the asking
+  (the next track playing 0.03 s after it was named, Next in 0.42 s).
+- **The session's end, as Spotify says it.** With the third track playing, renewals were set to reach Spotify
+  with a made-up refresh token in place of the visitor's, the access token's cookie was put away as its end
+  would, and Next was pressed. The play route, with no token and Spotify refusing the renewal (400
+  `invalid_grant`, "Invalid refresh token"), answered 401 and touched nothing; the page asked the token route for
+  a fresh token, Spotify refused again, and the route cleared the cookies and answered `null`. The music stopped
+  0.7 s after the press; a second after it the header said **Log in**, and the shop said "Your Spotify session
+  has ended. Log in again to see your library and to listen." for ten seconds. Half a minute on, no cookie was
+  left, the tab's copy of the library was gone, the player and its sheet were put away, and the album's page, the
+  visitor's until then, said "This album isn't on the shelves. It may have been taken down, or it belongs to a
+  Spotify library that isn't connected in this browser." Spotify's player itself was paused and not disconnected:
+  its state could still be read half a minute later. So the tab is left among the visitor's devices until it is
+  closed; that much is read from the player's staying connected, since Spotify's list of devices could not be
+  asked by then, with no token.
+
+So a renewal that fails costs the visitor nothing while the token lasts, and nothing they are told of after it:
+Spotify's player goes on with the track it has, pauses and plays again, with no token at all, and is handed one
+within half a minute of the account service answering. With something queued behind it, a track's end is not the
+first thing the player has to say to Spotify on a token run out: the hand-over 30 s before it is, and the player
+asked then. And Spotify's `invalid_grant`, as it really comes, ends the session the way it was built to.
+
+What was pretended, and what was not seen. "No answer" was a request not sent: a 5xx, a 429 or a timeout of
+Spotify's own could not be provoked. The session's end was Spotify turning away a refresh token it had never
+given: the owner's sign-in itself was not ended (the app was not removed from their account), so what Spotify
+does to a browser's player, and to a token already handed out, when it ends a sign-in was not seen, nor that it
+says `invalid_grant` then, which is its page's word for it. No track ended with nothing handed over before it
+(the queue's last, a track set to repeat, Spotify's own picks) while the player's token had run out, and no new
+track had to start with no token to be had. Not seen either: a renewal that brings another refresh token, a
+second tab, a host with several copies of the server, a browser other than Chrome. The walk's last step logged
+the test profile out. Asked the same day with requests made up for it, Spotify's account service said
+`invalid_grant` of a refresh token it doesn't know even with a client id it doesn't know, and `invalid_client`
+only with no client id or a wrong secret (`docs/api.md`, "Spotify's rules this is built to").
+
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
 development server: their library was read, and for one of its albums Spotify accepted the command to play
@@ -2064,6 +2155,8 @@ owner reported that, logged in, their own albums and songs were on the shelves a
 Spotify's player was watched from this site on the owner's account, in fifteen walks ("One queue, and Spotify
 itself watched", above; `docs/api.md`, "Seen on 27 December 2026"): this tab's own player, in Chrome, on one
 account. A second device, music begun in another of the visitor's apps and Spotify's own picks after a queue have
-not been seen on Spotify itself. Of "Staying logged in", a token renewed ahead of its end while a song plays was
-seen there on 28 December 2026 (the entry above); a renewal that fails and a session that Spotify ends were each
-watched against a stand-in for its account service only.
+not been seen on Spotify itself. Of "Staying logged in", seen there on 28 December 2026 (the two entries on
+Spotify itself, above): a token renewed ahead of its end while a song plays, renewals that fail, a track's end
+after the player's token had run out, and a session ended on Spotify's refusal of a refresh token that was made
+up for it. A sign-in that Spotify itself ends, the app removed from the account, has been watched against a
+stand-in for its account service only.
