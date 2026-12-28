@@ -115,17 +115,17 @@ function Missing({ kind }: { kind: Kind }) {
   );
 }
 
-export function Experience({ catalog, signIn, lyrics, children }: { catalog: Catalog; signIn: boolean; lyrics: boolean; children: ReactNode }) {
+export function Experience({ catalog, signIn, lyrics, trailers, children }: { catalog: Catalog; signIn: boolean; lyrics: boolean; trailers: boolean; children: ReactNode }) {
   return (
     <SmoothScroll>
-      <Shopfront catalog={catalog} signIn={signIn} lyrics={lyrics}>
+      <Shopfront catalog={catalog} signIn={signIn} lyrics={lyrics} trailers={trailers}>
         {children}
       </Shopfront>
     </SmoothScroll>
   );
 }
 
-function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; signIn: boolean; lyrics: boolean; children: ReactNode }) {
+function Shopfront({ catalog, signIn, lyrics, trailers, children }: { catalog: Catalog; signIn: boolean; lyrics: boolean; trailers: boolean; children: ReactNode }) {
   const pathname = usePathname();
   // An address calls one of the shop's records by its name (lib/music/slug.ts); everything here goes by ids.
   const resolve = useMemo(() => {
@@ -561,6 +561,7 @@ function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; si
       route,
       signIn,
       lyrics,
+      trailers,
       library,
       shelves,
       list,
@@ -592,6 +593,7 @@ function Shopfront({ catalog, signIn, lyrics, children }: { catalog: Catalog; si
       route,
       signIn,
       lyrics,
+      trailers,
       library,
       shelves,
       list,

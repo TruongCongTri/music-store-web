@@ -3056,12 +3056,95 @@ span[data-button] {
   max-width: none;
   filter: blur(1.2vw);
 }
+/*
+ * A trailer's still with a black bar above the film's picture and one below (lib/youtube/still.ts measures them:
+ * `--bar` is how much of the still's height each is). The picture between them lies where a whole picture would,
+ * and the bars outside the frame. After the rule above, whose top it takes the place of.
+ */
+.release-artist_img[data-barred] {
+  --shown: calc(1 - 2 * var(--bar, 0));
+  top: calc(-10% - 120% * var(--bar, 0) / var(--shown));
+  height: calc(120% / var(--shown));
+}
 /* No picture to show: the name on the dark, in less room. */
 .release-artist_frame[data-empty] {
   --ruled-length: 62svh;
 }
 .release-artist_listen {
   --rule: 1;
+}
+/* A soundtrack's trailer: its button on the last rule, which no name stands on. */
+.release-artist_trailer {
+  --rule: 5;
+}
+/* Whose it is, on YouTube: under its player, and at the frame's foot under its still. */
+.release-artist_credit {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  padding-inline: var(--page-padding);
+  color: var(--theme-text);
+}
+.release-artist_frame > .release-artist_credit {
+  position: absolute;
+  inset: auto 0 0.75rem;
+  z-index: var(--z-raised);
+  justify-content: space-between;
+}
+.release-artist_credit a {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+/*
+ * Playing: the picture and its rules make way for YouTube's player, in the middle of where the rules were. The rules
+ * are hidden once they have faded, and back at once when it closes, so that the button which opened it can be given
+ * the focus again.
+ */
+.release-artist_frame .ruled {
+  transition:
+    opacity var(--duration-ui) var(--ease-ui),
+    visibility 0s;
+}
+.release-artist_frame[data-watching] .ruled {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--duration-ui) var(--ease-ui),
+    visibility 0s var(--duration-ui);
+}
+.release-artist_frame[data-watching] .release-artist_img {
+  opacity: 0;
+}
+.release-artist_watch {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  height: var(--ruled-length);
+}
+/* As wide as the frame, and never so tall that it, its Close and its credit don't fit between the header and the
+   player's plate. */
+.release-artist_video {
+  display: block;
+  width: min(100%, calc((100svh - 20rem) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  border: 0;
+  background: #000;
+}
+@media (pointer: coarse) {
+  .release-artist_watch-close .button {
+    position: relative;
+  }
+  .release-artist_watch-close .button::after {
+    position: absolute;
+    inset: -0.625rem -0.75rem;
+    content: "";
+  }
 }
 .release-artist_body {
   display: flex;
@@ -4646,6 +4729,10 @@ button.queue-row_main[aria-disabled="true"] {
   .button,
   [data-hover] {
     transition-duration: 0.01s;
+  }
+  .release-artist_frame .ruled,
+  .release-artist_frame[data-watching] .ruled {
+    transition: none;
   }
   /* The two panes of the player's sheet change places at once, with no transition at all: one cut to nothing would
      still hold the pane that comes back a frame, and keep the one that goes, unseen, for the wait after its fade. */

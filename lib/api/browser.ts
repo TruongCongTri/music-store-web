@@ -14,6 +14,8 @@ import type {
   SessionToken,
   ShuffleRequest,
   TracksPage,
+  Trailer,
+  TrailerQuery,
   TransferRequest,
   VolumeRequest,
 } from "./contracts";
@@ -372,6 +374,35 @@ export function fetchLyrics(of: LyricsQuery): Promise<Lyrics | null> {
         throw e;
       });
     lyrics.set(query, pending);
+  }
+  return pending;
+}
+
+const trailers = new Map<string, Promise<Trailer | null>>();
+
+/** Checks the shape of what the site's route sent: an id and a still on YouTube's image servers. */
+const isTrailer = (t: Trailer) =>
+  /^[A-Za-z0-9_-]{11}$/.test(t.videoId) && typeof t.title === "string" && typeof t.channel === "string" && /^https:\/\/i\d?\.ytimg\.com\//.test(t.still?.url ?? "");
+
+/**
+ * A soundtrack's film's trailer on YouTube (found by this site's server); null when there is none. Asked for once per
+ * page load and record; a failure is not kept, so that it can be asked again.
+ */
+export function fetchTrailer(of: TrailerQuery): Promise<Trailer | null> {
+  const address = SITE_API.trailer(of);
+  let pending = trailers.get(address);
+  if (!pending) {
+    pending = sessionRequest<ApiItem<Trailer | null>>("GET", address)
+      .then((body) => {
+        const trailer = body?.data ?? null;
+        if (trailer && !isTrailer(trailer)) throw new ApiError("GET /api/trailer", { status: 502, title: "Malformed response" });
+        return trailer;
+      })
+      .catch((e: unknown) => {
+        trailers.delete(address);
+        throw e;
+      });
+    trailers.set(address, pending);
   }
   return pending;
 }

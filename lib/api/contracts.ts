@@ -201,6 +201,32 @@ export interface LrclibRecord {
   syncedLyrics?: string | null;
 }
 
+/**
+ * YouTube's Data API v3 (docs/api.md, "A soundtrack's trailer"): what a soundtrack's trailer is found with. Only
+ * what the site uses, every field optional, as above. A search's titles come HTML-escaped; a video's are plain.
+ */
+export interface YouTubeSearch {
+  items?: {
+    id?: { kind?: string; videoId?: string };
+    snippet?: { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string };
+  }[];
+}
+
+export interface YouTubeVideos {
+  items?: {
+    id?: string;
+    snippet?: {
+      title?: string;
+      channelTitle?: string;
+      publishedAt?: string;
+      thumbnails?: Record<string, { url?: string; width?: number; height?: number } | undefined>;
+    };
+    status?: { embeddable?: boolean; privacyStatus?: string };
+    /** `ytRating` is "ytAgeRestricted" for a video YouTube shows only to its own signed-in adults. */
+    contentDetails?: { contentRating?: { ytRating?: string } };
+  }[];
+}
+
 /* ---- This site's own routes ---- */
 
 /** One item: `{ "data": { … } }`. */
@@ -369,4 +395,25 @@ export interface LyricsQuery {
   artist: string;
   album: string;
   durationMs: number;
+}
+
+/**
+ * GET /api/trailer: a soundtrack's film's trailer on YouTube, from the film's studio's own channel. `still` is
+ * YouTube's largest picture of it (on i.ytimg.com); the video plays in YouTube's player, embedded.
+ */
+export interface Trailer {
+  videoId: string;
+  title: string;
+  /** The channel's name, as YouTube gives it: what the page credits. */
+  channel: string;
+  publishedAt: string;
+  still: { url: string; width: number; height: number };
+}
+
+/** What GET /api/trailer is asked with: the record's title, label, copyright lines and year, as Spotify gives them. */
+export interface TrailerQuery {
+  title: string;
+  label: string;
+  rights: string[];
+  year: string;
 }

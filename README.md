@@ -95,6 +95,7 @@ Spotify's own pages say.
 | `SPOTIFY_CLIENT_ID` | Visitors can log in. A logged-in visitor's saved albums and songs become the two shelves; "Recently played" and "Continue listening" come from their account. |
 | `NEXT_PUBLIC_SITE_URL` | The site's public address: canonical links, the sitemap, and where the sign-in comes back to. |
 | `LYRICS` | Unset, the player's sheet can show the words of a song that Spotify plays, read from LRCLIB (see "The player", and its caveats). `off`, set before the build: it can't, and LRCLIB is asked nothing. |
+| `YOUTUBE_API_KEY` | A key for YouTube's Data API v3 (a Google Cloud project with that API enabled, then Credentials, API key, restricted to it). The page of a visitor's soundtrack shows its film's trailer (see "A release's page"). Only the server reads it. Unset: no trailers, and YouTube is asked nothing. Set it before the build. |
 
 What to know before trying it:
 
@@ -144,8 +145,8 @@ What to know before trying it:
 
 ## Deploying
 
-The site is one Next.js app: no database, and no service but Spotify and, for a song's words, LRCLIB (unless
-`LYRICS=off`). Wherever it runs:
+The site is one Next.js app: no database, and no service but Spotify, for a song's words LRCLIB (unless
+`LYRICS=off`), and for a soundtrack's trailer YouTube (with `YOUTUBE_API_KEY`). Wherever it runs:
 
 1. **Its address.** Set `NEXT_PUBLIC_SITE_URL` to the public address (`https://…`, no slash at the end) before
    building: the pages' canonical links, the sitemap and the sign-in's way back are written with it. On Vercel
@@ -166,10 +167,13 @@ app, so neither a build nor a page made again asks Spotify anything, however oft
 Spotify is asked only for a visitor who has logged in, with their own token: their library, what they played,
 an artist of one of their records (which only their browser keeps), and the music. LRCLIB is asked only when
 a logged-in visitor asks to see the words of a song that Spotify plays, by the server, with the song's names
-and length and the site's name and address. A visitor's session is in their cookies, so whichever copy of the
-server a request reaches can answer for it. What a renewal of their token brought is held for a minute in the
-memory of the copy that made it, which the other copies don't share: so the page sends the route that renews
-one request at a time, in a tab and across the visitor's tabs (`docs/api.md`, "Staying logged in").
+and length and the site's name and address. YouTube is searched only when a logged-in visitor opens the page of
+a soundtrack, by the server, with the film's name and the site's key; that visitor's browser then loads the
+trailer's still from YouTube's image server, and YouTube's player if they press **Trailer**. A visitor's session
+is in their cookies, so whichever copy of the server a request reaches can answer for it. What a renewal of their
+token brought is held for a minute in the memory of the copy that made it, which the other copies don't share:
+so the page sends the route that renews one request at a time, in a tab and across the visitor's tabs
+(`docs/api.md`, "Staying logged in").
 
 **On a server of your own** (`npm run build`, then `npm run start` behind an https proxy), set
 `NEXT_PUBLIC_SITE_URL`, or have the proxy pass on the address the visitor used (`X-Forwarded-Host` and
@@ -445,7 +449,20 @@ Four parts, set and sized after the reference's page for a film (both pages were
   is dimmed under the words, which are the paper's white. An artist without one gets the release's cover
   instead, and so does every artist of the demo shelf, which has no pictures of them: the sleeve as it is, or
   out of focus when its scan is under 360 px across. Where there is neither, the name stands on a shorter, dark
-  frame.
+  frame. A soundtrack of a visitor's (a title such as "Interstellar (Original Motion Picture Soundtrack)" or
+  "Arrival (Original Score)") shows its film's trailer instead, on a site with a YouTube key: the first teaser or
+  trailer of the film's studio's own channel, found by the server ("A soundtrack's trailer" in `docs/api.md`).
+  Its still is the picture, without the black bars that YouTube's still of a wide film has above and below it
+  (the page measures them and keeps them outside the frame; a small still that leaves little picture is shown
+  out of focus, as a small cover is). **Trailer** hangs from the last rule, and at the frame's foot it says whose
+  it is, on YouTube, with YouTube's terms. **Trailer** pauses the music and plays it there, in YouTube's own player, in the
+  frame's middle and brought to the screen's, clear of the header and the player's plate, with **Close** under
+  it (Escape too); music started again puts it away. The picture waits up to three seconds for the answer, so
+  one picture never gives way to another: a trailer found later gets its button and leaves the picture as it is.
+  No studio's channel has one that is surely this film's, or YouTube can't be asked: the artist's picture, as for
+  any record. A trailer is taken only from a studio's own channel and only when its title names the film and no
+  other; when the record names no studio, only from a studio's main channel and the record's own years. So a
+  soundtrack on a label that isn't its film's studio's may get none, rather than another film's.
 - **About it**, on the page's grey: a sentence in large type saying whose release this is, who else is on it and
   how many more of theirs the shelf holds; for what comes from Spotify, links to the artist and to the release
   there (**Artist**, **Spotify**); and four of their other releases as rows, each with its sleeve at its head,
@@ -801,7 +818,7 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `app/(store)/layout.tsx` | Reads the shop's shelf and mounts the persistent experience. |
 | `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` | What a page says when it breaks (try again, or back to the shelves; what went wrong is the log's), and when an address is nobody's. |
 | `app/(store)/page.tsx`, `songs/page.tsx`, `album/[id]/page.tsx`, `song/[id]/page.tsx` | Metadata and structured data for each address (`lib/metadata.ts`, `lib/structuredData.ts`). Release pages are prerendered from the shelf; `[id]` is a release's name, or its id. |
-| `app/api/auth/*`, `app/api/me/library`, `app/api/me/albums/[id]/tracks`, `app/api/albums/[id]`, `app/api/artists/[id]`, `app/api/player/*`, `app/api/lyrics`, `app/api/art/[id]` | This site's routes: the sign-in, the visitor's library, a page of a long album's tracks from it, an album of the shop's shelf with its tracks, an artist, what Spotify's player is asked and told (`play`, `pause`, `resume`, `next`, `previous`, `seek`, `volume`, `queue`, `shuffle`, `repeat`, `transfer`, and the reads `state` and `devices`), a song's words, the cover drawn for a demo record that has no sleeve. |
+| `app/api/auth/*`, `app/api/me/library`, `app/api/me/albums/[id]/tracks`, `app/api/albums/[id]`, `app/api/artists/[id]`, `app/api/player/*`, `app/api/lyrics`, `app/api/trailer`, `app/api/art/[id]` | This site's routes: the sign-in, the visitor's library, a page of a long album's tracks from it, an album of the shop's shelf with its tracks, an artist, what Spotify's player is asked and told (`play`, `pause`, `resume`, `next`, `previous`, `seek`, `volume`, `queue`, `shuffle`, `repeat`, `transfer`, and the reads `state` and `devices`), a song's words, a soundtrack's film's trailer, the cover drawn for a demo record that has no sleeve. |
 | `public/covers/album`, `public/covers/song`, `public/covers/more` | The demo shelf's sleeves, by record: `<name>.webp` and a small `<name>-s.webp`; and, under `more`, the other scans of a record (`<name>-<n>.webp`). Served to be kept a day (`headers` in `next.config.ts`). |
 | `components/home/Experience.tsx` | The orchestrator: what is on the shelves, which release is in front, the first load, and how each crossing is staged. |
 | `components/home/*` | The shelf's panel, the highlights, the header (`Nav.tsx`), its Index (`NavIndex.tsx`) and its account (`NavAccount.tsx`), the first load's count (`Preloader.tsx`), smooth scrolling and the page's scrollbar (`PageScrollbar.tsx`), the visitor's library as the page holds it, with the copy the tab keeps (`library.ts`), and the shop's context with what is kept of the order and of how each shelf is narrowed (`store.ts`). |
@@ -813,11 +830,12 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `components/ui/*` | Button, the flat CSS disc (`Cd`), icons. |
 | `lib/api/endpoints.ts`, `contracts.ts` | Every endpoint in one place, and the shapes Spotify answers with. `docs/api.md` describes each call. |
 | `lib/api/http.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts`, `albumTracks.ts` | The server's client (timeouts, retries, paging), its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes, with its hold on the visitor's session (the token asked for again before it runs out), and what the tab has read of a long album's later tracks. |
-| `lib/data/*` | The server's reads: the shop's shelf (the stand-in's, cached), a visitor's library and a long album's later tracks (never cached), artists, and a song's words (LRCLIB's, cached). |
+| `lib/data/*` | The server's reads: the shop's shelf (the stand-in's, cached), a visitor's library and a long album's later tracks (never cached), artists, a song's words (LRCLIB's, cached), and a film's trailer (YouTube's, cached). |
 | `lib/lyrics/map.ts` | LRCLIB's answer turned into the lines the sheet shows: timed, untimed, or none. |
+| `lib/youtube/map.ts`, `still.ts` | YouTube's answers turned into a film's trailer: which of a search's videos are a studio's own trailers of this film and no other, in what order, and the first that may be shown; and, in the browser, how much of a still is black bars. |
 | `lib/spotify/*` | Spotify's shapes turned into the shop's (`map.ts`), the visitor's session, its renewals and what ends it (`session.ts`), and what every command to the visitor's player goes through (`command.ts`). |
 | `lib/mock-api/*` | The stand-in: the snapshot of records (`catalogue.json`, read by `seeds.ts`), which of them has a sleeve under `public/covers`, and which other scans (`covers.json`), the cover drawn for the rest (`art.ts`), and the same paths Spotify answers. |
-| `lib/music/*` | The shop's own shapes, the orders a shelf can stand in (`sort.ts`), whose each record is (`credits.ts`), what a shelf can be narrowed by and how that is written into an address (`filter.ts`), the names releases go by in their addresses (`slug.ts`), and how many tracks an album comes with (`tracks.ts`). |
+| `lib/music/*` | The shop's own shapes, the orders a shelf can stand in (`sort.ts`), whose each record is (`credits.ts`), what a shelf can be narrowed by and how that is written into an address (`filter.ts`), the names releases go by in their addresses (`slug.ts`), how many tracks an album comes with (`tracks.ts`), and the film a soundtrack is of and its studios (`soundtrack.ts`). |
 | `lib/player/*` | The player (`store.ts`), its two engines, the order of play, one queue for both (`sequence.ts`), Spotify's own list of what comes next made sense of (`spotifyQueue.ts`), a track nobody asked for here shown as itself (`foreign.ts`), a cover's colours (`palette.ts`), and what this browser remembers of its listening. |
 | `lib/scribble.ts` | The line drawn as if by hand, which the 3D stage bends its loops and the push's line along. |
 | `lib/motion.ts`, `lib/gsap.ts`, `lib/reveal.ts`, `lib/media.ts` | The motion profile, GSAP's set-up, the reveal vocabulary (`data-split`, `data-line`, `data-rule`, `data-pop`, `data-button`, `data-fade`), and the two media queries the scripts ask about (the dock's layout, a pointer that can hover). |
@@ -831,6 +849,10 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
   cache for rate-limited or costly sources, and advises against one for what is already fast and local). The
   prerendered pages hold the shelf all the same; the cache's profiles (`cacheLife` in `next.config.ts`) say how
   often they are made again.
+- **A soundtrack's trailer alone is cached with `use cache: remote`** (`lib/data/trailers.ts`): YouTube gives a
+  key a hundred searches a day, and on a host whose instances come and go a copy in each one's memory would
+  spend a search in each. On a host with a shared cache (Vercel's runtime cache) every instance finds the one
+  copy; under `next start` and `next dev` it is kept in memory as the rest is. Not seen on a host.
 - Release pages export `instant = false`: their content depends on the name in the address, so there is no
   instant shell to validate. Their names come from `generateStaticParams` (the shop's shelf); an address made
   of an id is drawn when it is asked for. The experience then puts the name in the address bar with
@@ -1815,6 +1837,89 @@ at 390×844 with touch, at the same with reduced motion, and at 1440×900:
 Not run: Spotify itself, whose quota for the library's reads lasted until 11:14 that day. That an album's tracks
 come a page at a time as its reference says (`GET /albums/{id}/tracks`) rests on that reference. The same walk
 passed again, in all three settings, on the build that also holds the two changes below.
+
+**A soundtrack's trailer** (28 December 2026). The owner asked that the page of a soundtrack ("Original
+Soundtrack", "Original Motion Picture Soundtrack") show, in the middle part, a picture of its film's trailer and
+play it there when pressed: the first trailer or teaser, from its publisher's own channel (Interstellar's from
+Warner Bros.). They chose YouTube's Data API, with a key of the site's, and the big picture. What the page does
+now is under "A release's page"; how YouTube is asked and what is kept, in `docs/api.md` ("A soundtrack's
+trailer").
+
+How titles are read and trailers chosen was checked first on its own (31 checks): fifteen titles (Interstellar,
+Dune: Part Two, Arrival, Inception, Spider-Man: Across the Spider-Verse, a title led by "Original Soundtrack", an
+"OST", a deluxe edition; and five that aren't a soundtrack's, "The Original Soundtrack" among them), the studios
+named by labels and copyright lines, and a search like YouTube's for Interstellar: of a trailer site's upload, a
+private teaser, the public teaser, the UK channel's, two later trailers, a featurette, a reaction, a premiere
+still to come and an id that isn't one, the public teaser of Warner Bros. Pictures' own channel was chosen; for
+a re-release, its own year's trailer; for Dune: Part Two, not the first film's. Then the page was walked against
+`next start` with a stand-in for Spotify and one for YouTube's Data API loaded into the server (built and
+started with a pretend key), so that `GET /api/trailer` ran; the visitor's library and the artist's picture
+were pretended in the browser, and so were YouTube's player and its stills: nothing reached YouTube or Spotify,
+and no log held the key. Seven scenarios, 56 checks, passed at 390×844 with touch, at the same with reduced
+motion, and at 1440×900, each on a server started anew:
+
+- **Found**: the big picture was the still and had never been anything else, and the frame never changed its
+  height; **Trailer** on the last rule; the credit at the frame's foot, clear of the button, linked to the video
+  and to YouTube's terms. The server searched once and looked up four candidates once; the page loaded again
+  asked YouTube nothing.
+- **Played**: with the album playing, **Trailer** paused it, and YouTube's player in its privacy-enhanced mode,
+  16:9, was asked with the site's origin as `Referer`; it, **Close** and the credit stood in the middle of what
+  the header and the player's plate leave clear, the rules made way, **Close** had the focus, and nothing else
+  moved. **Close** brought the rules back and gave the focus to **Trailer**; Escape closed it too. Music started
+  again from the plate put it away.
+- **None**: a soundtrack whose only trailer was a trailer site's: the artist's picture, no button, no credit,
+  nothing looked up. **Slow**: YouTube answering after five seconds: the artist's picture at three, and kept
+  when the trailer came; its button came, and pressed, the player and the credit. **Not a soundtrack**: nothing
+  asked. **Refused**: YouTube's quota spent: the site answered 502, the artist's picture stayed, the console said
+  why, and another film's page then asked YouTube nothing (the server leaves it alone for an hour).
+
+That walk never reached YouTube: there was no key on this machine yet, and its answers were written after its
+reference.
+
+**YouTube itself** (28 December 2026). With a key of the owner's in `.env.local`, which only the server read, the
+site's own route was asked for the trailers of ten well-known soundtracks, as a signed-in visitor's page asks,
+with a stand-in for Spotify; then their pages were walked with YouTube's own stills and its own player. What it
+answered, and the counts, are in `docs/api.md` ("What YouTube itself answered"). In short:
+
+- **Nine of the ten got their film's first trailer from its studio's own channel** (Dune from Warner Bros.,
+  Oppenheimer from Universal Pictures, Arrival from Paramount Pictures, and so on; Interstellar's teaser from
+  "Warner Bros. India", as no main channel of Warner's had it in the search).
+- **The tenth got another film's**, and that was put right. "Monster (Original Motion Picture Soundtrack)" names
+  no studio, and the rules took a Netflix film of the same name. Now a title must name the film and no other
+  (not "Dune: Part Three" for Dune, nor a dubbed cut), a studio the record doesn't name is trusted only by its
+  main channel and the record's own years, and a trailer from after those years must say the record's year (so
+  the Dune of 1984 doesn't get the 2021 film's). Read again, the same answers give the same nine and none for
+  Monster. Asked of YouTube afterwards, The Lion King's soundtrack of 1994 gets no trailer and the one of 2019
+  gets Disney's of 2019. 47 checks on those answers pass: the twelve records asked, fifteen made up to try the
+  rules (sequels, a film made again, an expanded edition, no studio, no year) and the twenty look-ups. The 31
+  checks written before pass too, two of them written anew: a record pressed again later now gets the film's
+  first trailer, not an anniversary one's. A video kept to YouTube's signed-in adults is passed over as well,
+  since no other site may play it; none of the 34 looked up was one.
+- **Two of the nine stills had black bars** above and below the picture (Interstellar's and Guardians of the
+  Galaxy's: wide films in a 16:9 still); every smaller, four-by-three still has them. Laid as any picture is,
+  Interstellar's bars reached up to 115 px into the 965 px frame at its top and 89 px at its foot as the page
+  scrolled. The page now measures a still's bars and keeps them outside the frame.
+- **The page, walked** at 390×844 with touch, the same with reduced motion, and 1440×900, six scenarios and 35
+  checks each: Interstellar's barred still and a four-by-three one (the film's picture covered the frame at
+  every step of the scroll, the frame never changed its height, and the credit named the channel and linked to
+  the video); Dune's still with no bars, laid as before; a still that doesn't load (the artist's picture, and
+  the button still); Monster (the artist's picture, no button); and **Trailer** pressed on Dune: YouTube's
+  player, from `youtube-nocookie.com`, played it in the page within seconds, and **Close** brought the still
+  back.
+- **The walk with the stand-in for YouTube** (above: a slow answer, a refusal, the music paused and started
+  again) passed again on the same build, 56 checks at each of the three settings, with its pretend still
+  answered as YouTube's picture host answers (`Access-Control-Allow-Origin: *`), since the page now reads a
+  still to measure it.
+- **Kept once found.** The trailer's cache was made `use cache: remote` that day ("Rendering notes"), and the
+  checks above ran again on that build and passed. The twelve records, asked for twice of `next start` with
+  YouTube's kept answers standing in for it: 22 questions left the server the first time (twelve searches, ten
+  look-ups) and none the second, each answer then coming in 8 to 13 ms after the first.
+
+Not run: a refusal for a spent quota (the site's handling of it rests on YouTube's reference and the stand-in);
+the site on its host, where YouTube answers the search for another country than this machine's, and where the
+trailer's cache is the host's shared one; a visitor in
+a country a trailer is blocked in (After Yang's is, in fourteen: the page shows its still and its button all the
+same, and what YouTube's player says there was not seen); Safari, or a phone in the hand.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

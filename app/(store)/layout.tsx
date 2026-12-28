@@ -3,6 +3,7 @@ import { Experience } from "@/components/home/Experience";
 import { TransitionDriver } from "@/components/transitions/TransitionDriver";
 import { lyricsConfigured, signInConfigured } from "@/lib/api/endpoints";
 import { getCatalog, shelfForPage } from "@/lib/data/catalog";
+import { trailersConfigured } from "@/lib/data/trailers";
 
 /**
  * The shop is one persistent experience: the 3D stage with every disc on it, the header, the player, both shelves
@@ -19,7 +20,7 @@ export default async function StoreLayout({ children }: LayoutProps<"/">) {
     // The experience reads the address; a release's page whose id wasn't known at build time (one from a
     // visitor's own library) renders this empty fallback until the browser takes over.
     <Suspense fallback={null}>
-      <Experience catalog={shelfForPage(catalog)} signIn={signInConfigured()} lyrics={lyricsConfigured()}>
+      <Experience catalog={shelfForPage(catalog)} signIn={signInConfigured()} lyrics={lyricsConfigured()} trailers={trailersConfigured()}>
         {children}
       </Experience>
       {/* After the experience, so its layout effect runs once the experience has placed the new page. */}

@@ -252,6 +252,21 @@ export function revealRules(host: HTMLElement) {
   });
 }
 
+/**
+ * Writes in a button that hangs from a rule without `data-ruled-button`, one that comes after its frame was
+ * written in (a soundtrack's trailer, found later): its two rules drawn and its label raised as its rule comes onto
+ * the screen, or at once when it has. Call it inside a GSAP context. Nothing moves for a visitor who asked for less motion.
+ */
+export function revealButton(button: HTMLElement) {
+  if (reducedMotion()) return;
+  const m = MOTION.ruled;
+  const ease = EASE.energy.gsap;
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(button.querySelectorAll(".button_rule"), { scaleX: 0, transformOrigin: "50% 50%" }, { scaleX: 1, duration: m.button, ease, clearProps: "transform" }, m.buttonStart);
+  tl.fromTo(button.querySelectorAll(".button_label"), { yPercent: 120 }, { yPercent: 0, duration: m.button, ease, clearProps: "transform" }, m.buttonStart + m.labelAt);
+  ScrollTrigger.create({ trigger: button, start: "top bottom", once: true, onEnter: () => tl.play() });
+}
+
 /** Writes a ruled frame out: its lines leave upward and its rules fold, the last first. Call it as the page goes. */
 export function foldRules(host: HTMLElement, duration: { lines: number; rules: number }) {
   const ease = EASE.ui.gsap;

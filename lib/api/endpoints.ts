@@ -13,6 +13,8 @@
  * builds with no account at all. docs/api.md describes every call.
  */
 
+import type { TrailerQuery } from "./contracts";
+
 const PLACEHOLDER_API = "mock://spotify/v1";
 const SPOTIFY_API = "https://api.spotify.com/v1";
 
@@ -115,6 +117,24 @@ export const LYRICS = {
 export const lyricsConfigured = () => process.env.LYRICS?.trim().toLowerCase() !== "off";
 
 /**
+ * YouTube, for a soundtrack's trailer (lib/data/trailers.ts; docs/api.md, "A soundtrack's trailer"). Its Data API is
+ * asked by the server alone, with the site's key (`YOUTUBE_API_KEY`), which is read there and never leaves it; the
+ * browser is given the video's id and shows it in YouTube's own player.
+ */
+export const YOUTUBE = {
+  /** `?part=snippet&type=video&videoEmbeddable=true&maxResults=&q=` → `YouTubeSearch`: one of the day's searches */
+  search: "https://www.googleapis.com/youtube/v3/search",
+  /** `?part=snippet,status,contentDetails&id=<ids, comma-separated>` → `YouTubeVideos`: one unit, for up to fifty videos */
+  videos: "https://www.googleapis.com/youtube/v3/videos",
+  /** YouTube's player in its privacy-enhanced mode: `<embed>/<videoId>?autoplay=1&playsinline=1&rel=0` */
+  embed: "https://www.youtube-nocookie.com/embed",
+  /** A video on YouTube itself: `?v=<videoId>` */
+  watch: "https://www.youtube.com/watch",
+  /** YouTube's Terms of Service, which its API's policies ask a site to link to */
+  terms: "https://www.youtube.com/t/terms",
+} as const;
+
+/**
  * How long before its end `SITE_API.token` renews the visitor's access token instead of handing it out again, in
  * ms. The page asks a minute inside that (lib/api/browser.ts), so the token it holds always has minutes to run.
  */
@@ -194,6 +214,16 @@ export const SITE_API = {
    * plays, from LRCLIB. For a signed-in visitor only (401 `SIGNED_OUT`); 404 `LYRICS_NOT_FOUND` when there are none.
    */
   lyrics: "/api/lyrics",
+  /**
+   * GET `?title=&label=&rights=&year=` (`TrailerQuery`; `rights` once for each copyright line) → `ApiItem<Trailer |
+   * null>`: a soundtrack's film's trailer, from its studio's channel on YouTube; null when there is none. For a
+   * signed-in visitor only (401 `SIGNED_OUT`); 404 `TRAILERS_OFF` on a site without a YouTube key.
+   */
+  trailer: (q: TrailerQuery) => {
+    const query = new URLSearchParams({ title: q.title, label: q.label, year: q.year });
+    for (const line of q.rights) query.append("rights", line);
+    return `/api/trailer?${query.toString()}`;
+  },
   /** GET: the cover drawn, as SVG, for a stand-in release that has no sleeve of its own under `/covers`. */
   art: (id: string) => `/api/art/${seg(id)}`,
 } as const;

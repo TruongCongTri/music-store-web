@@ -703,6 +703,7 @@ What the browser calls (`SITE_API` in `lib/api/endpoints.ts`, used through `lib/
 | `GET /api/albums/{id}` | `Release`: an album of the shop's shelf, with its tracks and its copyright lines | 400 `BAD_ALBUM_ID`, 404 `ALBUM_NOT_FOUND`, 502 `SHELF_UNAVAILABLE` | public 1 h (shared caches 1 day) |
 | `GET /api/artists/{id}` | `Artist`: `{ id, name, image, externalUrl }` | 400 `BAD_ARTIST_ID`, 401 `SIGNED_OUT` (an artist not of the stand-in's, asked without a visitor), 404 `ARTIST_NOT_FOUND`, 502 `SPOTIFY_UNAVAILABLE` | public 1 h (shared caches 1 day) for the stand-in's; `private` 1 h with the visitor's |
 | `GET /api/lyrics?title=&artist=&album=&durationMs=` | `Lyrics`: `{ kind: "synced", lines: [{ atMs, text }] }`, `{ kind: "plain", lines: [text] }` or `{ kind: "instrumental" }` ("A song's words") | 400 `BAD_LYRICS_REQUEST`, 401 `SIGNED_OUT`, 404 `LYRICS_NOT_FOUND` (LRCLIB has none) / `LYRICS_OFF` (`LYRICS=off`), 502 `LYRICS_UNAVAILABLE` / `SPOTIFY_UNAVAILABLE` (the visitor's token has run out and can't be renewed just now) | `private` 1 h |
+| `GET /api/trailer?title=&label=&rights=&year=` | `Trailer \| null`: `{ videoId, title, channel, publishedAt, still: { url, width, height } }`, the film's trailer from its studio's channel on YouTube, or `null` (not a soundtrack's title, or no studio's channel has one: "A soundtrack's trailer"). `rights` once per copyright line, four at most | 400 `BAD_TRAILER_REQUEST`, 401 `SIGNED_OUT`, 404 `TRAILERS_OFF` (no `YOUTUBE_API_KEY`), 502 `TRAILER_UNAVAILABLE` / `SPOTIFY_UNAVAILABLE` | `private` 1 h |
 | `PUT /api/player/play` | 204 | 400 `BAD_BODY` / `BAD_PLAY_REQUEST`, 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED` / `NOT_ALLOWED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 | `no-store` |
 | `POST /api/player/queue` | `QueueAdded`: `{ added }`, how many of the tracks Spotify took | 400 `BAD_BODY` / `BAD_QUEUE_REQUEST`, 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED` / `CROSS_SITE`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
 | `GET /api/player/queue` | `QueuedTrack[]`: `{ uri, title, artists, cover, durationMs }`, thirty at most | 401 `SIGNED_OUT`, 403 `OWNER_PREMIUM_REQUIRED` / `PREMIUM_REQUIRED`, 404 `NO_DEVICE`, 429 `RATE_LIMITED`, 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
@@ -1322,11 +1323,165 @@ whether those lines are meant for lyrics is Spotify's to say, and the site has n
 are in copyright, and LRCLIB claims no licence to pass on. A site shown to the public should have this settled,
 or the feature off.
 
+## A soundtrack's trailer
+
+Since 28 December 2026 the page of a soundtrack of the visitor's, an album whose title says it is one
+("Interstellar (Original Motion Picture Soundtrack)", "Arrival (Original Score)", "Inception (Music from the
+Motion Picture)", "… OST": `lib/music/soundtrack.ts`), shows its film's trailer in its big picture, where the
+artist's picture would be: YouTube's still of it, a **Trailer** button on the frame's last rule, and, pressed,
+YouTube's own player in the frame's middle (`components/detail/ArtistSection.tsx`). Spotify has nothing of a
+film; the trailer is found on YouTube, with the site's own key (`YOUTUBE_API_KEY`).
+
+Read on 28 December 2026 (YouTube Data API v3's reference, its quota pages and the YouTube API Services
+Developer Policies; the IFrame player's parameters; YouTube's help on age-restricted videos):
+
+- **`GET https://www.googleapis.com/youtube/v3/search`** with `part=snippet`, `type=video`,
+  `videoEmbeddable=true`, `maxResults` (50 at most) and `q` answers videos, each with its id, title, channel's
+  title, `publishedAt` and `liveBroadcastContent`. Its titles come HTML-escaped (`&#39;`, `&amp;`). A project may
+  make a hundred searches a day, an allowance of their own.
+- **`GET …/youtube/v3/videos`** with `part=snippet,status,contentDetails` and up to fifty ids answers each
+  video's title and channel as plain text, its stills (`thumbnails`: `maxres` 1280×720 when there is one,
+  `standard` 640×480, `high` 480×360, on `i.ytimg.com`), its `status` (`embeddable`, `privacyStatus`) and, in
+  `contentDetails`, `contentRating.ytRating` (`ytAgeRestricted` for a video kept to YouTube's own signed-in
+  adults; YouTube's help says "Age-restricted videos cannot be watched on most third-party websites") and
+  `regionRestriction` (the countries a video is blocked in, or the only ones it is shown in). It costs one unit
+  of the project's ten thousand a day. Quotas start again at midnight, Pacific time.
+- **Refusals** are 403 with a reason: `quotaExceeded` (the day's quota is spent) or `rateLimitExceeded`.
+- **The policies**: what the API gives may be kept 30 days at most (III.E.4.d); search results are not to be
+  altered when shown as such (III.C.5); YouTube is to be named as where the content is from (III.F.2.a), and
+  the player's own marks never hidden (III.F.2.c); a site using the API links to YouTube's Terms of Service
+  (III.A.1, `https://www.youtube.com/t/terms`); the key is kept secret (III.D.1).
+- **The embedded player** in its privacy-enhanced mode is `https://www.youtube-nocookie.com/embed/<id>`; it
+  is to be asked with a `Referer` naming the site that embeds it. `autoplay=1`, `playsinline=1` (inline on an
+  iPhone) and `rel=0` (what it shows at the end is of the same channel) are its parameters here;
+  `modestbranding` no longer does anything.
+
+**What the site does** (`lib/data/trailers.ts`, `lib/youtube/map.ts`, `GET /api/trailer`):
+
+- **Asked only for a soundtrack of the visitor's**: a Spotify album whose title is a soundtrack's, on a site
+  with a key. The demo shelf has none, and a visitor who isn't signed in is answered 401. A signed-in visitor
+  could still spend the day's hundred searches, by asking for many titles of their own that read as a
+  soundtrack's: what is kept (below) doesn't stop that. The search is the server's, with the film's name and the
+  site's key, and nothing of the visitor's: no token, no cookie, no address. Their browser loads the still from
+  YouTube's image server (`i.ytimg.com`), as it loads Spotify's pictures from Spotify's, and YouTube's player
+  from `youtube-nocookie.com` once **Trailer** is pressed.
+- **The film** is the title without its soundtrack's words and the brackets at its end ("Dune: Part Two"), and
+  its part before a colon or a dash ("Dune") for trailers titled that way. **Its studio** is read from the record's
+  copyright lines and label, which a soundtrack shares with its film more often than not ("© 2014 Warner Bros.
+  Entertainment Inc.", "℗ 2014 WaterTower Music"): fourteen studios are known, each with its channels on
+  YouTube (Warner Bros., Paramount, Universal, Sony and Columbia, Disney with Marvel, Pixar, Lucasfilm, 20th
+  Century and Searchlight, Lionsgate, A24, Netflix, Amazon MGM, Apple TV, HBO, Neon, Legendary, Blumhouse).
+- **One search** for "<film> trailer"; of what it answers, only **a known studio's own channels'** videos,
+  whose title says trailer or teaser, isn't a reaction, a review, a featurette, a clip, a TV spot, a red-band
+  cut and the like, and **names the film and no other**: the name (failing that, its short name) with nothing
+  before it but whose film it is ("Marvel Studios' …") and nothing between it and the word "trailer" but which
+  trailer it is ("Official", "Main", "Final", "International" and a few more) or the film's year. So "Dune: Part
+  Three | Official Teaser Trailer" is not Dune's, and "Dune | Official Main Hindi Trailer" is not the trailer as
+  it first came out. A fan's upload, a trailer site's or a cinema chain's is never taken: better none than
+  somebody's cut of it.
+- **Whose.** A studio's that the record names: the likeliest studio's main channels first, then its regional
+  ones ("Warner Bros." before "Warner Bros. UK & Ireland"), then the next studio's. When none of theirs has one,
+  or the record names no studio, any known studio's, but then only **a main channel's**, and only a trailer from
+  **the years about the record's** (the three before it, its own and the one after): a record with no year gets
+  none this way. A name alone is too little to go by, as "Monster" showed (below).
+- **When.** Of a named studio's trailers, the ones from the years about the record's, when there are any.
+  Otherwise the older ones, which are of a film whose music was pressed again later (an expanded edition of 2020
+  for a film of 2014); one that came out after those years must say the record's year in its title, or it may be
+  of the film made again (the Dune of 1984, and the one of 2021). Then **the earliest** first: the film's first
+  teaser or trailer.
+- **One look-up** of the five best (`videos.list`): the first that is public, may be embedded, isn't
+  age-restricted and has a still on `i.ytimg.com` is the trailer, with its title and channel as `videos.list`
+  gives them. None: no trailer.
+- **Kept by the server**, the same for whoever asks: a week when found, looked for again after it and kept two
+  weeks at most (profile `trailers`), within YouTube's 30 days; three days when nothing was found
+  (`trailersMissing`). On a host that has a cache its instances share, it is kept there (`use cache: remote`;
+  "The cache"), so that a film is searched for once and not once by each instance. A failure is kept by
+  nobody. Refused for its quota or its rate (403 `quotaExceeded`, `rateLimitExceeded`; 429), YouTube is left
+  alone for an hour by every request of that server process. A request takes 8 s at most and is never tried
+  twice. The visitor's browser keeps an answer for an hour.
+- **The page**: the big picture waits up to three seconds for the answer, so that one picture never gives way
+  to another; a trailer found later has its button, and the artist's picture stays. The credit is at the
+  frame's foot, under the still: "Trailer: <channel> on YouTube", linked to the video on YouTube, and
+  "YouTube’s terms". **Trailer** pauses the music, and YouTube's player, in its privacy-enhanced mode, takes
+  the frame's middle, as wide as the frame and never too tall for it, its Close and its credit to fit between
+  the header and the player's plate; the page scrolls it there, and Close takes the focus. Close, or Escape,
+  puts it away and gives the focus back to **Trailer**; music started again (the dock, the sheet) puts it away
+  too. Nothing of the page moves for any of it: the frame keeps its height. The player is YouTube's own, never
+  covered; the page's origin goes as its `Referer` (the site's `Referrer-Policy` and the frame's own,
+  `strict-origin-when-cross-origin`).
+- **The still's black bars** are kept out of the frame. YouTube's still is as wide as the video's frame, so a
+  film in a wider format comes with a black bar above its picture and one below, and every four-by-three still
+  does. Laid as large as the frame they would show at its top and its foot; so the page measures them once the
+  picture has loaded (`lib/youtube/still.ts`; `i.ytimg.com` lets any page read its pictures) and lays the picture
+  between them where a whole picture would be (`.release-artist_img[data-barred]`). A still that doesn't load
+  leaves the artist's picture, and the button.
+
+**What YouTube itself answered** (28 December 2026, with the owner's key, from this machine, in Vietnam). The
+site's own route was asked, as a signed-in visitor's page asks it, for ten well-known soundtracks described as
+Spotify describes them (title, label, copyright lines, year), and then for two more of one name; a stand-in
+answered for Spotify. Twelve searches and twenty-one look-ups went to YouTube, some 1,220 of the day's 10,000
+units (a search is 100); its answers were kept on this machine, so that the rules could be tried on them again
+without asking.
+
+- **The search** answered 50 videos each time, and `regionCode: "VN"`: the site sends no region, and YouTube
+  answered for where this machine is, so a host elsewhere may be answered otherwise. Between 6 and 33 of the 50
+  were a known studio's; the rest were trailer sites', reviewers', fans', a festival's, a cinema chain's. Titles
+  came escaped with `&#39;`, `&quot;` and `&amp;` and nothing else (550 titles); a channel's name can hold line
+  breaks.
+- **Nine of the ten got their film's first trailer, from its studio's own channel**: Dune (Warner Bros., 9
+  September 2020), Oppenheimer (Universal Pictures, 19 December 2022), Everything Everywhere All at Once and
+  After Yang (A24), The Revenant (20th Century Studios, its teaser of 17 July 2015), Arrival (Paramount
+  Pictures), Spider-Man: Across the Spider-Verse (Sony Pictures Entertainment), Guardians of the Galaxy (Marvel
+  Entertainment; by its short name, the record being "…: Awesome Mix Vol. 1"), and Interstellar, whose teaser
+  no main channel of Warner's had among the 50: "Warner Bros. India" had it, of 14 December 2013, a day before
+  "Warner Bros. Philippines" and four before the German channel's.
+- **The tenth was wrong, and the rules were tightened for it.** "Monster (Original Motion Picture Soundtrack)"
+  of 2023 names no studio: its label is Milan. The search held three films of that name, the record's own on no
+  studio's channel, and the rules as first written took "Monster | Official Trailer | Netflix" of 2024, from
+  "Netflix Malaysia". Since then a studio the record doesn't name is trusted only by its main channel, a title
+  must name the film and no other, and a trailer from after the record's years must say its year. The same ten
+  searches, read again, give the same nine, and no trailer for Monster. Tried on those answers with records made
+  up for it: the Dune of 1984 gets none (it got the 2021 film's), Dune: Part Two and Guardians of the Galaxy
+  Vol. 2 and Vol. 3 get their own, an expanded edition of 2020 gets Interstellar's teaser of 2013, and a Monster
+  that names Netflix gets Netflix's.
+- **A film made again**, asked of YouTube afterwards: "The Lion King (Original Motion Picture Soundtrack)" of
+  1994 gets no trailer, and the same title of 2019 gets Disney's "The Lion King Official Trailer" of 10 April
+  2019. The one search held the 2019 film's trailers, Mufasa's, a musical's, and a Disney+ upload of 2019
+  titled "Original Trailer" that names no year: nothing there could be told to be the 1994 film's. The 2019
+  film's first teaser, of November 2018, was there from regional channels only: a main channel's comes first.
+- **The look-ups**: all 34 videos looked up by the rules as they now are were public and embeddable, and none
+  was age-restricted. One had a `regionRestriction`: A24's trailer of After Yang is blocked in fourteen
+  countries, the United Kingdom, Germany and Italy among them. The site takes it all the same: it doesn't know
+  where a visitor is, and what YouTube's player shows where a video is blocked is YouTube's to say.
+- **The stills**: 32 of those 34 had a `maxres` still; the two others ("Warner Bros. Philippines", "Disney UK")
+  had none larger than 640×480. The stills of the 32 videos that the first rules looked up were measured: every
+  640×480 and 480×360 one has a black bar of an eighth of its height above the picture and one below, or more;
+  and five of the 31 `maxres` ones have bars too, of 12 to 13% each, those of Interstellar's and Guardians of
+  the Galaxy's trailers among them. `i.ytimg.com` answers `Access-Control-Allow-Origin: *`.
+- **The player**: `https://www.youtube-nocookie.com/embed/<id>?autoplay=1&playsinline=1&rel=0` played Dune's
+  trailer in the page, in Chrome, from `http://127.0.0.1`, within seconds, with no sign-in and no error.
+- **Not seen**: a refusal (403 `quotaExceeded`), which the site knows from the reference only; an age-restricted
+  video; a video blocked where the visitor is; the site on its host, where the search is answered for another
+  country.
+
+**Turning it on.** A key from a Google Cloud project with "YouTube Data API v3" enabled (Credentials, Create
+credentials, API key), restricted to that API, in `YOUTUBE_API_KEY` (`.env.example`), set before the build.
+Only the server reads it; it never reaches a browser and is never logged. Without it nothing is drawn, YouTube is
+asked nothing, and `GET /api/trailer` answers 404 `TRAILERS_OFF`.
+
+**What the rules say of it**, for the owner to weigh: the site shows no search results, only one video, as
+YouTube's, unaltered (YouTube's III.C.5). Spotify's Developer Policy, read on 27 December 2026, says "Do not
+create any product or service which is integrated with streams or any other content from another service"
+(III.5), and "Do not synchronize any sound recordings with any visual media, including any advertising, film"
+(III.6). The trailer plays with its own sound and Spotify's music paused, so no recording of Spotify's is set to
+its pictures; whether a film's trailer on its soundtrack's page is content integrated with Spotify's is
+Spotify's to say, and the site has not asked. A site shown to the public should have this settled, or no key.
+
 ## The cache
 
 Only what is the same for every visitor is cached (`lib/data/*`, profiles in `next.config.ts`): since 26
-December 2026 that is the stand-in's, which Spotify is asked nothing for, and since 27 December 2026 a song's
-words, which are LRCLIB's:
+December 2026 that is the stand-in's, which Spotify is asked nothing for, since 27 December 2026 a song's
+words, which are LRCLIB's, and since 28 December 2026 a film's trailer, which is YouTube's:
 
 | Profile | Refreshed | Kept at most | What |
 | --- | --- | --- | --- |
@@ -1334,6 +1489,8 @@ words, which are LRCLIB's:
 | `artists` | daily | a week | Each of the stand-in's artists (tag `artist:<id>`) |
 | `lyrics` | daily | a week | A track's words, found at LRCLIB (by its title, artist, album and length in seconds) |
 | `lyricsMissing` | every quarter of an hour | an hour | That LRCLIB has no words for a track |
+| `trailers` | weekly | two weeks | A film's trailer, found on YouTube (by the film's name, its studios and the record's year) |
+| `trailersMissing` | every three days | a week | That no studio's channel has a trailer for a film |
 
 A refresh runs behind the reader, who gets the copy the server has. A visitor's library, their listens and the
 artists of their records are read on every request and never stored on the server. There is no webhook:
@@ -1367,11 +1524,24 @@ to date there is; they name no number of days). A copy in the visitor's own tab,
 five minutes old, a day old at most and thrown away at logout, is the site's reading of that. It is the
 owner's to weigh.
 
-The cached functions are `use cache`: each instance of the server keeps its own copy, in memory. Next.js's guide
-to `use cache: remote` keeps a remote cache for rate-limited or costly sources, and advises against one where
-the work is already fast and local, as reading the stand-in is. A build reads the shop's shelf from the stand-in,
-then prerenders `/`, `/songs` and every release's page from it, in as many processes as Next.js chooses: reading
-it costs nothing, so a build no longer keeps to one.
+The cached functions are `use cache`, but for one: each instance of the server keeps its own copy, in memory.
+Next.js's guide to `use cache: remote` keeps a remote cache for rate-limited or costly sources, and advises
+against one where the work is already fast and local, as reading the stand-in is. A build reads the shop's shelf
+from the stand-in, then prerenders `/`, `/songs` and every release's page from it, in as many processes as
+Next.js chooses: reading it costs nothing, so a build no longer keeps to one.
+
+**A film's trailer is the one** (`use cache: remote`, `lib/data/trailers.ts`, since 28 December 2026): YouTube
+gives a key a hundred searches a day, which is the rate-limited source that guide means. Vercel's pages (read
+that day: "Runtime Cache", updated 15 December 2026) say that `use cache` "is in-memory by default" and
+"disappears when the instance that served the request is shut down", so each new instance would search again for
+a film already found; and that `use cache: remote` keeps its output in the host's runtime cache, one for each
+region the functions run in, on every plan (on Hobby within a million reads and 200,000 writes a month, after
+which it is paused, not charged). That cache is not durable: an entry can be dropped to make room, and the film
+is then searched for again. A server with no such cache (`next start`, `next dev`) keeps a `remote` entry in its
+own memory, as it keeps the others (Next.js's `cacheHandlers` reference). Seen under `next start`: twelve
+records asked for twice sent the server's 22 questions the first time (a search each, and a look-up where there
+was a candidate) and none the second, each answer then coming in about a hundredth of a second. Not seen on a
+host: its shared cache.
 
 Until 26 December 2026, while the shelf could be read from Spotify, these functions were `use cache: remote`
 (one copy for all of a host's instances), Spotify's answers were also kept on disk (`.next/cache/spotify`, which
