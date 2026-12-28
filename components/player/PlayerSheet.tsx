@@ -552,7 +552,9 @@ export function PlayerSheet() {
             <Notice p={p} signIn={shop.signIn} path={shop.path} />
 
             <div className="sheet_track" data-ui>
-              <h2 className="sheet_title heading-m">{shown.title}</h2>
+              <h2 className="sheet_title heading-m">
+                <span>{shown.title}</span>
+              </h2>
               <p className="sheet_artist">{shown.artists}</p>
             </div>
 

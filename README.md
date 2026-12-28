@@ -608,8 +608,10 @@ head fills as the track goes. That small player is a likeness drawn in CSS, to t
 3D one comes up out of exactly its place when a disc is changed, and the likeness is out of sight for as long.
 
 **The sheet** (`components/player/PlayerSheet.tsx`) is the player in full: five black strips rise over the
-page, and the CD player stands on them in 3D. Under it are the track, the timeline (to drag, or to step with
-the arrow keys), and what a player has on its face: shuffle, back, play, next, repeat. At the sheet's foot:
+page, and the CD player stands on them in 3D. Under it are the track (a title takes two lines at most, and the
+room for two is kept for a short one too, so that the player, or a song's words, keeps its height from one song
+to the next), the timeline (to drag, or to step with the arrow keys), and what a player has on its face:
+shuffle, back, play, next, repeat. At the sheet's foot:
 the queue, the sound (mute, and on a wide screen how loud; a phone has buttons of its own for that), the device
 it plays on, a song's words, the release's page, and **Eject**, which takes the disc out and puts the player
 away. The queue is the sheet's
@@ -2028,8 +2030,9 @@ the app from it); a track's end, or the next track's start, with the player's to
 host with several copies of the server; a browser other than Chrome.
 
 **Whose the words are, at their foot** (28 December 2026). On the production build, with Spotify, its player and
-LRCLIB stood in for (the words invented for the test), the walk through a song's words was run at 390×844 with
-touch, the same with reduced motion, and at 1440×900: 73, 73 and 72 checks, all passed.
+LRCLIB stood in for (the words invented for the test), the walk through a song's words and the sheet around them
+was run at 390×844 with touch and at 1440×900, with the light behind the player, a pressed row of the queue and
+the demo shelf as well: 112 and 109 checks, all passed; with reduced motion, the words and the demo shelf: 81.
 
 - **Where it stands.** "Words from LRCLIB, not from Spotify" is outside the box the words scroll in, its foot at
   the foot of their place, and the fade at the words' foot doesn't fall on it. On a phone it starts where the
@@ -2038,13 +2041,13 @@ touch, the same with reduced motion, and at 1440×900: 73, 73 and 72 checks, all
   at the last line (lit at its place, about 300 px above the credit on a phone), and with the words put at the
   very end of what scrolls.
 - **From one song to the next** (words nobody timed, an instrumental, none found, a failure and its retry,
-  another issue's words, a wait LRCLIB asked for) it was said where it was wherever there were words, and
-  where there were none it was unseen and its link out of reach, its room kept: the box the words scroll in
-  kept its height either way.
-- **What still moves it is a title of two lines.** The sheet gives a long title a second line and takes it from
-  the stage, so for such a song the whole place of the words, the credit with it, stands one title line higher
-  (24.4 px on a phone, 39.4 px on a desktop), as the CD player does. The walk measured that the stage gave up
-  just what the title took, and nothing else.
+  another issue's words, a wait LRCLIB asked for) it was said where it was, to a tenth of a pixel, wherever
+  there were words, and where there were none it was unseen and its link out of reach, its room kept: the box
+  the words scroll in kept its height either way.
+- **Nor does a long title move it.** The sheet keeps the room of two lines for every title, and a short one
+  stands on the second, by the artist. Two of the walk's titles took two lines; each filled that room, and the
+  stage over it (the CD player, or the words and their credit) kept its height. The room costs the stage a line
+  for a short title: 24.4 px on a phone, 39.4 px on a desktop.
 - What the walk asked of the words before still held: the line being sung kept at 38% of their box, held for
   four seconds by a hand, a press going to its line, nothing of the sheet moving for them.
 

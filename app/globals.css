@@ -3949,8 +3949,16 @@ button.lyrics_line[aria-disabled="true"] {
   gap: 0.45rem;
   padding-bottom: 0.9rem;
 }
-/* A long title takes two lines, and no more: the player keeps its room. */
+/* A long title takes two lines, and no more; the room for two is kept for a short one too, which stands on the
+   second, by the artist. So the stage over it (the player, or a song's words) keeps its height from song to song. */
 .sheet_title {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 1.88em;
+  height: 2lh;
+}
+.sheet_title > span {
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
