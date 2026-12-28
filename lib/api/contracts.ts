@@ -6,6 +6,8 @@
  * lib/spotify/map.ts turns these into the shop's own shapes (lib/music/types.ts) and drops what is malformed.
  */
 
+import type { TrackRow } from "@/lib/music/types";
+
 export interface SpotifyImage {
   url?: string;
   width?: number | null;
@@ -222,6 +224,15 @@ export interface SessionToken {
   expiresAt: number;
   /** How long it works from when this was answered, in ms: what a browser goes by, whose clock may be another. */
   lastsMs: number;
+}
+
+/**
+ * GET /api/me/albums/{id}/tracks: a page of an album's tracks, and where the next page starts (counted in Spotify's
+ * tracks, which may be more than the ones listed here: a local file is left out); null when there are no more.
+ */
+export interface TracksPage {
+  tracks: TrackRow[];
+  next: number | null;
 }
 
 /** PUT /api/player/play: what to play on which of the visitor's devices. */

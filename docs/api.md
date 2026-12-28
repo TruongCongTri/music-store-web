@@ -121,11 +121,25 @@ Read again on 24 December 2026, for `GET /albums/{id}`:
   (`total_tracks`). The reference doesn't say how long that page is; a page of `GET /albums/{id}/tracks` is 50
   at most (20 unless asked), and takes `market`, `limit` and `offset`. For the shop's shelf the site asks for
   the rest that way, from where the first page stopped, up to 500 tracks of one album. An album from a
-  visitor's library is shown with the page it came with: its list says "The first 50 of 93 tracks", and shows
-  no runtime, which could only be added up from all of them.
+  visitor's library comes with the page `GET /me/albums` gives it (fifty tracks); until 28 December 2026 its
+  list stopped there ("The first 50 of 93 tracks"), and since then the rest are read as they are wanted ("A
+  long album of the visitor's", under the site's routes). It shows no runtime, which could only be added up
+  from all of them.
 - **`label` is marked deprecated** on the album object (so are `external_ids` and `available_markets`), and is
   still answered. A release's page names the label when there is one and leaves the credit out when there
   isn't.
+
+Read again on 28 December 2026, for a long album of the visitor's (the reference's pages "Get Album Tracks" and
+"Get Album"; neither carries a notice, and the changelog was not opened):
+
+- **`GET /albums/{id}/tracks`** takes `market`, `limit` (20 unless asked; 1 to 50) and `offset` (0 unless asked),
+  and answers a paging object (`href`, `items`, `limit`, `next`, `offset`, `previous`, `total`). With a visitor's
+  token, "the country associated with the user account will take priority" over a `market`; the site names
+  none, as for the library, so `is_playable` is not said and a track is taken to play. An item carries
+  `disc_number`, `track_number`, `duration_ms`, `explicit`, `artists`, `is_local`, and `is_playable` and
+  `restrictions` where a market is named; its `available_markets` is marked deprecated.
+- **The album object** still marks `label` and `external_ids` deprecated (both still answered), and
+  `available_markets`; `copyrights`, `release_date` and `release_date_precision` are not.
 
 Read on 24 December 2026 (the reference's pages for an album, an album's tracks, a track and an artist, and
 the changelog), for what a release's page can say:
@@ -590,6 +604,7 @@ Base URL `https://api.spotify.com/v1`.
 | `GET /artists/{id}` | visitor | none | The singer's or band's name and picture on the page of a release from the visitor's library; and, among that page's pictures, each artist the release credits (four at most) | only in the visitor's browser, 1 h |
 | `GET /me` | visitor | `user-read-private` | The visitor's name, in the header's account (the picture is read, not shown). A 403 here logs them out (`SPOTIFY_ACCOUNT_REFUSED`) | only in the visitor's tab, a day at most ("The cache") |
 | `GET /me/albums` | visitor | `user-library-read` | The albums' shelf, with `added_at` for "Recent" | as `GET /me` |
+| `GET /albums/{id}/tracks?limit=50&offset=…` | visitor | none | A long album's tracks past the fifty `GET /me/albums` gave it: a page as its list is scrolled near them, or all of them before it is played or queued whole | only in the visitor's tab, for the page's life |
 | `GET /me/tracks` | visitor | `user-library-read` | The songs' shelf, with `added_at` | as `GET /me` |
 | `GET /me/player/recently-played?limit=50` | visitor | `user-read-recently-played` | "Recently played" (each song once, its latest play; 24 kept) | as `GET /me` |
 | `GET /me/player` | visitor | `user-read-playback-state` | "Continue listening": the song and how far in. 204 when nothing is playing | as `GET /me` |
@@ -684,6 +699,7 @@ What the browser calls (`SITE_API` in `lib/api/endpoints.ts`, used through `lib/
 | `POST /api/auth/logout` | 204 | 403 `CROSS_SITE` | `no-store` |
 | `GET /api/auth/token` | `SessionToken`: `{ accessToken, expiresAt, lastsMs }`, renewed first when it has under six minutes left; `null` when nobody is signed in, with a 200. `?fresh=1` renews it whatever it has left | 403 `CROSS_SITE`, 502 `SPOTIFY_UNAVAILABLE` (the token has run out and can't be renewed just now; with `Retry-After` when Spotify gave one) | `no-store` |
 | `GET /api/me/library` | `Library`: `{ connected, profile, albums, songs, recent, resume, leftOut? }`. Signed out: `connected: false` and empty lists, with a 200 (the cookies are left as they are) | 403 `SPOTIFY_ACCOUNT_REFUSED` (Spotify refused the account; its cookies are cleared), 403 `OWNER_PREMIUM_REQUIRED` (Spotify refuses the app itself until it sees its owner's Premium; the visitor stays signed in), 429 `RATE_LIMITED` (Spotify asks to be left alone, `Retry-After` saying for how long) and 502 `SPOTIFY_UNAVAILABLE` (it doesn't answer): the visitor stays signed in through both | `private, no-store` |
+| `GET /api/me/albums/{id}/tracks?offset=` | `TracksPage`: `{ tracks, next }`, fifty of an album's tracks at most from `offset` (0 to 499), and where the next page starts (`null`: there are no more) | 400 `BAD_ALBUM_ID` / `BAD_OFFSET`, 401 `SIGNED_OUT`, 404 `ALBUM_NOT_FOUND`, 429 `RATE_LIMITED` (with `Retry-After`), 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
 | `GET /api/albums/{id}` | `Release`: an album of the shop's shelf, with its tracks and its copyright lines | 400 `BAD_ALBUM_ID`, 404 `ALBUM_NOT_FOUND`, 502 `SHELF_UNAVAILABLE` | public 1 h (shared caches 1 day) |
 | `GET /api/artists/{id}` | `Artist`: `{ id, name, image, externalUrl }` | 400 `BAD_ARTIST_ID`, 401 `SIGNED_OUT` (an artist not of the stand-in's, asked without a visitor), 404 `ARTIST_NOT_FOUND`, 502 `SPOTIFY_UNAVAILABLE` | public 1 h (shared caches 1 day) for the stand-in's; `private` 1 h with the visitor's |
 | `GET /api/lyrics?title=&artist=&album=&durationMs=` | `Lyrics`: `{ kind: "synced", lines: [{ atMs, text }] }`, `{ kind: "plain", lines: [text] }` or `{ kind: "instrumental" }` ("A song's words") | 400 `BAD_LYRICS_REQUEST`, 401 `SIGNED_OUT`, 404 `LYRICS_NOT_FOUND` (LRCLIB has none) / `LYRICS_OFF` (`LYRICS=off`), 502 `LYRICS_UNAVAILABLE` / `SPOTIFY_UNAVAILABLE` (the visitor's token has run out and can't be renewed just now) | `private` 1 h |
@@ -712,9 +728,24 @@ the albums' tracks and copyright lines (`shelfForPage` in `lib/data/catalog.ts`)
 3,000 tracks. The browser asks for an album's when its page is opened or it is played (`fetchAlbum` in
 `lib/api/browser.ts`, once an album for a visit); the answer is all of the album's tracks, however many
 (*Ryuichi Sakamoto Collection* has 125). The route reads the same cached shelf the pages are made from, calls Spotify for
-nothing of its own, and knows only the shop's albums: one from a visitor's library comes with its tracks in
-`GET /api/me/library`, as before. The id is checked against a pattern (letters, digits, `_` and `-`, at most
-64) before it is looked up; an album's name, where it fits that pattern, finds it too.
+nothing of its own, and knows only the shop's albums: one from a visitor's library comes with its first fifty
+tracks in `GET /api/me/library`, and the rest from the route below. The id is checked against a pattern
+(letters, digits, `_` and `-`, at most 64) before it is looked up; an album's name, where it fits that pattern,
+finds it too.
+
+**A long album of the visitor's** (since 28 December 2026). `GET /me/albums` gives each saved album with its first
+fifty tracks and `total_tracks`. `GET /api/me/albums/{id}/tracks` reads the rest with the visitor's token, never
+cached on the server, fifty to a request (`readAlbumTracks` in `lib/data/library.ts`; the id must be letters and
+digits, at most 64, and `offset` a whole number under 500), and only when they are wanted: when the album's list
+is scrolled to within two screens of the first track still to read, or, all of them, before the album is played
+or queued whole (`lib/api/albumTracks.ts`, which keeps what was read for the page's life, the same for the list
+and the player). Reading every long album of a library when it loads would spend a request on each, opened or
+not, against the limits that a day of reads has met before ("The day's reads of the library then met a quota");
+this way a request is spent on each fifty tracks a visitor scrolls to or plays. Up to 500 tracks are listed, as for
+the shop's shelf. A track that can't be listed (`is_local`) is left out, and the next page then starts where
+Spotify's count says, so nothing is skipped; a track listed twice is listed once. A page that can't be read is
+asked for again only when the visitor presses the row that says so; a press of play then plays the tracks there
+are, and the player says how many of the album's those are.
 
 `GET /api/artists/{id}` answers the stand-in's artists (`demo-…`) for anyone, from the server's cache. Any
 other id, an artist of a visitor's own library, is read with that visitor's token, never cached on the server,

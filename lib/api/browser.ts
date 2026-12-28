@@ -13,6 +13,7 @@ import type {
   SeekRequest,
   SessionToken,
   ShuffleRequest,
+  TracksPage,
   TransferRequest,
   VolumeRequest,
 } from "./contracts";
@@ -338,6 +339,19 @@ export function fetchAlbum(id: string): Promise<Release | null> {
     albums.set(id, pending);
   }
   return pending;
+}
+
+/**
+ * A page of a visitor's album's tracks, from `offset`: the ones a long album of their library didn't come with. Not
+ * kept here: lib/api/albumTracks.ts keeps what was read, for the album's list and for the player alike.
+ */
+export async function fetchTracksPage(id: string, offset: number): Promise<TracksPage> {
+  const body = await sessionRequest<ApiItem<TracksPage>>("GET", SITE_API.albumTracks(id, offset));
+  const page = body?.data;
+  if (!page || !Array.isArray(page.tracks) || !(page.next === null || (typeof page.next === "number" && page.next > offset))) {
+    throw new ApiError(`GET ${SITE_API.albumTracks(id, offset).split("?")[0]}`, { status: 502, title: "Malformed response" });
+  }
+  return page;
 }
 
 const lyrics = new Map<string, Promise<Lyrics | null>>();

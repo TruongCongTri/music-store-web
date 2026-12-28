@@ -145,6 +145,12 @@ export const SITE_API = {
    */
   library: "/api/me/library",
   /**
+   * GET → `ApiItem<TracksPage>`: a page (fifty at most) of an album's tracks from `offset`, for a signed-in visitor:
+   * the ones a long album of their library didn't come with. Never cached. 401 `SIGNED_OUT`, 404
+   * `ALBUM_NOT_FOUND`, 429 `RATE_LIMITED` with `Retry-After`, 502 `SPOTIFY_UNAVAILABLE`.
+   */
+  albumTracks: (id: string, offset: number) => `/api/me/albums/${seg(id)}/tracks?offset=${offset}`,
+  /**
    * GET → `ApiItem<Artist>`: a singer's or band's name and picture. The shop's shelf's own artists for anyone;
    * any other for a signed-in visitor only (401 `SIGNED_OUT` otherwise).
    */

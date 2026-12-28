@@ -3300,6 +3300,16 @@ span[data-button] {
   background: currentColor;
   opacity: 0.12;
 }
+/* The row where the rest of a long album couldn't be read: a press asks again. It holds one line, as the row
+   waiting there did, so nothing under it moves. */
+.track[data-again] > span {
+  min-width: 0;
+}
+.track[data-again] .track_title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .release-tracks_failed {
   display: grid;
   justify-items: center;

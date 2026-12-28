@@ -1,14 +1,16 @@
 import "server-only";
-import type { SpotifyPlayback, SpotifyPlayHistory, SpotifySavedAlbum, SpotifySavedTrack, SpotifyUser } from "@/lib/api/contracts";
+import type { SpotifyPaging, SpotifyPlayback, SpotifyPlayHistory, SpotifySavedAlbum, SpotifySavedTrack, SpotifyTrack, SpotifyUser, TracksPage } from "@/lib/api/contracts";
 import { API } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
-import { apiAll, apiGet, LIMIT_MAX } from "@/lib/api/http";
+import { apiAll, apiGet, apiGetOrNull, LIMIT_MAX } from "@/lib/api/http";
 import type { Library, LibraryPart, Listen, Release } from "@/lib/music/types";
-import { albumFrom, songFrom } from "@/lib/spotify/map";
+import { albumFrom, songFrom, trackRowsFrom } from "@/lib/spotify/map";
 
 /*
  * A signed-in visitor's own library, read with their token on every request and never cached: their saved
- * albums and songs (the two shelves), what they played last, and where they left off.
+ * albums and songs (the two shelves), what they played last, and where they left off. A saved album comes with the
+ * first fifty of its tracks; the rest of a longer one are read a page at a time when they are wanted
+ * (`readAlbumTracks`).
  */
 
 /** What a signed-out visitor gets. */
@@ -69,4 +71,16 @@ export async function readLibrary(token: string): Promise<Library> {
       : null,
     ...(leftOut.length ? { leftOut } : {}),
   };
+}
+
+/**
+ * A page of an album's tracks (fifty at most) from `offset`: those a long album of the visitor's library didn't
+ * come with. Null when Spotify has no such album. Read with their token, never cached.
+ */
+export async function readAlbumTracks(id: string, offset: number, token: string): Promise<TracksPage | null> {
+  const page = await apiGetOrNull<SpotifyPaging<SpotifyTrack>>(API.albums.tracks(id), { token }, { limit: LIMIT_MAX, offset });
+  if (!page) return null;
+  const items = Array.isArray(page.items) ? page.items : [];
+  // The next page starts after every track Spotify sent, listed or not; with none sent, there is no next page.
+  return { tracks: trackRowsFrom(items, offset), next: items.length && page.next ? offset + items.length : null };
 }

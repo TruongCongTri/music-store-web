@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useShop } from "@/components/home/store";
 import { useQueueChoice } from "@/components/player/QueueChoice";
 import { PageLink } from "@/components/transitions/PageLink";
 import { Button } from "@/components/ui/Button";
 import { AddIcon } from "@/components/ui/icons";
+import { laterOf, NOTHING_LATER, onLater, readLater, readLaterAgain } from "@/lib/api/albumTracks";
 import { fetchAlbum } from "@/lib/api/browser";
 import { artistNames, clock, copyrightLine, lengthOf, pad2, runtime } from "@/lib/format";
 import { gsap, reducedMotion, ScrollTrigger, useGSAP } from "@/lib/gsap";
 import { EASE } from "@/lib/motion";
-import { TRACKS_AT_MOST, tracksPending } from "@/lib/music/tracks";
+import { TRACKS_AT_MOST, tracksPartial, tracksPending } from "@/lib/music/tracks";
 import type { Release, TrackRow } from "@/lib/music/types";
 import { player, usePlayer } from "@/lib/player/store";
 import { copyIn } from "@/lib/reveal";
@@ -31,6 +32,11 @@ import { Credit, DetailRow } from "./parts";
  * An album off the shop's own shelf arrives without its tracks and its copyright lines (lib/data/catalog.ts):
  * they are asked for here, and until they come each track holds its place with an empty row, and each disc's
  * name its room, so the list is as long before as after (a title that runs to a second line aside).
+ *
+ * A long album of the visitor's own arrives with its first fifty tracks, as Spotify sends it: the others hold their
+ * places the same way, and are read a page at a time as the list is scrolled near them (lib/api/albumTracks.ts),
+ * which spares Spotify a page for each long album that is never opened that far. Played or queued whole, the
+ * album is read to its end first (lib/player/store.ts).
  */
 export function Tracklist({ release }: { release: Release }) {
   const shop = useShop();
@@ -59,29 +65,68 @@ export function Tracklist({ release }: { release: Release }) {
     };
   }, [pending, release.id, attempt]);
 
-  const tracks = pending ? (read?.tracks ?? null) : release.tracks;
-  const copyrights = pending ? (read?.copyrights ?? []) : release.copyrights;
+  // A long album of the visitor's: what has been read of the tracks it didn't come with.
+  const more = tracksPartial(release);
+  const later = useSyncExternalStore(
+    onLater,
+    () => (more ? laterOf(release) : NOTHING_LATER),
+    () => NOTHING_LATER,
+  );
   // What the player is handed: the album with the tracks that were read for it.
-  const playable = useMemo(() => (pending && read ? { ...release, tracks: read.tracks } : release), [pending, read, release]);
-  const rows: (TrackRow | null)[] = tracks ?? Array.from({ length: Math.min(release.trackCount, TRACKS_AT_MOST) }, () => null);
+  const playable = useMemo(() => {
+    if (pending) return read ? { ...release, tracks: read.tracks } : release;
+    return later.tracks.length ? { ...release, tracks: [...release.tracks, ...later.tracks] } : release;
+  }, [pending, read, release, later]);
+  const tracks = pending ? (read?.tracks ?? null) : playable.tracks;
+  const copyrights = pending ? (read?.copyrights ?? []) : release.copyrights;
+  // The rows of the tracks still to read: each holds its place until its page comes.
+  const most = Math.min(release.trackCount, TRACKS_AT_MOST);
+  const unread = more && !later.done ? Math.max(0, most - playable.tracks.length) : 0;
+  const rows: (TrackRow | null)[] = tracks
+    ? unread
+      ? [...tracks, ...Array.from({ length: unread }, () => null)]
+      : tracks
+    : Array.from({ length: most }, () => null);
+  // The first of them: when the list is scrolled near it, the next page is read.
+  const first = unread ? playable.tracks.length : -1;
   const here = p.release?.id === release.id;
   const going = p.status === "playing" || p.status === "loading";
   const by = artistNames(release.artists);
   const album = release.album ? shop.find("album", release.album.id) : null;
-  const partial = release.kind === "album" && tracks !== null && release.trackCount > tracks.length;
+  // The list stops short of the record for good: past the most it ever holds, or with a track that can't be listed.
+  const partial = release.kind === "album" && tracks !== null && !unread && release.trackCount > tracks.length;
   // A song that came with its single's other sides is listed as the single.
   const sides = release.kind === "song" && rows.length > 1;
   // A disc is named over its first track once the list runs over more than one. While the list is being read
-  // only their number is known: the first is named, and the others' room is kept at the list's end.
+  // only their number is known: the first is named, and the others' room is kept at the list's end. A long album
+  // of the visitor's names its discs from the start, one or several: how many it has is known only at its end,
+  // and a name put over its first track then would move the whole list.
   const discs = tracks ? new Set(tracks.map((t) => t.disc)).size : release.discs;
+  const named = discs > 1 || more;
   const opens = (i: number): number | null => {
-    if (discs < 2) return null;
+    if (!named) return null;
     if (!tracks) return i === 0 ? 1 : null;
+    if (i >= tracks.length) return null;
     return i === 0 || tracks[i].disc !== tracks[i - 1].disc ? tracks[i].disc : null;
   };
   // The small print at the list's foot. An album's waits for its tracks, which its copyright lines come with:
   // it is written once, whole.
   const print = (tracks !== null || failed) && (partial || release.album !== null || copyrights.length > 0 || release.barcode !== null || release.isrc !== null);
+
+  // The next page is read once the first row still to read is two screens off, or nearer: by the time it is
+  // reached, its track is there. A page that couldn't be read is asked for again only by a press (`readLaterAgain`).
+  const unreadRef = useRef<HTMLLIElement>(null);
+  const readOn = useEffectEvent(() => void readLater(release));
+  const waiting = first >= 0 && !later.failed;
+  useEffect(() => {
+    const row = unreadRef.current;
+    if (!waiting || !row) return;
+    const near = new IntersectionObserver((seen) => {
+      if (seen.some((entry) => entry.isIntersecting)) readOn();
+    }, { rootMargin: "0px 0px 200% 0px" });
+    near.observe(row);
+    return () => near.disconnect();
+  }, [waiting, first]);
 
   useGSAP(
     () => {
@@ -163,7 +208,7 @@ export function Tracklist({ release }: { release: Release }) {
         )}
       </div>
 
-      <ol aria-busy={tracks === null && !failed ? true : undefined}>
+      <ol aria-busy={(tracks === null && !failed) || (unread > 0 && later.reading) ? true : undefined}>
         {rows.map((track, i) => {
           const current = track !== null && here && p.index === i;
           const names = track ? artistNames(track.artists) : "";
@@ -171,9 +216,26 @@ export function Tracklist({ release }: { release: Release }) {
           const said = track ? `${track.title}${track.explicit ? ", explicit" : ""}` : "";
           // What Spotify won't play is still listed; the one that is playing can always be paused.
           const held = track !== null && !track.playable && !current;
+          if (i === first && later.failed) {
+            return (
+              // The page from here couldn't be read: the row asks again, and is no taller than the track it waits for.
+              <li key={i} data-row>
+                <div className="track-row">
+                  <button type="button" className="track" data-again="" onClick={() => void readLaterAgain(release)} aria-label="Read the rest of the tracks again">
+                    <span className="divider" data-row-rule />
+                    <span className="track_no eyebrow tabular">{"\u00a0"}</span>
+                    <span>
+                      <span className="track_title">Couldn&rsquo;t be read. Try again</span>
+                    </span>
+                    <span className="track_time tabular">{"\u00a0"}</span>
+                  </button>
+                </div>
+              </li>
+            );
+          }
           return (
             // A row is a place in the list, the same one before its track is read and after.
-            <li key={i} data-row>
+            <li key={i} data-row ref={i === first ? unreadRef : undefined}>
               {disc ? <h3 className="track-disc eyebrow">Disc {disc}</h3> : null}
               {/* A row, and beside it the way to queue its track (a button can't hold another). */}
               <div className="track-row">
@@ -195,8 +257,11 @@ export function Tracklist({ release }: { release: Release }) {
                         <i />
                         <i />
                       </span>
-                    ) : (
+                    ) : track || first < 0 ? (
                       pad2(track?.number ?? i + 1)
+                    ) : (
+                      // A long album's later track: its number on its disc is not known before it is read.
+                      "\u00a0"
                     )}
                   </span>
                   <span>
@@ -233,6 +298,12 @@ export function Tracklist({ release }: { release: Release }) {
       </ol>
       {/* Where in the queue a row's track goes: one choice for all the rows. */}
       {choice.menu}
+      {/* Said aloud when the rest of a long album couldn't be read. */}
+      {more ? (
+        <p className="sr-only" role="status">
+          {later.failed ? "The rest of the tracks couldn\u2019t be read just now." : ""}
+        </p>
+      ) : null}
 
       {failed ? (
         <div className="release-tracks_failed" role="status">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { laterOf, laterToRead, readWhole, withLater } from "@/lib/api/albumTracks";
 import { fetchAlbum } from "@/lib/api/browser";
 import { artistNames, availability } from "@/lib/format";
 import { reducedMotion } from "@/lib/gsap";
@@ -461,12 +462,20 @@ class PlayerController {
   play = (release: Release, index = 0, positionMs = 0): void => {
     if (release.restricted) return this.withheld(release, index);
     if (tracksPending(release)) return this.playFromShelf(release, index, positionMs);
+    // A long album of the visitor's: with the tracks read for it since it came, and those still to read are read first.
+    const known = withLater(release);
+    if (laterToRead(known)) return this.playFromShelf(known, index, positionMs);
+    this.playRead(known, index, positionMs);
+  };
+
+  /** `play`, for a release with all the tracks it is to have. */
+  private playRead(release: Release, index: number, positionMs: number): void {
     const track = release.tracks[index];
     if (!track) return;
     if (!track.playable) {
       // Not this one: the first after it that plays, and with none the sheet says so.
       const next = release.tracks.findIndex((t, i) => i > index && t.playable);
-      return next < 0 ? this.withheld(release, index) : this.play(release, next);
+      return next < 0 ? this.withheld(release, index) : this.playRead(release, next, 0);
     }
     const id = engineOf(track.uri);
     // Not logged in: nothing is queued, and the sheet says what to do.
@@ -475,7 +484,7 @@ class PlayerController {
     const { first, queued } = this.sequence.play(release, index);
     if (id === "spotify") for (const slot of [first, ...queued]) this.know(uriOf(slot), slot);
     this.start(first, positionMs);
-  };
+  }
 
   /** Whose tracks the order holds (the two engines' can't follow one another); null when it holds nothing. */
   private holds(): EngineId | null {
@@ -594,24 +603,27 @@ class PlayerController {
   }
 
   /**
-   * An album as the shelf lists it comes without its tracks: they are read first, then it plays. What was
-   * playing stops at once, and the engine is unlocked now, while this is still the tap that asked. `queued`: it was
-   * a press to queue, with nothing on, that asked (for all of it, or for one of its tracks): read, it starts the
-   * queue (`begin`).
+   * An album as the shelf lists it comes without its tracks, and a long one of the visitor's with its first fifty
+   * (lib/api/albumTracks.ts): they are read first, then it plays. What was playing stops at once, and the engine is
+   * unlocked now, while this is still the tap that asked. `queued`: it was a press to queue, with nothing on, that
+   * asked (for all of it, or for one of its tracks): read, it starts the queue (`begin`).
    */
   private playFromShelf(release: Release, index: number, positionMs: number, queued?: { index?: number }) {
     const id = engineOf(release.uri);
-    const shown = {
-      release,
-      index,
-      title: release.title,
-      artists: artistNames(release.artists),
-      cover: release.cover,
-      durationMs: 0,
-      elsewhere: false,
-      item: "track" as const,
-      leaving: null,
-    };
+    // The track, where it is there already.
+    const shown = release.tracks[index]
+      ? shownOf(release, index)
+      : {
+          release,
+          index,
+          title: release.title,
+          artists: artistNames(release.artists),
+          cover: release.cover,
+          durationMs: 0,
+          elsewhere: false,
+          item: "track" as const,
+          leaving: null,
+        };
     this.asking = queued ?? null;
     if (id === "spotify" && !this.connected) return this.unsigned(shown);
     this.stay();
@@ -626,20 +638,33 @@ class PlayerController {
     this.engine(id).unlock();
     const run = ++this.run;
     this.set({ ...shown, asked: true, status: "loading", engine: id, error: null });
-    fetchAlbum(release.id)
-      .then((album) => {
+    const reading: Promise<Release> = tracksPending(release)
+      ? fetchAlbum(release.id).then((album) => {
+          if (!album?.tracks.length) throw new Error(`the shelf has no tracks for the album ${release.id}`);
+          return { ...release, tracks: album.tracks };
+        })
+      : // Never fails: a page that can't be read leaves the album with the tracks there are.
+        readWhole(release);
+    reading
+      .then((read) => {
         if (run !== this.run) return;
-        if (!album?.tracks.length) throw new Error(`the shelf has no tracks for the album ${release.id}`);
-        const read = { ...release, tracks: album.tracks };
         // Nothing is on (the engine was let go above): the press starts the queue with it.
-        if (queued) return this.enqueue(read, queued);
-        // A place kept from another day may be past the tracks the album comes with: then from its start.
-        const kept = index < album.tracks.length;
-        this.play(read, kept ? index : 0, kept ? positionMs : 0);
+        if (queued) this.enqueue(read, { ...queued, whole: true });
+        else {
+          // A place kept from another day may be past the tracks the album comes with: then from its start.
+          const kept = index < read.tracks.length;
+          this.playRead(read, kept ? index : 0, kept ? positionMs : 0);
+        }
+        this.readShort(read);
       })
       .catch((e: unknown) => {
         if (run === this.run) this.fail(e);
       });
+  }
+
+  /** A long album played or queued with only some of its tracks: the others could not be read (lib/api/albumTracks.ts). */
+  private readShort(album: Release) {
+    if (laterOf(album).failed) this.say(`Only ${album.tracks.length} of the album's ${album.trackCount} tracks could be read just now.`, true);
   }
 
   /** Plays, or pauses, what is loaded. */
@@ -1123,7 +1148,7 @@ class PlayerController {
    * (`next`) before the rest of it, to play as soon as the track that is on is over. With nothing on, the queue is
    * started with them (`begin`): the first comes on, and the others are queued behind it.
    */
-  enqueue = (release: Release, { index, next = false }: { index?: number; next?: boolean } = {}): void => {
+  enqueue = (release: Release, { index, next = false, whole = false }: { index?: number; next?: boolean; whole?: boolean } = {}): void => {
     if (release.restricted) return this.say(`${availability(release.restricted)}.`);
     // Something is on: loaded, and an engine holding it.
     const active = this.state.release ? this.active : null;
@@ -1135,6 +1160,21 @@ class PlayerController {
         .then((album) => {
           if (!album?.tracks.length) throw new Error(`the shelf has no tracks for the album ${release.id}`);
           if (this.state.release) this.enqueue({ ...release, tracks: album.tracks }, { index, next });
+        })
+        .catch((e: unknown) => this.regret(e));
+      return;
+    }
+    if (index === undefined && !whole) {
+      // All of a long album of the visitor's: with the tracks read for it since it came, and those still to read
+      // are read first (`whole`: they have been). With nothing on, it is shown meanwhile, as above.
+      const known = withLater(release);
+      if (!laterToRead(known)) return this.enqueue(known, { next, whole: true });
+      if (!active) return this.playFromShelf(known, 0, 0, { index });
+      readWhole(known)
+        .then((read) => {
+          if (!this.state.release) return;
+          this.enqueue(read, { next, whole: true });
+          this.readShort(read);
         })
         .catch((e: unknown) => this.regret(e));
       return;

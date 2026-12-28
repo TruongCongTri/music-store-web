@@ -87,6 +87,11 @@ function trackRowFrom(t: SpotifyTrack | undefined, fallbackNumber: number): Trac
   };
 }
 
+/** A page of an album's tracks (GET /albums/{id}/tracks) that starts `offset` tracks in: each one that can be listed. */
+export function trackRowsFrom(items: SpotifyTrack[] | undefined, offset: number): TrackRow[] {
+  return (Array.isArray(items) ? items : []).map((t, i) => trackRowFrom(t, offset + i + 1)).filter((t): t is TrackRow => t !== null);
+}
+
 /** An album with its tracks; null for anything that isn't one. */
 export function albumFrom(a: SpotifyAlbum | undefined, addedAt: string | null = null): Release | null {
   if (!a || !str(a.id) || !str(a.name)) return null;

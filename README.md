@@ -133,7 +133,8 @@ What to know before trying it:
   ever handed a short-lived access token, because Spotify's player asks for one there. `docs/api.md` has every
   call.
 - **A release from Spotify has a page of what Spotify's API says of it**: beside the cover, title, artists,
-  date, type and label, an album's tracks (the first fifty of a longer one), each track's advisory mark and
+  date, type and label, an album's tracks (a long one's past the first fifty read as its list is scrolled near
+  them), each track's advisory mark and
   whether Spotify says it plays, the record's copyright lines (© and ℗) and its barcode, and for a song its
   place on its album and its recording code (ISRC). See "A release's page". What Spotify's own pages show and
   its API doesn't give is not there: how often something was played, an artist's followers, monthly listeners
@@ -462,13 +463,24 @@ Four parts, set and sized after the reference's page for a film (both pages were
   play is dimmed, says "Not available" and can't be pressed. A song that came with its single's
   other sides lists them ("The single"), and they play on after it. At the list's foot, the **small print**:
   the album a song comes from, the record's copyright lines (© and ℗), its barcode, a song's recording code
-  (ISRC), and, for an album that came without all its tracks (a long one from a visitor's library, or one
-  whose later tracks couldn't be read), how many of them are shown; such an album shows no runtime and no
-  count of discs. Only the rows there is something to say in are there: the demo shelf has no small print.
+  (ISRC), and, for an album whose list stops short of it (past 500 tracks, or with a track Spotify can't list,
+  or one of the shop's whose later tracks couldn't be read), how many of them are shown. An album of a
+  visitor's of more than fifty tracks shows no runtime and no count of discs: Spotify sends it with its first
+  fifty, and both could only be added up from all of them. Only the rows there is something to say in are
+  there: the demo shelf has no small print.
   An album of the shop's shelf gets its tracks as its page opens (see "Rendering
   notes"): until they are in, each track holds its place with an empty row and each disc's name its room, so
   the list is as long before as after, a title that runs to a second line aside; if they can't be read, the
-  list says so and offers to try again.
+  list says so and offers to try again. A long album of a visitor's own lists all its tracks too, up to 500:
+  the rows past its first fifty hold their places the same way, without a number (a track's number on its disc
+  is not known before it is read), and are read fifty at a time as the list is scrolled to within two screens
+  of them, so they are there by the time they are reached and nothing on the screen moves when they come.
+  Such an album names its discs from the start, even one that turns out to have a single disc: a name put
+  over its first track later would move the whole list. If a page can't be read, the row where the list
+  stops says "Couldn't be read. Try again", and pressing it does. Reading only what is scrolled to is the
+  point of the fifty: each page is a request against Spotify's limits, and most long albums of a library are
+  never opened that far. **Play**, **Add to queue** and **Play next** take the whole album: the rest is read
+  first, and if it can't be, what was read plays, and the sheet says how many of the album's tracks that is.
 - **The next release**: a last frame (0.85 of a screen on a phone, 1.24 on a wide one) ruled like the picture,
   with the next title standing on its rules and its disc coming up from under the screen's foot. A title of one
   word stands on one rule; one of more is cut into two or three lines, a line to a rule, which start in the
@@ -789,7 +801,7 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `app/(store)/layout.tsx` | Reads the shop's shelf and mounts the persistent experience. |
 | `app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` | What a page says when it breaks (try again, or back to the shelves; what went wrong is the log's), and when an address is nobody's. |
 | `app/(store)/page.tsx`, `songs/page.tsx`, `album/[id]/page.tsx`, `song/[id]/page.tsx` | Metadata and structured data for each address (`lib/metadata.ts`, `lib/structuredData.ts`). Release pages are prerendered from the shelf; `[id]` is a release's name, or its id. |
-| `app/api/auth/*`, `app/api/me/library`, `app/api/albums/[id]`, `app/api/artists/[id]`, `app/api/player/*`, `app/api/lyrics`, `app/api/art/[id]` | This site's routes: the sign-in, the visitor's library, an album of the shop's shelf with its tracks, an artist, what Spotify's player is asked and told (`play`, `pause`, `resume`, `next`, `previous`, `seek`, `volume`, `queue`, `shuffle`, `repeat`, `transfer`, and the reads `state` and `devices`), a song's words, the cover drawn for a demo record that has no sleeve. |
+| `app/api/auth/*`, `app/api/me/library`, `app/api/me/albums/[id]/tracks`, `app/api/albums/[id]`, `app/api/artists/[id]`, `app/api/player/*`, `app/api/lyrics`, `app/api/art/[id]` | This site's routes: the sign-in, the visitor's library, a page of a long album's tracks from it, an album of the shop's shelf with its tracks, an artist, what Spotify's player is asked and told (`play`, `pause`, `resume`, `next`, `previous`, `seek`, `volume`, `queue`, `shuffle`, `repeat`, `transfer`, and the reads `state` and `devices`), a song's words, the cover drawn for a demo record that has no sleeve. |
 | `public/covers/album`, `public/covers/song`, `public/covers/more` | The demo shelf's sleeves, by record: `<name>.webp` and a small `<name>-s.webp`; and, under `more`, the other scans of a record (`<name>-<n>.webp`). Served to be kept a day (`headers` in `next.config.ts`). |
 | `components/home/Experience.tsx` | The orchestrator: what is on the shelves, which release is in front, the first load, and how each crossing is staged. |
 | `components/home/*` | The shelf's panel, the highlights, the header (`Nav.tsx`), its Index (`NavIndex.tsx`) and its account (`NavAccount.tsx`), the first load's count (`Preloader.tsx`), smooth scrolling and the page's scrollbar (`PageScrollbar.tsx`), the visitor's library as the page holds it, with the copy the tab keeps (`library.ts`), and the shop's context with what is kept of the order and of how each shelf is narrowed (`store.ts`). |
@@ -800,8 +812,8 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
 | `components/transitions/*`, `lib/pageTransition.ts` | Links that leave with an animation (`PageLink`, `useGo`), and the hand-over to the router. |
 | `components/ui/*` | Button, the flat CSS disc (`Cd`), icons. |
 | `lib/api/endpoints.ts`, `contracts.ts` | Every endpoint in one place, and the shapes Spotify answers with. `docs/api.md` describes each call. |
-| `lib/api/http.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts` | The server's client (timeouts, retries, paging), its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes, with its hold on the visitor's session (the token asked for again before it runs out). |
-| `lib/data/*` | The server's reads: the shop's shelf (the stand-in's, cached), a visitor's library (never cached), artists, and a song's words (LRCLIB's, cached). |
+| `lib/api/http.ts`, `errors.ts`, `cache.ts`, `problem.ts`, `browser.ts`, `albumTracks.ts` | The server's client (timeouts, retries, paging), its errors, the cache's profiles and tags, problem documents, and the browser's calls to this site's routes, with its hold on the visitor's session (the token asked for again before it runs out), and what the tab has read of a long album's later tracks. |
+| `lib/data/*` | The server's reads: the shop's shelf (the stand-in's, cached), a visitor's library and a long album's later tracks (never cached), artists, and a song's words (LRCLIB's, cached). |
 | `lib/lyrics/map.ts` | LRCLIB's answer turned into the lines the sheet shows: timed, untimed, or none. |
 | `lib/spotify/*` | Spotify's shapes turned into the shop's (`map.ts`), the visitor's session, its renewals and what ends it (`session.ts`), and what every command to the visitor's player goes through (`command.ts`). |
 | `lib/mock-api/*` | The stand-in: the snapshot of records (`catalogue.json`, read by `seeds.ts`), which of them has a sleeve under `public/covers`, and which other scans (`covers.json`), the cover drawn for the rest (`art.ts`), and the same paths Spotify answers. |
@@ -836,8 +848,10 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
   tracks on it they would be about a megabyte of every page. An album's are asked for when its page or the
   player needs them, from `GET /api/albums/{id}` (`fetchAlbum` in `lib/api/browser.ts`: once an album for a
   visit, and cacheable). An album's own page still names its tracks in its structured data. A song keeps its
-  one track (and its single's other sides), and a visitor's library comes with its tracks as before: a page of
-  them, fifty at most, to an album.
+  one track (and its single's other sides), and a visitor's library comes with a page of each album's tracks,
+  fifty at most, as Spotify sends it; a longer album's others are read with the visitor's token when its list
+  is scrolled near them or it is played whole (`GET /api/me/albums/{id}/tracks`, never cached on the server;
+  `lib/api/albumTracks.ts` keeps them in the tab for the page's life).
 - **A long list comes in a screen at a time.** The rows of a tracklist rise as they are scrolled to; a jump to
   the end of a box of a hundred tracks reaches them all at once, so those already past the top of the screen
   are simply put in place and only the ones in sight are staggered.
@@ -1770,6 +1784,37 @@ a token, or after refusing one, which its reference doesn't say. A real hour was
 tokens last seven minutes. One copy of the server only: a host that runs several (Vercel) is what the page's one
 request at a time is for, and that was walked for two tabs on one copy, not for two copies. Chrome only, on this
 machine: no real phone, and no Safari or Firefox, where the turns the tabs take (the Web Locks API) were not tried.
+
+**All of a long album** (28 December 2026). The owner reported that a saved album of seven discs and 80 tracks
+showed "The first 50 of 80 tracks", and asked for the rest to come as the list is scrolled, with a way to have the
+whole album if stopping at fifty had a point. It has one: each page of tracks is a request against Spotify's
+limits, which a day of reads has met before. So the rest is read a page at a time as the list comes within two
+screens of it, which is the way to have it all, and an album played or queued whole is read to its end first. What
+the page does now is under "A release's page"; the route and how it reads Spotify, in `docs/api.md` ("A long album
+of the visitor's").
+
+It was walked against `next start` with a stand-in for Spotify loaded into the server, so that the site's new route
+ran, and Spotify's player was the stand-in script of the walks above; the visitor's library, with an album of 80
+tracks on seven discs that came with its first 50, was pretended in the browser. Seven scenarios, 55 checks, passed
+at 390×844 with touch, at the same with reduced motion, and at 1440×900:
+
+- **Scrolled**: 80 rows from the start, the 30 to come as tall as a track's row, without numbers; discs 1 to 5
+  named; nothing read while the page's head was in sight. With the list scrolled near them, one request (offset
+  50, fifty asked, 30 answered), the rows filled in the album's order, discs 6 and 7 named, and a row in sight did
+  not move while they came. Track 60 then played, with 61 to 80 queued.
+- **Played at once**: row 3, pressed before anything was read, waited for the rest (read before Spotify was asked
+  to play), then played, with 4 to 80 queued; the list filled from the same read.
+- **Queued whole**: **Add to queue** with nothing on played the first of 80 and queued 79; **Play next** while one
+  of its tracks played alone queued all 80 after it.
+- **A short album** asked for nothing and named no disc.
+- **A page that can't be read**: row 51 said "Couldn't be read. Try again" at a track's row's height, without a
+  number, nothing moved, a screen reader was told, scrolling did not ask again, and pressing it read the rest.
+  Pressed to play then, the album played its 50 and the sheet said "Only 50 of the album's 80 tracks could be read
+  just now."
+
+Not run: Spotify itself, whose quota for the library's reads lasted until 11:14 that day. That an album's tracks
+come a page at a time as its reference says (`GET /albums/{id}/tracks`) rests on that reference. The same walk
+passed again, in all three settings, on the build that also holds the two changes below.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
