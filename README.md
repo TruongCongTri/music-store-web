@@ -556,8 +556,8 @@ outside itself.
   time"). When the visitor logs out, or their session is over, it is disconnected, so that the tab is no longer
   one of their devices, and connected again for whoever logs in next; if it asks for a token to leave their
   devices (its own runs out after an hour), it is handed the one the page held, which the page keeps for a
-  minute after the session's end for that alone. One still connecting is disconnected once it has connected,
-  since Spotify's script finishes a connection whatever comes after it. After the page has sat unused, or once
+  minute after the session's end for that alone. One still connecting is disconnected once its device is
+  registered (its `ready`): a disconnect before that can't stop it. After the page has sat unused, or once
   playing has moved to another device, Spotify's player may no longer hold what it played: play then starts the
   record again from where it was, rather than resume and fail. A player that drops (offline, the tab asleep) is
   asked at the next press to connect again; one that then says nothing for 8 s is disconnected and asked once
@@ -2446,11 +2446,12 @@ memory and for the player alone, and hands it over. What the page does is under 
 `docs/api.md` ("The tab's player, over time").
 
 The stand-in for Spotify's player changed in one thing: its `connect()` now answers once the device its
-connection led to is registered, with `ready`, as Spotify's did at 12:32 that day. It used to answer before
-registering, which left no time between a connection's token and its answer for a **Log out** to come. Against my
-own `next start` of the site, with a pretend Spotify, the walk of the player's recoveries ran with six new
-scenarios (19 in all, one of the new in place of the older one that had shown a corner), at a phone's size
-(390×844, touch), at that size with reduced motion, and at 1440×900, and all its 102 checks passed at each:
+connection led to is registered, with `ready`, as Spotify's did at 12:32 that day (a misreading, put right that
+night: the next entry). It used to answer before registering, which left no time between a connection's token and
+its answer for a **Log out** to come. Against my own `next start` of the site, with a pretend Spotify, the walk
+of the player's recoveries ran with six new scenarios (19 in all, one of the new in place of the older one that
+had shown a corner), at a phone's size (390×844, touch), at that size with reduced motion, and at 1440×900, and
+all its 102 checks passed at each:
 
 - **A press while offline, given up on** after both waits (28 s): the sheet said that the player did not answer,
   and the page had not disconnected the player, its two connects being under way. Online again, both went through
@@ -2499,7 +2500,93 @@ the page's eyes. It is left open. The typecheck, the lint and the build (293 pag
 
 Not run: either corner on Spotify itself. A frame's own token can't be made to run out there short of an hour's
 wait, and the connects that go through late were seen there only before this change (12:32), not with the page
-holding its disconnect back. Nor any browser but Chrome.
+holding its disconnect back. Nor any browser but Chrome. The second was run there that night, and did not hold:
+the next entry.
+
+**A late connection let go of once its device is registered** (29 December 2026, night). Run on Spotify itself
+(below), the entry before's mend of a connection made behind the page's back did not hold. Spotify's `connect()`
+answers once its connection is up, and only then registers the device, 0.1 s later; the page disconnected at the
+answer, which did not stop the registration, and the tab stayed among the visitor's devices, after a **Log out**
+too. The page now takes a `connect()` answered yes to be under way until its device is registered, which `ready`
+says (or a refusal of the account, which the registration gives in its place), or for 5 s when neither comes,
+and makes the disconnect it held back then. What the page does is under "The player"; why, in `docs/api.md`
+("What Spotify's script does", "The tab's player, over time").
+
+The stand-in for Spotify's player was put right: its `connect()` answers once its connection is up again, and it
+registers the device 0.1 s after; a registration that a disconnect came during goes on, says `ready`, and is
+never deleted, as on Spotify. The afternoon's answered with `ready`, after the walk of 12:32, where the page,
+busy with the **Log out**, took both at once: against it the afternoon's mend passed. Against my own `next start`
+of the site, with a pretend Spotify, the walk of the player's recoveries ran with two new scenarios made as on
+Spotify at 22:52 (21 in all), at a phone's size (390×844, touch), at that size with reduced motion, and at
+1440×900, and all its 113 checks passed at each:
+
+- **Put away, then offline with no word**, and **Try again** given up on after both waits: online again, both
+  connects went through, the page disconnected the player at their device's `ready`, and the device was taken
+  off the list. **Try again** then played 0.84 to 0.87 s after it was pressed, on the same device.
+- **The same, with Log out while the connect waited**: online again, the connect was handed the session's last
+  token, went through, and was disconnected at its device's `ready`; the tab was no device after the **Log
+  out**, and nothing was asked of the site after it.
+
+The first run at a phone's size failed one check, in a scenario of the afternoon's: a player refused for the
+account's plan, pressed again, said so 9.7 s after the press where it should at once. The refusal comes from the
+device's registration, in place of its `ready`, so the disconnect it called for was held back the full 5 s; the
+press came meanwhile, found the player still connected, and waited 8 s for a `ready` that a connection already up
+never says. A refusal now ends the wait as `ready` does: pressed again, the words came 0.69 to 0.84 s after the
+press, and the walk passed in full. At 1440×900 the first run failed one check by a fault of the walk's own: it
+keeps a start once it has read its answer, which can be after the page has said what that meant, and it looked
+for the second 404 as the notice came. Mended to wait for it, the walk passed there in full.
+
+Against the afternoon's code (`7bda29c`), the same walk at a phone's size failed 7 of its checks, in 6 of its 21
+scenarios: the five that a late connection takes (the two new, the press given up on offline, with a **Log out**
+or without, and the **Log out** while a press waited to be online), each broken off as it waited for the device
+to be taken off the list, which never came, as on Spotify at 22:51 (one after a check of its own timing had
+failed too); and the same fault of the walk's as at 1440×900. The other fifteen passed.
+
+The older walks ran again, on a build of the same code: that of a session asked for again unseen and of **Log
+out** (109 checks at each of the three settings with a secret, 36 without; its routes' 50 and 13), and at a
+phone's size the session's (107, and its routes' 43 of 44), the sign-in's (26 of 27), the page left idle (40),
+the signed-out shelf (29), the queue's (125), the devices' (277) and the sheet's (140). All passed but the two
+checks that expect the refresh token's cookie to last 180 days, as before, and three others. One scenario of the
+first walk, a **Log out** while the player was still connecting, expected the disconnect 1.2 s after it: the page
+now holds it back until the connect is through, and that stand-in's registration, made to take a minute, ends
+only at a disconnect, so the disconnect came 5 s after the connect's answer. Where the page opens in less than
+that (with reduced motion, with a secret and without) it came 1.7 s after the **Log out**, and the check failed.
+It now waits for the disconnect and checks that it came within those 5 s: it passed at all six settings (0.43 to
+0.57 s after the **Log out**, and 1.66 and 1.75 s with reduced motion). And once at a phone's size with a secret,
+in the scenario of a session that Spotify ends under a press (`back`), the page's layout shifted, by 0.0298,
+0.24 s after the new session's token, as it had at 1440×900 in the afternoon (the entry before). Run six times
+more at that size, recording what moved, it saw nothing move after the page's opening. The scenario takes no path
+changed here: the player connected once and was never disconnected. It is left open. The typecheck, the lint and
+the build (293 pages) passed.
+
+**On Spotify itself** (22:51 to 22:53 on the afternoon's code, 23:24 to 23:26 on this one: the owner's account
+in their test profile, headless Chrome at 390×844 with touch, muted; logged in unseen at each walk's start and
+out at its end; nothing typed or pressed on a page of Spotify's, no token, cookie, code or state read). The walk
+played a track of the library, made up in the page the play route's 404 for the next two starts, so that the
+page put its player away for real, told Spotify's frame alone that it was offline, pressed **Try again**, and
+brought the frame online again once the page had given up (28 s); then did the same with a **Log out** while the
+connect waited, online again 2 s after it (`docs/api.md`, "The tab's player, over time", "Seen on Spotify itself
+that night"):
+
+- **On the afternoon's code**: online again, the two connects answered yes 1.04 s after, and the page
+  disconnected 1 ms after the answers; the frame asked to register the device all the same, said `ready` with
+  its 200, 0.10 s after the answers, and deleted nothing: the tab was still among the account's devices. After
+  the **Log out** the same, the disconnect 0 ms after the answer. **Try again** played 5.0 s after it was
+  pressed.
+- **On this code**: the two connects answered yes 1.07 s after, the frame asked to register the device 4 ms
+  later and said `ready` with its 200, 0.12 s after the answers; the page disconnected 1 ms after `ready`, and
+  the frame deleted the device (204): the tab was no longer listed. **Try again** played 3.8 s after it was
+  pressed, on the same device, with the page's one player. After the **Log out**, the connect was handed the
+  session's last token, twice, and its device was registered and deleted (204) the same way, the disconnect
+  0.11 s after the answer; the page asked the site for nothing but the logout.
+
+What it cost the account: two sessions made unseen, two reads of the library, and under a minute of its music
+played with the sound off. The console had the page's own lines (the session asked for again unseen, the player
+that said nothing when asked to connect, the one connected after it was put away) and Chrome's refusal to show
+the callback in a frame.
+
+Not run: a frame whose own token has run out, on Spotify itself (it takes an hour's wait); a refusal for the
+account's plan there; and any browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

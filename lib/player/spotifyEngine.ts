@@ -53,7 +53,8 @@ import {
  * can't connect or is refused, or whose device Spotify no longer knows, is put away (`putAside`): disconnected, and
  * kept. So is the player of a visitor who logs out, or whose session is over (`release`): the tab is then no longer
  * one of their devices, and should the player ask for a token to see to that, it is handed the session's last. One
- * that is still connecting is disconnected once that is done, since Spotify's script would finish it all the same.
+ * that is still connecting is disconnected once that is done and its device registered, since Spotify's script
+ * would finish both all the same.
  * A player put away is connected again at the next press, or for whoever logs in next, and its device is registered
  * anew under the same id. After a while unused, or once playing has moved to another device, it may hold nothing to
  * resume: then what was playing starts again from where it was (`holds`). Spotify's own words go to the
@@ -84,6 +85,11 @@ const READY_TIMEOUT_MS = 20_000;
 const BACK_TIMEOUT_MS = 8000;
 /** How long a player that the page has disconnected is left to finish that, before it is asked to connect again. */
 const LET_GO_MS = 1000;
+/**
+ * How long a connect() that the player answered yes is still taken to be under way without the `ready` that its
+ * device's registration brings: a connection that was up already registers nothing, and says nothing more.
+ */
+const REGISTER_MS = 5000;
 /** How long the player is given to say what it holds before it is taken to hold nothing. */
 const STATE_WAIT_MS = 1500;
 /** How often another device is asked what it is doing: while it plays, while it is paused, and while the page isn't seen. */
@@ -305,10 +311,15 @@ export class SpotifyEngine implements Engine {
   private putAway = false;
   /** When the page last disconnected the player (`performance.now()`): it is left a moment to finish that. */
   private cutAt = 0;
-  /** How many of the page's `connect()` calls to the player have not been answered yet. */
+  /**
+   * How many of the page's `connect()` calls to the player are under way: not answered yet, or answered yes and their
+   * device not yet registered (`readied`).
+   */
   private connecting = 0;
-  /** The player was put away while one was: it is disconnected once they all have (`disconnect`). */
+  /** The player was put away while one was: it is disconnected once they are all through (`disconnect`). */
   private heldBack = false;
+  /** What waits for the device's registration to be over: the player's next `ready`, or its refusal of the account. */
+  private registering: (() => void)[] = [];
   /** Spotify's player has said that it can't play in this browser: it says so once a page, and it stays so. */
   private unsupported = false;
   /**
@@ -414,9 +425,14 @@ export class SpotifyEngine implements Engine {
       };
       this.waiter = waiter;
       timer = window.setTimeout(() => waiter.come(null), wait);
-      // Its answer to an asking that is over (it was put away meanwhile, or has been asked again) changes nothing,
-      // but that a disconnect held back for it is made now.
-      const answered = (ok: boolean) => {
+      // Spotify's script answers yes once the connection is up and authenticated, and only then registers the
+      // device: `ready` comes with the registration's answer, about 0.1 s later (seen on Spotify itself on 29 December
+      // 2026, at 22:52), or the account is refused there. A disconnect made before that would not stop the
+      // registration, and nothing would take the device off again; so the connect is under way until that `ready`
+      // or refusal, or for REGISTER_MS when neither comes. Its answer to an asking that is over (it was put away
+      // meanwhile, or has been asked again) changes nothing, but that a disconnect held back for it is made once it
+      // is through.
+      const through = (ok: boolean) => {
         this.connecting -= 1;
         if (!this.connecting && this.heldBack) {
           this.heldBack = false;
@@ -425,6 +441,10 @@ export class SpotifyEngine implements Engine {
             this.disconnect(player);
           }
         }
+      };
+      const answered = (ok: boolean) => {
+        if (ok) this.afterRegistering(() => through(true));
+        else through(false);
         if (!ok && this.waiter === waiter) this.putAside(failure("FAILED", "Spotify's player could not connect."));
       };
       this.connecting += 1;
@@ -433,6 +453,24 @@ export class SpotifyEngine implements Engine {
         answered(false);
       });
     });
+  }
+
+  /**
+   * Calls `go` once the device's registration is over: at the player's next `ready`, or its refusal of the account,
+   * which come as it ends; or after REGISTER_MS.
+   */
+  private afterRegistering(go: () => void) {
+    let done = false;
+    let timer = 0;
+    const once = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      this.registering = this.registering.filter((g) => g !== once);
+      go();
+    };
+    this.registering.push(once);
+    timer = window.setTimeout(once, REGISTER_MS);
   }
 
   /** Whether a player is this tab's and listened to: one that is put away is not, until it is asked to connect again. */
@@ -467,9 +505,10 @@ export class SpotifyEngine implements Engine {
 
   /**
    * Has Spotify's script disconnect the player: at once, or, while a `connect()` of the page's is under way, once
-   * that has answered. Its script finishes a connection under way whatever comes after it, and a disconnect made
-   * meanwhile only clears what `connect()` had set, so that no later one does anything: the tab would be one of the
-   * visitor's devices while the page held its player put away (docs/api.md, "What Spotify's script does").
+   * that is through (`readied`). Its script finishes a connection under way whatever comes after it, and registers
+   * its device all the same; a disconnect made meanwhile only clears what `connect()` had set, so that no later one
+   * does anything: the tab would be one of the visitor's devices while the page held its player put away
+   * (docs/api.md, "What Spotify's script does").
    */
   private disconnect(player: SdkPlayer) {
     if (this.connecting) {
@@ -534,7 +573,13 @@ export class SpotifyEngine implements Engine {
         },
       );
     };
+    // A registration that a connect() was waited through for is over, with `ready` or with the account refused
+    // (which the registration says too), whether or not the player is listened to (`afterRegistering`).
+    const registered = () => {
+      for (const go of this.registering.splice(0)) go();
+    };
     player.addListener("ready", ({ device_id }) => {
+      registered();
       if (!mine()) return;
       const first = this.deviceId === null;
       this.deviceId = device_id;
@@ -553,7 +598,10 @@ export class SpotifyEngine implements Engine {
       refuse("UNSUPPORTED", e);
     });
     player.addListener("authentication_error", unauthenticated);
-    player.addListener("account_error", (e) => refuse(saysOwnerPremium(e.message) ? "OWNER_PREMIUM_REQUIRED" : "PREMIUM_REQUIRED", e));
+    player.addListener("account_error", (e) => {
+      registered();
+      refuse(saysOwnerPremium(e.message) ? "OWNER_PREMIUM_REQUIRED" : "PREMIUM_REQUIRED", e);
+    });
     player.addListener("playback_error", (e) => {
       if (!mine()) return;
       console.warn("[player] Spotify's player could not play:", e.message);

@@ -674,9 +674,15 @@ time"). None of it is in the reference, and none of it was seen on Spotify itsel
   device registered, while the page holds its player disconnected. Seen at 12:32, by accident (a walk left
   the frame offline): two connects had waited; online again, both went through, and the `disconnect()` of a
   **Log out** that came between them did nothing, with no `DELETE`, the device registered until the tab was
-  closed 2.5 s later. Both answered yes at the moment `ready` came, a second after the device was registered
-  (`POST …/devices`, 200): a `connect()` answers once its connection is up and its device registered. As
-  `connect()` is then the page's last word, a `disconnect()` made after that answer works as any other.
+  closed 2.5 s later.
+- **`connect()` answers before the device is registered** (seen at 22:52 that day and at 23:25, the page idle:
+  "The tab's player, over time"). The frame answers once its connection is up and authenticated (its
+  `_onConnect`: the transport's `connect()`, then `authenticate()`, then the answer), sends `POST …/devices` 0
+  to 4 ms later, and says `ready` with that request's 200, 0.10 to 0.12 s after the answer. A `disconnect()`
+  in between clears what `connect()` had set and doesn't stop the registration: the device is registered all
+  the same, `ready` is said, and the device is never deleted. One made after `ready` deletes it. At 12:32 the
+  page, busy with the **Log out**, took both answers and `ready` together, a second after the registration's
+  200, which was first read as `connect()` answering once its device was registered: it doesn't.
 - **Its three errors.** An account error comes from the device's registration (403 `PREMIUM_REQUIRED`), or
   from the account's state when it plays advertisements, so it is said again at each connection made from
   nothing. An initialization error is said once a page, as the frame sets up its sound, and never again. An
@@ -1329,19 +1335,36 @@ page"). Whatever becomes of it, it is that player that is connected again:
   until its end all the same. An asking after that minute waits, as before, for whoever logs in next in that
   page. Read in Spotify's script and walked against the stand-in (`README.md`, "Checks"); not seen on Spotify
   itself, where a frame's token can't be made to run out short of an hour's wait.
-- **A connection made behind the page's back** (mended the same afternoon). A `connect()` that waits for the
-  browser to be online, or is under way, goes through even if the page has disconnected the player meanwhile,
-  and that `disconnect()` leaves the frame nothing to disconnect later ("What Spotify's script does"). The tab
-  was then one of the visitor's devices while the page held its player put away, the next press took 8 s
-  longer (asked to connect, the player said nothing, and was disconnected and asked once more), and a **Log
-  out** left the tab among the visitor's devices until it was closed. It took a press while offline that the
-  page gave up on (28 s), or a logout in the second or two while the player was connecting; seen once on
-  Spotify itself, made by a walk. Now the page never disconnects its player while a `connect()` of its own is
-  under way: it puts the player away at once, as before, and disconnects it once the last of them has
-  answered, if it holds it put away still; if a press has asked for the player again meanwhile, nothing is
-  disconnected. A connection that goes through after a logout asks for a token, is handed the session's last
-  (above), and is disconnected as soon as it is made. Walked against the stand-in, whose `connect()` now
-  answers with `ready`, as Spotify's did at 12:32 (`README.md`, "Checks"); not seen on Spotify itself.
+- **A connection made behind the page's back** (mended that afternoon, and again that night). A `connect()`
+  that waits for the browser to be online, or is under way, goes through even if the page has disconnected the
+  player meanwhile, and that `disconnect()` leaves the frame nothing to disconnect later ("What Spotify's
+  script does"). The tab was then one of the visitor's devices while the page held its player put away, the
+  next press took 8 s longer (asked to connect, the player said nothing, and was disconnected and asked once
+  more), and a **Log out** left the tab among the visitor's devices until it was closed. It took a press while
+  offline that the page gave up on (28 s), or a logout in the second or two while the player was connecting;
+  seen once on Spotify itself, made by a walk. Now the page never disconnects its player while a `connect()`
+  of its own is under way, and one that answered yes is under way until its device is registered: until the
+  `ready` that comes with that, or the account refused there, or for 5 s when neither comes (a connection that
+  was up already registers nothing). It puts the player away at once, as before, and disconnects it once the
+  last of them is through, if it holds it put away still; if a press has asked for the player again meanwhile,
+  nothing is disconnected. A connection that goes through after a logout asks for a token, is handed the
+  session's last (above), and is disconnected as soon as its device is registered. As first mended, that
+  afternoon, the page disconnected at the answer itself, which a stand-in that answered only once it had
+  registered let pass; on Spotify the answer comes 0.1 s before the registration, which went on all the same,
+  and the tab stayed listed (below).
+- **Seen on Spotify itself that night** (22:51 to 22:53 as first mended, 23:24 to 23:26 as mended again; the
+  owner's account in their test profile, muted). The page put its player away (the play route's two 404s made
+  up in the page), Spotify's frame alone was told that it was offline, and **Try again** made its two
+  connects, which waited: after 28 s the page said that the player did not answer, and disconnected nothing.
+  Online again, the frame asked for a token twice (the same, handed twice), and both connects answered yes
+  1.04 and 1.07 s after; the device was registered (200) and `ready` said 0.10 and 0.12 s after the answers.
+  As first mended, the page disconnected 1 ms after the answers: nothing was deleted, and the tab was still
+  among the account's devices. As mended again, it disconnected 1 ms after `ready`: the frame deleted the
+  device (204), and the tab was no longer listed. **Try again** played 5.0 and 3.8 s after it was pressed, on
+  the same device, with the page's one player. Then a **Log out** while one connect waited, online again 1.7
+  and 2.0 s after it: the connect was handed the session's last token, twice, and went through the same way,
+  deleting nothing as first mended, and the device (204) as mended again; the page asked the site for nothing
+  but the logout.
 - **Spotify's own words** (the SDK's messages) go to the browser's console, `[player]`; the visitor is told in
   the site's.
 
