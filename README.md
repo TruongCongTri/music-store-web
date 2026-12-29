@@ -63,7 +63,10 @@ The app is made in Spotify's dashboard (the steps as Spotify's guides give them 
 **Logging in to listen.** The demo shelf plays without logging in: the synthesiser needs no account. Spotify's
 records are a visitor's own library, which is on the shelves and plays here once they have logged in. The
 header's **Log in** goes to Spotify's sign-in and back to the page it was pressed on, and the header then says
-who is logged in, with **Log out** beside it.
+who is logged in, with **Log out** beside it. **Log out** forgets the login in this browser and disconnects
+Spotify's player, so that the tab is no longer among the devices the visitor's Spotify apps list (since 29
+December 2026; before, it stayed one until the tab was closed). The app stays allowed on their account until
+they remove it at Spotify.
 
 **Staying logged in.** A visitor stays logged in for as long as Spotify takes their sign-in: six months, by its
 own pages, or until they remove the app from their Spotify account. In between, nothing asks them to log in
@@ -530,15 +533,19 @@ outside itself.
   the encrypted media Spotify's player needs, a blocker), the browser's console says why (`[player]`) and
   pressing play says so. The browser's device is started through `PUT /api/player/play`, one track at a time,
   by its own address; what follows is the queue's (below). The tab keeps one player, so the visitor's devices
-  list it once. After the page has sat unused, or once playing has moved to another device, Spotify's player may
-  no longer hold what it played: play then starts the record again from where it was, rather than resume and
-  fail. A player that drops is waited for (8 s) and otherwise replaced, and so is one Spotify no longer knows,
-  so pressing play again plays without a reload. One that refuses its token while the visitor is still logged
-  in is replaced the same way ("Spotify's player lost its connection. Press play to go on."); while no token can
-  be had for it, one is asked for again, and nobody is logged out ("Staying logged in", above). Spotify's own
-  words go to the console (`[player]`); the
-  visitor is told in the site's (`docs/api.md`, "Playing"). The music can also be on another of the visitor's
-  devices, which the page then follows ("Where it plays", below).
+  list it once; when the visitor logs out, or their session is over, it is disconnected, so that the tab is no
+  longer one of their devices, and connected again for whoever logs in next. After the page has sat unused, or
+  once playing has moved to another device, Spotify's player may no longer hold what it played: play then starts
+  the record again from where it was, rather than resume and fail. A player that drops is waited for (8 s) and
+  otherwise replaced, and so is one Spotify no longer knows, so pressing play again plays without a reload. One
+  that refuses its token while the visitor is still logged in is replaced the same way ("Spotify's player lost
+  its connection. Press play to go on."); while no token can be had for it, one is asked for again, and nobody is
+  logged out ("Staying logged in", above). Those replacements want mending: on Spotify itself a second player
+  made in a page was named a device that Spotify's servers never listed (found on 29 December 2026:
+  `docs/api.md`, "The tab's player, over time"), which leaves the play route nothing to start the record on;
+  until they are mended, it is a reload that brings the music back there. Spotify's own words go to the console
+  (`[player]`); the visitor is told in the site's (`docs/api.md`, "Playing"). The music can also be on another of
+  the visitor's devices, which the page then follows ("Where it plays", below).
 - `demo:…` → **the synthesiser** (`lib/player/demoEngine.ts`): a tune made from the track's id, so each demo
   track always sounds the same. A signed-in visitor, who expects Spotify, is told so the first time one plays
   ("A demo record, so a synthesiser plays it…", for six seconds).
@@ -2144,6 +2151,67 @@ the test profile out. Asked the same day with requests made up for it, Spotify's
 `invalid_grant` of a refresh token it doesn't know even with a client id it doesn't know, and `invalid_client`
 only with no client id or a wrong secret (`docs/api.md`, "Spotify's rules this is built to").
 
+**Log out takes the tab out of Spotify's devices** (29 December 2026). The owner asked that the site disconnect
+Spotify's player when a visitor logs out (it was only paused until then, and the tab stayed among the visitor's
+devices until it was closed: the last bullet of the entry above). What the site does now is under "Connecting
+Spotify" and "The player"; what Spotify's script and Spotify itself showed of it is in `docs/api.md`.
+
+One thing had to be found out on Spotify itself first, and it changed what was built (`docs/api.md`, "Spotify's
+rules this is built to"): Spotify's script gives a page one player that plays. The change as first written made
+a new player at the log-in that followed a logout, which the stand-in of the walks above allowed, each of its
+players being a device of its own; on Spotify itself that player was `ready` with a device Spotify's servers
+never listed. So the tab keeps its one player, disconnects it at a logout and connects it again, and the stand-in
+for Spotify's player was written anew from Spotify's own script: one frame and one device to a page, a second
+player `ready` with an id nobody knows, and a player that says, a moment after it is disconnected, that it holds
+nothing.
+
+The page, against that stand-in, with the site's own routes running and stand-ins for Spotify's account service
+and sign-in loaded into the server of the built site, at 390×844 with touch, the same with reduced motion,
+and at 1440×900 (4 scenarios and 36 checks at each):
+
+- **Log out**, with a record playing: the header said **Log in**, the player was put away, and Spotify's player
+  was disconnected and kept (one made, one disconnected, no device left). The site forgot the session (204), no
+  cookie was left, nothing was said, and the console had no error. **Log in** then went to Spotify in the tab
+  and back; the shop said "Logged in with Spotify.", the page, loaded anew, had a player of its own, and a
+  record played.
+- **Logged out in another tab, and in again there**: this tab said **Log in** by itself and its player was
+  disconnected, as the other tab's was. What the player said as it let go, that it holds nothing (four states),
+  was not taken for the music having moved: Spotify was asked nothing, and nothing was said. Logged in again in
+  the other tab, this one said "Logged in" by itself and connected the player it had, as the same device (one
+  made, two connects, one disconnect); a record played on it at the first asking (204, no 404); and **Log out**,
+  pressed here, disconnected it again.
+- **Logged out while the player was still connecting**: it was disconnected and not replaced, whoever waited for
+  it was told that nobody is logged in (the console said once that the player could not be readied ahead of a
+  tap), and the `ready` that came late was not taken for a player connected. Logged in again from another tab,
+  the page connected the player it had kept, and a record played at the first asking.
+- **A session that Spotify ends**: the header said **Log in** and the shop that the session has ended, as
+  before, and Spotify's player was disconnected, as at a logout.
+
+The typecheck and the lint passed.
+
+**On Spotify itself** (00:55 to 01:26, and 03:28 to 03:30), on the owner's account in their test profile,
+headless Chrome at 390×844 with touch, muted; nothing was typed or pressed on a page of Spotify's, and no token,
+cookie, code or state was read. Three walks on the owner's development server (`docs/api.md`, "Seen on Spotify
+itself on 29 December"): the first on the change as first written, which is how the second player's fault was
+found; the second and third on the player as it is.
+
+- **Log out**, twice with nothing playing and twice under the music (the second and third walks): `disconnect()`
+  0.4 to 0.6 s after the press; its frame asked Spotify to delete the device (204), and the player said that it
+  holds nothing, 1.1 s after the press at the latest; no cookie was left, nothing was said, and Spotify's sign-in
+  was not asked. Five and twenty seconds after one of them, Spotify's list of devices, asked with another
+  session's token from a page with none of the site's code, did not have the tab.
+- **Logged in again without loading the page** (the second and third walks: the page was told of a log-in
+  elsewhere, as a second tab's would tell it): the same player was connected and was the same device, `ready`
+  0.34 s after its token, one player made in the page in all; Spotify's list had it within three seconds, and in
+  the second walk the shelf's Play played on it at the first asking.
+
+Not run: any browser but Chrome, a second real tab, and the deployed site. Three older recoveries of the player
+(one that drops and does not come back in eight seconds, one that is refused or refuses its token, one whose
+device Spotify no longer knows) still make a second player in the page, and were not mended: by what was seen
+that night such a player is named a device that Spotify's servers don't have, so that nothing can be played on
+it until the page is loaded anew (`docs/api.md`, "The tab's player, over time"; Spotify's refusal of such a play
+was not itself seen).
+
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
 development server: their library was read, and for one of its albums Spotify accepted the command to play
@@ -2159,4 +2227,6 @@ not been seen on Spotify itself. Of "Staying logged in", seen there on 28 Decemb
 Spotify itself, above): a token renewed ahead of its end while a song plays, renewals that fail, a track's end
 after the player's token had run out, and a session ended on Spotify's refusal of a refresh token that was made
 up for it. A sign-in that Spotify itself ends, the app removed from the account, has been watched against a
-stand-in for its account service only.
+stand-in for its account service only. On 29 December 2026 a logout took the tab out of the account's devices
+("Log out takes the tab out of Spotify's devices", above): in Chrome, on one account, on the development server.
+No other browser, and not the deployed site.

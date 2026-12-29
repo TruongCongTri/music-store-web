@@ -411,7 +411,10 @@ class PlayerController {
     return Math.max(0, this.state.durationMs ? Math.min(this.state.durationMs, now) : now);
   }
 
-  /** Whether a Spotify account is connected. Connected, the tab is made a Spotify device ahead of the first tap. */
+  /**
+   * Whether a Spotify account is connected. Connected, the tab is made a Spotify device ahead of the first tap; no
+   * longer connected (the visitor logged out, or their session is over), it stops being one.
+   */
   setConnected(connected: boolean) {
     if (connected === this.connected) return;
     this.connected = connected;
@@ -429,6 +432,9 @@ class PlayerController {
         this.forgetRemote();
         this.set({ ...INITIAL, ...this.here(), shuffle: this.sequence.shuffle, repeat: this.sequence.repeat, goOn: this.state.goOn, notice: this.state.notice });
       } else this.set(this.order(this.state.engine));
+      // Its player is disconnected, whether or not it played: left connected, the tab stayed among the visitor's
+      // devices until it was closed.
+      this.engines.spotify?.release();
       window.clearTimeout(this.devicesTimer);
       this.deviceReads++;
       this.set({ devices: null, devicesFailed: false });

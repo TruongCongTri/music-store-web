@@ -569,6 +569,29 @@ long a visitor stays logged in, and what ends it:
 
 What the site does with this is under "Signing in", "Staying logged in".
 
+Read on 29 December 2026 (Spotify's player as it is served, `https://sdk.scdn.co/spotify-player.js` and the
+script of the frame it makes, `https://sdk.scdn.co/embedded/index.js`), and seen that day on Spotify itself
+(the owner's account in their test profile, Chrome, nothing typed or pressed on a page of Spotify's), for
+what becomes of a tab's player:
+
+- **One player to a page** (read in Spotify's script, and seen at 00:56). The script makes one hidden frame
+  for a page and one listener for what that frame says. Each `new Spotify.Player` takes the listener for
+  itself, so only the newest player hears anything (an older one's `connect()` and `getCurrentState()` never
+  answer), and all of them speak to the one frame. In the frame, the connection to Spotify and the device are
+  made once, for the first player; a later player is given an id all the same, which the frame says at its
+  `ready`, and which Spotify's servers were never told. Seen: a second player made in a page was `ready` with
+  an id that Spotify's list of devices never had (asked 19, 25 and 40 s later), while the first player's
+  device, disconnected at the logout, was registered again and listed. `disconnect()` on the one player, then
+  `connect()` on it again, brings the same device back (seen at 01:25 and 03:29). The reference says none of
+  this.
+- **`disconnect()` takes the tab out of the account's devices** (seen at 01:25, 01:26 and 03:29). The frame
+  asked Spotify to delete the device (`DELETE …/track-playback/v1/devices/{id}`, 204), the player said 0.15 to
+  0.5 s after the call that it holds nothing, and Spotify's list of devices (`GET /me/player/devices`), asked
+  with another session's token 5 and 20 s after, no longer had it. Music playing in the tab was over about a
+  second after **Log out** was pressed (the player held nothing 0.9 and 1.1 s after it).
+
+What the site does with it is under "Playing", "The tab's player, over time".
+
 ## How the web calls the API
 
 - **Only from its server** (`lib/api/http.ts`), with one exception Spotify imposes: its player runs in the
@@ -847,8 +870,11 @@ Scopes asked for: `streaming`, `user-read-email`, `user-read-private`, `user-lib
 `user-read-recently-played`, `user-read-playback-state`, `user-modify-playback-state`.
 
 **Log out** in the header forgets the cookies, and what the tab kept of the library ("The cache"); the app
-stays allowed on the visitor's Spotify account until they remove it there. How a session is kept going until
-then, and what else ends it, is under "Staying logged in", below.
+stays allowed on the visitor's Spotify account until they remove it there. Since 29 December 2026 it also
+disconnects Spotify's player, in the tab and, as each hears of the logout, in the visitor's others: the tab is
+then no longer among the devices their Spotify apps list ("Playing", "The tab's player, over time"). Until
+then the player was only paused, and the tab stayed a device of theirs until it was closed. How a session is
+kept going until then, and what else ends it, is under "Staying logged in", below.
 
 **Logging in to listen.** The browser knows whether the visitor is logged in from `GET /api/auth/token`: a
 token, or `null` (until 27 December 2026 it went by `GET /api/me/library`, and so took a library that couldn't
@@ -907,12 +933,14 @@ sign-in ("Spotify's rules this is built to"), and nothing else ends it.
   now, one is asked for again after 2, 5, 10 and 20 s, then every half-minute, for as long as the player is
   the tab's. When the player refuses a token (`authentication_error`), the page asks the site for a fresh one:
   if the site says that nobody is signed in, the session is over; otherwise only that player is lost, the
-  sheet says "Spotify's player lost its connection. Press play to go on.", and the press makes another.
-- **When a session does end** while a page is open, what was Spotify's is put away (the player and its queue,
-  the visitor's shelves), the header offers **Log in**, and the page says "Your Spotify session has ended. Log
-  in again to see your library and to listen." Signing in again is Spotify's page, gone to and come back from:
-  there is no doing it unseen ("Spotify's rules this is built to"), and it loads the page anew, so music
-  stops there.
+  sheet says "Spotify's player lost its connection. Press play to go on.", and the press makes another (for
+  which, on Spotify itself, there turned out to be no device until the page is loaded again: "The tab's
+  player, over time").
+- **When a session does end** while a page is open, what was Spotify's is put away (the player, which is
+  disconnected; its queue; the visitor's shelves), the header offers **Log in**, and the page says "Your
+  Spotify session has ended. Log in again to see your library and to listen." Signing in again is Spotify's
+  page, gone to and come back from: there is no doing it unseen ("Spotify's rules this is built to"), and it
+  loads the page anew, so music stops there.
 - **A library that can't be read says nothing of the session.** The visitor stays logged in, with the library
   the page has or, failing one, the shop's shelves, and is told why: "Spotify isn't answering just now. You're
   still logged in: your library is read again as soon as it does."; or, when Spotify asks to be left alone
@@ -927,7 +955,8 @@ sign-in ("Spotify's rules this is built to"), and nothing else ends it.
   asked at once; while its limit still holds it refuses again, and the wait is back.
 - **The visitor's other tabs** hear of a login and of a logout (a mark in `localStorage`,
   `my-collection:session`, which holds a time and nothing else): each forgets what it kept, and asks the token
-  route again.
+  route again. A tab that hears of a logout disconnects its player as the one that was pressed does; one that
+  hears of a login connects the player it has again.
 - **What can still cost a session**, short of Spotify ending it. A renewal whose answer never reaches the
   browser (the connection cut in that moment, the tab closed on it) leaves the browser with the refresh token
   that the renewal spent: asked again within the minute at the same copy of the server, it is given that
@@ -1001,6 +1030,36 @@ and 15:09:09 as the server counts them (`README.md`, "Checks", has them whole).
   minute later (`setConnected(false)` stops what plays and keeps the player). So the tab is left among the
   visitor's devices until it is closed, as by the same code it is after **Log out**; that much is read from
   the player's staying connected, since Spotify's list of devices could not be asked by then, with no token.
+  (Mended the next day: the player is disconnected, and Spotify's list was asked. Below.)
+
+**Seen on Spotify itself on 29 December** (2026, 00:55 to 01:26 and 03:28 to 03:30: the owner's development
+server, their account in the test profile, headless Chrome at 390×844 with touch, muted; nothing typed or
+pressed on a page of Spotify's, and no token, cookie, code or state read). Three walks. The first ran on the
+change as first written, which made a new player after a logout; the second and third on the player as it is.
+
+- **Log out** (four times on the player as it is: twice with nothing playing, twice under the music).
+  `disconnect()` was called 0.4 to 0.6 s after the press; its frame asked Spotify to delete the device
+  (`DELETE …/track-playback/v1/devices/{id}`, 204) 0.1 to 0.3 s after that, and the player said that it holds
+  nothing 0.15 to 0.5 s after the call, 1.1 s after the press at the latest. The header said **Log in**; no
+  cookie was left, nothing was said, and Spotify's sign-in was not asked. One player had been made in the
+  page, and it was kept. Five and twenty seconds after the second walk's last logout, Spotify's list of
+  devices, asked with another session's token from a page with none of the site's code, did not have the tab's
+  device.
+- **Logged in again without loading the page** (the second and third walks: the page was told of a log-in
+  elsewhere, as another of the visitor's tabs would tell it). The library was read (4.6 and 3.6 s), and the
+  header then said "Logged in"; the page connected the player it had, which asked for its token and was
+  `ready` 0.34 s later with the same device id, 6.2 and 5.2 s after the page was told. One player had been
+  made in the page in all. Spotify's list of devices had it 3 and 1.7 s later, and still 23 s after it was
+  ready (the third walk). In the second walk the shelf's Play then played at the first asking (`PUT
+  /api/player/play` 204), and Spotify's list had the device as the active one.
+- **What the first walk showed of a second player.** With a new player made at the log-in that followed a
+  logout, that player was `ready` with an id Spotify's list never had, while the device of the player
+  disconnected before it was listed again, 19, 25 and 40 s after the logout: Spotify's frame had registered
+  the first device anew ("Spotify's rules this is built to", "One player to a page"). Hence the one player,
+  kept and connected again.
+
+What these walks cost the owner's account: nine sessions, eight reads of the library, and some 70 s of its
+music played with the sound off.
 
 **Not tried against Spotify itself**: a sign-in that Spotify ends (the app removed from the account, or its
 six months over), which can't be made without removing the app and was watched against a stand-in for
@@ -1033,7 +1092,8 @@ a second tab; or more than one copy of the server.
    commands go to it ("On another device").
 
 **The tab's player, over time** (`lib/player/spotifyEngine.ts`). A tab has one player while it is open, so the
-visitor's devices list it once:
+visitor's devices list it once; and one is all a page can have that plays, as Spotify's own script showed on
+29 December 2026 ("Spotify's rules this is built to", "One player to a page"):
 
 - **Before a resume, the SDK is asked what it holds** (`getCurrentState`, given 1.5 s). After a while unused, or
   once playing has moved to another device (which the SDK says with a null state), it may hold nothing, and a
@@ -1044,14 +1104,31 @@ visitor's devices list it once:
   track's start. On doesn't any more (since 27 December 2026), nor back to the track before: each asks for its
   track outright, which plays. Only where Spotify was to go on by itself (it had been handed the queue's first,
   or plays what wasn't asked for here) is it told to, and that fails as a seek does.
+- **A visitor who logs out, or whose session is over, takes the tab out of their devices** (since 29 December
+  2026; `release`). The player is disconnected, which Spotify's servers are told at once, and it is kept: for
+  whoever logs in next in that page (they log in in another tab, and this one hears of it) the same player is
+  connected again, and is the same device. **Log in** itself loads the page anew, which makes its own player.
+  While it is put away the player is not listened to: what it says as it lets go, that it holds nothing, is
+  not taken for the music having moved to another device. A logout that comes while the player is still
+  connecting for the first time puts it away all the same, and whoever waited for it is told that nobody is
+  logged in. Until then a logout only paused the player, and the tab stayed among the visitor's devices until
+  it was closed.
 - **A player that drops** (`not_ready`) is asked on the next press to connect again, and its `ready` is waited
   for, 8 s at most; one that comes back by itself is used as it is. Failing that it is disconnected and a new
-  one is made (20 s for its first `ready`, as when the page made the first).
-- **A device Spotify no longer knows** (the play route's 404, twice): the player is disconnected, the sheet says
-  "Spotify lost sight of this tab. Press play again.", and that press makes a new one.
+  one is made (20 s for its first `ready`, as when the page made the first). A player put away at a logout is
+  connected again the same way, with the same wait.
+- **A device Spotify no longer knows** (the play route's 404, twice): the player is disconnected, the sheet
+  says "Spotify lost sight of this tab. Press play again.", and that press makes a new one.
 - **A player refused** (an account or initialization error) or one that can't connect is disconnected too. So
-  is one that refuses its token (an authentication error), once the site has been asked whether the session
-  is over: it mostly isn't, and the next press makes another player ("Signing in", "Staying logged in").
+  is one that refuses its token (an authentication error), once the site has been asked whether the session is
+  over: it mostly isn't, and the next press makes another player ("Signing in", "Staying logged in").
+- **Those three make a second player in the page, and Spotify has no device for one** (found on 29 December
+  2026, and not mended). Spotify's frame goes on answering for the first player's device, and names the new
+  player, at its `ready`, a device its servers were never told of: its list of devices never had that id, so
+  the play route can only answer 404 for it (the 404 itself was seen against the stand-in only), and the
+  visitor is asked to press play again until the page is loaded anew. All three were written against a
+  stand-in that gave each player a device of its own, which Spotify doesn't. What would mend them is what a
+  logout and a log-in now do: connect the one player again, and never make a second.
 - **Spotify's own words** (the SDK's messages) go to the browser's console, `[player]`; the visitor is told in
   the site's.
 
