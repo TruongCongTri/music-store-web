@@ -642,6 +642,45 @@ session that Spotify has ended, and for what becomes of a tab's player:
   with another session's token 5 and 20 s after, no longer had it. Music playing in the tab was over about a
   second after **Log out** was pressed (the player held nothing 0.9 and 1.1 s after it).
 
+**What Spotify's script does** as its player connects and disconnects, read later that day in the same two
+scripts (the player's version 1.10.0), to mend the player's recoveries ("Playing", "The tab's player, over
+time"). None of it is in the reference, and none of it was seen on Spotify itself but where said:
+
+- **A token it asks for is waited for without end.** The frame asks the page for one through the player's
+  `getOAuthToken`, one asking at a time, and gives none up: until the page hands one over, the player can
+  neither connect nor finish disconnecting, since deleting the device is a request that needs a token. A token
+  the same as the last is refused once ("Token provider returned the same token twice.") and taken at the next
+  asking, so a player connected again with the token it had asks for it twice, half a second apart (seen at
+  12:40: 0.56 s apart); an empty one is refused. A token is taken to last 3540 s, by the frame's own clock.
+- **`connect()` makes a connection only from nothing.** On a player whose connection is up it answers yes and
+  does nothing that counts: the frame opens a second socket to Spotify without closing the first, takes no new
+  connection from it, registers nothing and says no `ready`. After `disconnect()` it makes the connection
+  anew, and the device is registered at the new connection, under the same id, before `ready` comes (seen with
+  a new session's token: "One player to a page"; and at 12:40 with the same token: the device registered 1.1 s
+  after `connect()`, and `ready` with the same id 0.1 s after that).
+- **`disconnect()` deletes the device, then closes the connection**, and does nothing unless `connect()` was
+  the page's last word. A registration that comes while the device is being deleted is skipped; and if the
+  deletion fails for want of a token, the frame goes on taking the device for one being deleted, and registers
+  it no more for as long as the page is open.
+- **Offline, the frame says `not_ready` and drops the connection** without a word to Spotify; online again it
+  says `ready` at once, whatever the connection's state, and connects again by itself if `connect()` was the
+  page's last word (seen at 12:40: `ready` 26 ms after the frame was online again, the device registered anew
+  0.37 s after, and `ready` once more). A `connect()` called offline waits for the browser to be online. The
+  offline side was not seen: Chrome's offline, set by its developer tools for the frame alone, made the
+  frame's `navigator.onLine` false but gave it no `offline` event, and it said nothing.
+- **A `connect()` that waits goes through, whatever came after it.** One waiting for the browser to be online,
+  or under way, makes the connection even if `disconnect()` came meanwhile; and that `disconnect()` cleared
+  what `connect()` had set, so a `disconnect()` after it does nothing. The frame is then connected, and its
+  device registered, while the page holds its player disconnected. Seen at 12:32, by accident (a walk left
+  the frame offline): two connects had waited; online again, both went through, and the `disconnect()` of a
+  **Log out** that came between them did nothing, with no `DELETE`, the device registered until the tab was
+  closed 2.5 s later.
+- **Its three errors.** An account error comes from the device's registration (403 `PREMIUM_REQUIRED`), or
+  from the account's state when it plays advertisements, so it is said again at each connection made from
+  nothing. An initialization error is said once a page, as the frame sets up its sound, and never again. An
+  authentication error comes once three tries of a token on the connection have failed (with a token the same
+  as before, the first is the frame's own refusal), and that `connect()` then answers no.
+
 What the site does with this is under "Signing in", "Staying logged in" and, for the player, "Playing".
 
 ## How the web calls the API
@@ -992,13 +1031,15 @@ for again without the visitor ("When a session does end", below).
 - **A route that finds no session says so and touches nothing** (401 `SIGNED_OUT`; "This site's routes"). The
   page then asks the token route for a fresh token (`?fresh=1`): `null` is the end; given a token, the page
   makes the call once more. Refused again, that is a fault (said as 502), not a sign-out.
-- **Spotify's player and its token** (`lib/player/spotifyEngine.ts`). When no token can be had for it just
-  now, one is asked for again after 2, 5, 10 and 20 s, then every half-minute, for as long as the player is
-  the tab's. When the player refuses a token (`authentication_error`), the page asks the site for a fresh one:
-  if the site says that nobody is signed in, the session is over; otherwise only that player is lost, the
-  sheet says "Spotify's player lost its connection. Press play to go on.", and the press makes another (for
-  which, on Spotify itself, there turned out to be no device until the page is loaded again: "The tab's
-  player, over time").
+- **Spotify's player and its token** (`lib/player/spotifyEngine.ts`). Every token the player asks for is
+  handed over, late if need be, since Spotify's script waits for it without end ("Spotify's rules this is
+  built to", "What Spotify's script does"). When none can be had just now, one is asked for again after 2, 5,
+  10 and 20 s, then every half-minute, until one is had; when the site says that nobody is signed in, the
+  session is over, and the asking is answered with the token of whoever logs in next in that page. When the
+  player refuses a token (`authentication_error`), the page asks the site for a fresh one: if the site says
+  that nobody is signed in, the session is over; otherwise only the player's connection is lost, the sheet
+  says "Spotify's player lost its connection. Press play to go on.", and the press connects the same player
+  again ("The tab's player, over time").
 - **When a session does end** while a page is open, and the site has the app's client secret
   (`SPOTIFY_CLIENT_SECRET`), it is first asked for again, unseen (since 29 December 2026). The token route, as
   it ends the session, says so (`again: true`) and gives the browser a leave that lasts two minutes and serves
@@ -1215,9 +1256,10 @@ visitor would stay logged in, and their library be read once an hour.
    another of the visitor's devices the SDK says nothing of it: Spotify's Web API is asked what plays, and the
    commands go to it ("On another device").
 
-**The tab's player, over time** (`lib/player/spotifyEngine.ts`). A tab has one player while it is open, so the
-visitor's devices list it once; and one is all a page can have that plays, as Spotify's own script showed on
-29 December 2026 ("Spotify's rules this is built to", "One player to a page"):
+**The tab's player, over time** (`lib/player/spotifyEngine.ts`). A tab has one player for as long as it is
+open, so the visitor's devices list it once, and never makes a second: one is all a page can have that plays,
+as Spotify's own script showed on 29 December 2026 ("Spotify's rules this is built to", "One player to a
+page"). Whatever becomes of it, it is that player that is connected again:
 
 - **Before a resume, the SDK is asked what it holds** (`getCurrentState`, given 1.5 s). After a while unused, or
   once playing has moved to another device (which the SDK says with a null state), it may hold nothing, and a
@@ -1238,22 +1280,51 @@ visitor's devices list it once; and one is all a page can have that plays, as Sp
   logged in. Until then a logout only paused the player, and the tab stayed among the visitor's devices until
   it was closed. Nothing of this happens while a session is asked for again unseen ("Staying logged in"): the
   player is put away only once that has come to nothing.
-- **A player that drops** (`not_ready`) is asked on the next press to connect again, and its `ready` is waited
-  for, 8 s at most; one that comes back by itself is used as it is. Failing that it is disconnected and a new
-  one is made (20 s for its first `ready`, as when the page made the first). A player put away at a logout is
-  connected again the same way, with the same wait.
-- **A device Spotify no longer knows** (the play route's 404, twice): the player is disconnected, the sheet
-  says "Spotify lost sight of this tab. Press play again.", and that press makes a new one.
-- **A player refused** (an account or initialization error) or one that can't connect is disconnected too. So
-  is one that refuses its token (an authentication error), once the site has been asked whether the session is
-  over: it mostly isn't, and the next press makes another player ("Signing in", "Staying logged in").
-- **Those three make a second player in the page, and Spotify has no device for one** (found on 29 December
-  2026, and not mended). Spotify's frame goes on answering for the first player's device, and names the new
-  player, at its `ready`, a device its servers were never told of: its list of devices never had that id, so
-  the play route can only answer 404 for it (the 404 itself was seen against the stand-in only), and the
-  visitor is asked to press play again until the page is loaded anew. All three were written against a
-  stand-in that gave each player a device of its own, which Spotify doesn't. What would mend them is what a
-  logout and a log-in now do: connect the one player again, and never make a second.
+- **A player that drops** (`not_ready`: offline, the tab asleep) is asked on the next press to connect again,
+  and its `ready` is waited for, 8 s at most; one that comes back by itself is used as it is. One that says
+  nothing in that time is disconnected, left a second to finish that, and asked once more, 20 s at most (as
+  when the page made it): connecting from nothing, its frame registers the device anew. If it still says
+  nothing, the sheet says "Spotify's player did not answer.", with **Try again**; the player stays put away,
+  and the next press asks it again. A player put away at a logout is connected again the same way.
+- **A device Spotify no longer knows** (the play route's 404, twice, 0.9 s apart): the player is put away,
+  disconnected and kept, the sheet says "Spotify lost sight of this tab. Press play again.", and that press,
+  or **Try again**, connects it again, which registers its device anew under the same id.
+- **A player that can't connect, or is refused for the account's plan** (an account error), is put away too,
+  and the sheet says why; the next press asks it again, so that a Premium that has come through meanwhile
+  plays without a reload. **An initialization error** is said once a page: the player is not asked again in
+  that page, and a press says that the browser can't run Spotify's player. **One that refuses its token** (an
+  authentication error) is put away once the site has been asked whether the session is over: it mostly isn't,
+  and the next press connects it again with the site's fresh token ("Staying logged in").
+- **Every token Spotify's player asks for is handed over**, late if need be, whether or not the player is put
+  away: its frame waits for one without end, and meanwhile can neither connect nor finish disconnecting ("What
+  Spotify's script does"). An asking that comes when nobody is signed in is kept, and answered with the token
+  of whoever logs in next in that page, a second before the player is asked to connect again.
+- **Never a second player** (mended on 29 December 2026). Until then those three recoveries let the player go
+  and made a new one, which Spotify's frame named, at its `ready`, a device its servers were never told of:
+  the play route could only answer 404 for it, until the page was loaded anew. They had been written against a
+  stand-in that gave each player a device of its own, which Spotify doesn't; the walks since are against one
+  that does what Spotify's script was read to do (`README.md`, "Checks").
+- **Seen on Spotify itself** (29 December 2026, 12:40; the owner's account in their test profile, muted).
+  With a record playing and the play route's two 404s made up in the page (nothing sent for them), the page
+  disconnected its player, whose frame deleted the device (204) 0.38 s later; **Try again**, 1.3 s after the
+  disconnect, connected the same player with the token it had, which its frame asked for twice; the device was
+  registered anew and the player `ready` with the same id 1.2 s after `connect()`, and the record played 3.8 s
+  after the press, on the device Spotify then listed as the active one. One player was made in the page. A
+  drop itself could not be made there (above, "What Spotify's script does").
+- **Not mended: Log out, or a session's end, once the frame's own token has run out** (a tab left an hour or
+  more with nothing played). Disconnecting, the frame asks for a token to delete the device, and none can be
+  had, since the page has already forgotten the session: the frame waits, and the tab stays among the
+  visitor's devices until somebody logs in again in that page, or it is closed. So it was before as well, when
+  such an asking was never answered at all. Read in Spotify's script and walked against the stand-in; not seen
+  on Spotify itself.
+- **Not mended: a connection made behind the page's back.** A `connect()` that waits for the browser to be
+  online, or is under way, goes through even if the page has disconnected the player meanwhile, and the
+  page's `disconnect()` then does nothing ("What Spotify's script does"): the tab is one of the visitor's
+  devices while the page holds its player put away. The next press then takes 8 s longer (asked to connect,
+  the player says nothing, and is disconnected and asked once more), and a **Log out** leaves the tab among
+  the visitor's devices until it is closed. It takes a press while offline that the page gives up on (28 s),
+  or a logout in the second or two while the player is connecting; it was so before as well. Seen once on
+  Spotify itself, made by a walk.
 - **Spotify's own words** (the SDK's messages) go to the browser's console, `[player]`; the visitor is told in
   the site's.
 
@@ -1535,12 +1606,12 @@ What can go wrong, and what the visitor is told (`PlayerErrorCode` in `lib/playe
 | `PREMIUM_REQUIRED` | The account isn't Premium | (the link below) |
 | `OWNER_PREMIUM_REQUIRED` | Spotify refuses the app itself until it sees its owner's Premium: a command's 403 says so (or the SDK's account error, should its words say so) | (the link below) |
 | `UNSUPPORTED` | The browser can't run the player (no encrypted media, the script blocked) | (the link below) |
-| `NO_DEVICE` | The player wasn't ready when asked, or Spotify no longer knows it (it is then replaced); or the device the page was following is gone (the page stops following, and the next press plays here) | Try again |
+| `NO_DEVICE` | The player wasn't ready when asked, or Spotify no longer knows it (it is then disconnected, and the next press connects it again); or the device the page was following is gone (the page stops following, and the next press plays here) | Try again |
 | `NOT_ALLOWED` | Spotify refuses the command for a reason other than the account's plan (an advertisement is on, there is nothing before). Said as a passing word; the sheet is not opened and the music goes on | nothing |
 | `RATE_LIMITED` | Spotify asks to slow down (a spent quota comes the same way: the server's log says which, `[QUOTA_EXCEEDED]`) | Try again |
 | `BLOCKED` | The browser held the sound back | Try again |
 | `UNAVAILABLE` | Spotify has said it won't play the release (`restricted`) or any of its tracks from the one asked for. Nothing is sent to Spotify | (the link below) |
-| `FAILED` | Anything else, such as Spotify's player having let go of what it played (above), or having refused its token while the visitor is still logged in | Try again |
+| `FAILED` | Anything else, such as Spotify's player having let go of what it played (above), having refused its token while the visitor is still logged in, or having said nothing, or been unable to connect, when asked to (it is then disconnected, and the next press asks it again) | Try again |
 
 Whatever the error, a release that is Spotify's also gets "Open in Spotify" there.
 
