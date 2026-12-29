@@ -33,7 +33,8 @@ import type { Artist, Library, Release } from "@/lib/music/types";
  * which is running out. The token is asked for again minutes before its end, while the one in hand still works;
  * if that can't be done (offline, Spotify not answering) it is tried again, and nothing is taken to be over. Only
  * the route answering that nobody is signed in ends the session here; and where it says that the session Spotify
- * has just ended may be asked for again, that is tried first, in a frame nobody sees (`signInUnseen`).
+ * has just ended may be asked for again, that is tried first, in a frame nobody sees (`signInUnseen`). A session
+ * that ends leaves its last token for a minute, for Spotify's player to let go of the tab with (`partingToken`).
  */
 
 const TIMEOUT_MS = 15_000;
@@ -79,6 +80,10 @@ const TOKEN_LOCK = "my-collection:token";
 const TURN_WAIT_MS = 20_000;
 /** How long a sign-in started unseen is given to come back, before what the token route says is taken as it is. */
 const UNSEEN_WAIT_MS = 8000;
+/** How long after a session has ended its last token may still be handed to Spotify's player (`partingToken`)... */
+const PARTING_MS = 60_000;
+/** ...while it has at least this left to run: what the player wants it for is a request made at once. */
+const PARTING_LEFT_MS = 30_000;
 /**
  * The longest a timer is set for. A browser counts a wait in 32 bits of milliseconds (some 24 days) and takes a
  * longer one for none at all: a token said to last for months would be asked for again at once, over and over.
@@ -86,6 +91,8 @@ const UNSEEN_WAIT_MS = 8000;
 export const TIMER_AT_MOST_MS = 24 * 60 * 60_000;
 
 let token: Held | null = null;
+/** The token that was in hand when the session ended, and when that was (`partingToken`). */
+let parting: (Held & { endedAt: number }) | null = null;
 /** The site has said that nobody is signed in: nothing more is asked with a session. */
 let nobody = false;
 let asking: { fresh: boolean; answer: Promise<Held | null> } | null = null;
@@ -150,6 +157,13 @@ function renewLater(e: unknown) {
 
 /** The session is over, as this page was told some other way (logged out, or the account turned away): nothing more is asked with it. */
 export function endSession() {
+  if (token) {
+    const last = { ...token, endedAt: Date.now() };
+    parting = last;
+    window.setTimeout(() => {
+      if (parting === last) parting = null;
+    }, PARTING_MS);
+  }
   token = null;
   nobody = true;
   askedAnew = false;
@@ -162,6 +176,18 @@ export function endSession() {
 export function forgetSession() {
   endSession();
   nobody = false;
+}
+
+/**
+ * The token that was in hand when the session ended, for Spotify's player to let go of the tab with. Disconnected,
+ * the player takes the tab off the visitor's devices with a request that needs a token, and asks for one if its own
+ * has run out; a session that is over gives none (lib/player/spotifyEngine.ts, `handToken`). Given for a minute
+ * after the end, while it has half a minute left to run, and no more once a session is held again. Logging out
+ * forgets the tokens on the server and tells Spotify nothing, so this one works until its end all the same.
+ */
+export function partingToken(): string | null {
+  if (!parting || Date.now() - parting.endedAt > PARTING_MS || parting.until - PARTING_LEFT_MS < Date.now()) return null;
+  return parting.accessToken;
 }
 
 /** Tells `listener` when the site says that nobody is signed in (any more). Returns how to stop listening. */
@@ -243,6 +269,7 @@ async function readToken(fresh: boolean): Promise<Held | null> {
     throw e;
   }
   token = { accessToken: data.accessToken, until: Date.now() + lasts };
+  parting = null;
   nobody = false;
   if (lasts > RENEW_AT_MS) {
     renewFailures = 0;

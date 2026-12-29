@@ -3,6 +3,7 @@ import {
   fetchDevices,
   fetchPlayback,
   fetchQueue,
+  partingToken,
   pausePlayback,
   resumePlayback,
   seekPlayback,
@@ -51,10 +52,12 @@ import {
  * have. One that drops (offline, or the tab asleep) is asked to connect again. One that then says nothing, that
  * can't connect or is refused, or whose device Spotify no longer knows, is put away (`putAside`): disconnected, and
  * kept. So is the player of a visitor who logs out, or whose session is over (`release`): the tab is then no longer
- * one of their devices. A player put away is connected again at the next press, or for whoever logs in next, and
- * its device is registered anew under the same id. After a while unused, or once playing has moved to another
- * device, it may hold nothing to resume: then what was playing starts again from where it was (`holds`). Spotify's
- * own words go to the console only.
+ * one of their devices, and should the player ask for a token to see to that, it is handed the session's last. One
+ * that is still connecting is disconnected once that is done, since Spotify's script would finish it all the same.
+ * A player put away is connected again at the next press, or for whoever logs in next, and its device is registered
+ * anew under the same id. After a while unused, or once playing has moved to another device, it may hold nothing to
+ * resume: then what was playing starts again from where it was (`holds`). Spotify's own words go to the
+ * console only.
  *
  * The order of play is the page's (lib/player/store.ts): Spotify is asked for one track at a time, by the track's
  * own address, and plays after it whatever is in its own queue, which can be added to but never taken from (POST
@@ -302,9 +305,16 @@ export class SpotifyEngine implements Engine {
   private putAway = false;
   /** When the page last disconnected the player (`performance.now()`): it is left a moment to finish that. */
   private cutAt = 0;
+  /** How many of the page's `connect()` calls to the player have not been answered yet. */
+  private connecting = 0;
+  /** The player was put away while one was: it is disconnected once they all have (`disconnect`). */
+  private heldBack = false;
   /** Spotify's player has said that it can't play in this browser: it says so once a page, and it stays so. */
   private unsupported = false;
-  /** What Spotify's script still waits to be handed a token: it asked when nobody was signed in (`handToken`). */
+  /**
+   * What Spotify's script still waits to be handed a token: it asked when nobody was signed in, too late for the
+   * session's last (`handToken`).
+   */
   private owed: ((token: string) => void)[] = [];
   /** The player has let go of what it played (it said so, or playing moved elsewhere): there is nothing to resume. */
   private lost = false;
@@ -367,8 +377,9 @@ export class SpotifyEngine implements Engine {
     const silent = failure("FAILED", "Spotify's player did not answer.");
     for (const wait of [BACK_TIMEOUT_MS, READY_TIMEOUT_MS]) {
       await this.repay();
-      // Disconnected only just now, it is left to finish that first.
-      if (this.putAway) await sleep(Math.max(0, this.cutAt + LET_GO_MS - performance.now()));
+      // Disconnected only just now, it is left to finish that first; so it is if a disconnect that was held back for
+      // a connect() under way is made meanwhile (`disconnect`).
+      while (this.putAway && performance.now() < this.cutAt + LET_GO_MS) await sleep(this.cutAt + LET_GO_MS - performance.now());
       // Put away meanwhile for a visitor who is gone: it is not asked.
       if (n !== this.releases) throw failure("SIGNED_OUT", MESSAGES.SIGNED_OUT ?? "");
       // One that was put away is listened to again.
@@ -403,19 +414,24 @@ export class SpotifyEngine implements Engine {
       };
       this.waiter = waiter;
       timer = window.setTimeout(() => waiter.come(null), wait);
-      // Its answer to an asking that is over (it was put away meanwhile, or has been asked again) changes nothing.
-      const cannot = () => {
-        if (this.waiter === waiter) this.putAside(failure("FAILED", "Spotify's player could not connect."));
+      // Its answer to an asking that is over (it was put away meanwhile, or has been asked again) changes nothing,
+      // but that a disconnect held back for it is made now.
+      const answered = (ok: boolean) => {
+        this.connecting -= 1;
+        if (!this.connecting && this.heldBack) {
+          this.heldBack = false;
+          if (this.putAway) {
+            if (ok) console.warn("[player] Spotify's player connected after it was put away: it is disconnected now.");
+            this.disconnect(player);
+          }
+        }
+        if (!ok && this.waiter === waiter) this.putAside(failure("FAILED", "Spotify's player could not connect."));
       };
-      player.connect().then(
-        (ok) => {
-          if (!ok) cannot();
-        },
-        (e: unknown) => {
-          console.warn("[player] Spotify's player could not connect:", said(e));
-          cannot();
-        },
-      );
+      this.connecting += 1;
+      player.connect().then(answered, (e: unknown) => {
+        console.warn("[player] Spotify's player could not connect:", said(e));
+        answered(false);
+      });
     });
   }
 
@@ -435,18 +451,32 @@ export class SpotifyEngine implements Engine {
   }
 
   /**
-   * Disconnects the tab's player, so that the tab isn't left among the visitor's devices, and stops listening to
-   * it until it is asked to connect again. The player itself is kept, never replaced: Spotify's script has one
-   * frame a page for every player made there, and one made after the first is named, at its `ready`, a device
-   * that Spotify's servers don't have (docs/api.md, "Seen on Spotify itself on 29 December").
+   * Disconnects the tab's player (`disconnect`), so that the tab isn't left among the visitor's devices, and stops
+   * listening to it until it is asked to connect again. The player itself is kept, never replaced: Spotify's script
+   * has one frame a page for every player made there, and one made after the first is named, at its `ready`, a
+   * device that Spotify's servers don't have (docs/api.md, "Seen on Spotify itself on 29 December").
    */
   private cut() {
     const player = this.player;
     if (!player) return;
     this.putAway = true;
-    this.cutAt = performance.now();
     this.last = null;
     this.deviceId = null;
+    this.disconnect(player);
+  }
+
+  /**
+   * Has Spotify's script disconnect the player: at once, or, while a `connect()` of the page's is under way, once
+   * that has answered. Its script finishes a connection under way whatever comes after it, and a disconnect made
+   * meanwhile only clears what `connect()` had set, so that no later one does anything: the tab would be one of the
+   * visitor's devices while the page held its player put away (docs/api.md, "What Spotify's script does").
+   */
+  private disconnect(player: SdkPlayer) {
+    if (this.connecting) {
+      this.heldBack = true;
+      return;
+    }
+    this.cutAt = performance.now();
     player.disconnect();
   }
 
@@ -545,14 +575,18 @@ export class SpotifyEngine implements Engine {
    * can neither connect the player nor finish disconnecting it (docs/api.md, "What Spotify's script does"). One
    * that can't be had just now (offline, Spotify's account service not answering) is asked for again, later each
    * time; what the player does with its music while it waits is Spotify's to say, and its reference doesn't. Only
-   * the site saying that nobody is signed in is passed on as the session's end: the script is then left waiting
-   * for the token of whoever logs in next (`repay`).
+   * the site saying that nobody is signed in is passed on as the session's end. What the script asks for then is,
+   * as a rule, to take the tab off the visitor's devices, or to finish connecting, which is then undone
+   * (`disconnect`): it is handed the session's last token, while that lasts (`partingToken`), and is otherwise left
+   * waiting for the token of whoever logs in next (`repay`).
    */
   private handToken(player: SdkPlayer, give: (token: string) => void, tries = 0) {
     sessionToken().then(give, (e: unknown) => {
       if (isApiError(e) && e.code === "SIGNED_OUT") {
-        this.owed.push(give);
         if (this.hears(player)) this.events.onError({ code: "SIGNED_OUT", message: MESSAGES.SIGNED_OUT ?? "" });
+        const last = partingToken();
+        if (last) give(last);
+        else this.owed.push(give);
         return;
       }
       console.warn("[player] no token for Spotify's player just now, asked for again:", said(e));
