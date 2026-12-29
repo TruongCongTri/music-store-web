@@ -22,6 +22,7 @@ built and run (`.env.example`):
 
 ```sh
 SPOTIFY_CLIENT_ID=…            # visitors can log in: their library becomes the shelves
+SPOTIFY_CLIENT_SECRET=…        # optional: a session that Spotify ends is asked for again, unseen
 NEXT_PUBLIC_SITE_URL=https://shop.example   # where the sign-in comes back to
 ```
 
@@ -29,6 +30,7 @@ NEXT_PUBLIC_SITE_URL=https://shop.example   # where the sign-in comes back to
 | --- | --- | --- |
 | Nothing | The stand-in | Can't log in. The synthesiser plays. |
 | The client id | The stand-in | Can log in. A logged-in visitor's library replaces the shelf; Premium accounts play. The stand-in's records play without logging in. |
+| The client id and the client secret | The stand-in | The same; and when Spotify ends a visitor's session (after six months, by its pages), the site asks for another without them ("Staying logged in"). The secret stays on the server, and the sign-in a visitor starts doesn't use it. |
 
 **The shop's shelf is not read from Spotify, by choice** (26 December 2026). Until then, given the app's client
 secret and a shelf (`SPOTIFY_CLIENT_SECRET`, `SPOTIFY_SHELF_ARTISTS`, `…_ALBUMS`, `…_TRACKS`, `SPOTIFY_MARKET`),
@@ -38,7 +40,9 @@ read refused on every page it made: with 429, and then with 401 ("Missing/invali
 app's own token. It was taken out at the owner's request, on the understanding that such reads need a visitor's
 login. Spotify's own pages, read that day, say otherwise ("Spotify's rules this is built to", the last list):
 an app may read album, artist and track metadata with its own token, no user involved. Git history keeps what was taken out (commit `e4dbcf8`), should
-the shelf be read from Spotify again; the settings it used are read by nothing now.
+the shelf be read from Spotify again. Of the settings it used, the shelf's are read by nothing now; the client
+secret is read again since 29 December 2026, for one thing only: to ask again for a session that Spotify has
+ended ("Staying logged in").
 
 ### The stand-in's records
 
@@ -264,10 +268,10 @@ the authorization-code flow with PKCE, and the Web Playback SDK's page), for the
 - **Making an app**: the dashboard's **Create app** asks for a name, a description and at least one redirect
   URI, and for the Developer Terms of Service and the Design Guidelines to be accepted. The app's page then
   shows its client id, and **View client secret** its secret; **Rotate client secret** replaces it. The guides
-  say the secret is to be kept safe, never committed and never put in front-end code (since 26 December 2026
-  the site uses no secret: the sign-in is PKCE). These pages don't
-  mention choosing which APIs an app uses; the README says to tick Web API and Web Playback SDK if the form
-  asks.
+  say the secret is to be kept safe, never committed and never put in front-end code (from 26 December 2026
+  the site used no secret, the sign-in being PKCE; since the 29th it uses one where it is given one, on the
+  server, and only to ask again for a session that Spotify has ended). These pages don't mention choosing
+  which APIs an app uses; the README says to tick Web API and Web Playback SDK if the form asks.
 - **An app's owner needs Premium** to use the Web API. The Web Playback SDK plays only for Premium accounts
   (not the kinds of Premium that are for phones only), and is not for commercial projects without Spotify's
   written approval.
@@ -279,7 +283,7 @@ the authorization-code flow with PKCE, and the Web Playback SDK's page), for the
   developer account can make up to 25 apps; the Business tier, for every Spotify user, needs a registered
   business, its verification and Spotify's approval.
 - **PKCE**: the code is exchanged with the verifier and the client id, without the secret and without an
-  `Authorization` header, which is what `lib/spotify/session.ts` sends.
+  `Authorization` header, which is what `lib/spotify/session.ts` sends for every sign-in a visitor starts.
 - **Quotas and rate limits** (the "Quotas & Rate Limits" page, the access tiers, and the changelogs of July and
   December 2026): a rate limit counts the requests of a short while and a sudden burst can meet it; it is
   answered 429 with a `Retry-After`, to be waited out, with three to five tries at most. A Personal-tier quota
@@ -310,7 +314,9 @@ Seen on 25 December 2026, with a real app:
 - **Spotify judges a redirect address only once someone has signed in.** `/authorize` sends every address on
   to its login (303), `localhost` and a path never registered alike, and `/api/token` refuses a made-up code
   ("Invalid authorization code") before it looks at the address. So which addresses an app takes, and the
-  any-port rule above, can only be tried by signing in; neither has been yet.
+  any-port rule above, can only be tried by signing in. On 29 December 2026 a port that isn't registered was
+  tried from a browser signed in to Spotify, for a sign-in made without PKCE: refused (the list of that day,
+  below). The any-port rule for a PKCE sign-in has still not been tried.
 - **The refusal for want of Premium ended** between 14:23 and 14:25, about two hours after the owner
   subscribed. Then the token, both artists, their lists of records (133 and 30 in VN, ten to a page), an album
   whole with every field the site reads, and three albums at once all answered.
@@ -525,7 +531,8 @@ long a visitor stays logged in, and what ends it:
   "Refresh tokens for apps registered in the Developer Dashboard last 6 months (180 days), counted from when the
   user authorizes your app." "Refreshing the access token doesn't extend that lifetime." A refresh token also
   stops working when "the user removes your app's access from their Spotify account". So every six months at
-  the latest a visitor goes through Spotify's sign-in again, and nothing an app does puts that off.
+  the latest a visitor goes through Spotify's sign-in again, and nothing an app does puts that off (since 29
+  December 2026 the site goes through it for them, unseen, where that can be done: the next list).
 - **A renewal** is a form `POST` to the account service's `/api/token` with `grant_type=refresh_token`, the
   refresh token and the client id: "Don't send a Client Secret." "A successful refresh returns the same fields
   as the original token response." "The `refresh_token` field is not always included." "If it isn't, keep using
@@ -552,28 +559,73 @@ long a visitor stays logged in, and what ends it:
   a user's access token has expired" (a token's life being a "maximum of 60 minutes"); `authentication_error` is
   "Emitted when the `Spotify.Player` fails to instantiate a valid Spotify connection from the access token
   provided to `getOAuthToken`."
-- **There is no signing in again unseen.** Neither page on the flows has a parameter or a way to authorize
-  without the visitor's browser going to Spotify (no `prompt=none`, no frame); what they offer for it is the
-  refresh token ("Use the refresh token to get a new one without asking the user to log in again."). Spotify's
-  login page, asked for with no account and no app named, came with `x-frame-options: deny`: it can't be put in
-  a frame of this site's. What the page on the flow without PKCE does say, of `show_dialog`: "If `false`
-  (default), a user who has already approved the app may be redirected straight to your `redirect_uri`." The
-  PKCE page lists no such parameter, and the site sends none. So a visitor whose six months are over, and who
-  is still signed in to Spotify in that browser, may be back from **Log in** without having pressed anything
-  there: "may", and not seen here.
+- **Signing in again unseen is in none of the pages, and Spotify does it all the same** (until 29 December
+  2026 this said that there was no such thing). Neither page on the flows has a parameter or a way to
+  authorize without the visitor's browser going to Spotify (no `prompt=none`, no frame); what they offer for
+  it is the refresh token ("Use the refresh token to get a new one without asking the user to log in again.").
+  Spotify's login page, asked for with no account and no app named, came with `x-frame-options: deny`: it
+  can't be put in a frame of this site's. What the page on the flow without PKCE does say, of `show_dialog`:
+  "If `false` (default), a user who has already approved the app may be redirected straight to your
+  `redirect_uri`." The PKCE page lists no such parameter, and the site sends none. What Spotify did with each
+  flow on 29 December 2026 is in the next list: it stops every PKCE sign-in at its own page, and sends one
+  made without PKCE straight back, in a frame too, since what the frame is given then is a redirect and no
+  page of Spotify's.
 - **Not said anywhere read**: whether an access token still works once a renewal has brought another (the site
   takes it that it does, until its own end; it did each time it was watched); what the SDK's player does with
   its music while it waits to be handed a token (watched too: it plays on, and pauses and plays again); and
   whether it connects again by itself after an authentication error (not seen: none has come). What was
   watched is under "Staying logged in", "Seen on Spotify itself".
 
-What the site does with this is under "Signing in", "Staying logged in".
+Read on 29 December 2026 (the pages on the authorization-code flow without PKCE, "Refresh Tokens" and on
+redirect URIs, none of which shows when it was last changed; and Spotify's player as it is served,
+`https://sdk.scdn.co/spotify-player.js` and the script of the frame it makes,
+`https://sdk.scdn.co/embedded/index.js`), and seen that day on Spotify itself (the owner's account in their
+test profile, Chrome, nothing typed or pressed on a page of Spotify's), for asking again, unseen, for a
+session that Spotify has ended, and for what becomes of a tab's player:
 
-Read on 29 December 2026 (Spotify's player as it is served, `https://sdk.scdn.co/spotify-player.js` and the
-script of the frame it makes, `https://sdk.scdn.co/embedded/index.js`), and seen that day on Spotify itself
-(the owner's account in their test profile, Chrome, nothing typed or pressed on a page of Spotify's), for
-what becomes of a tab's player:
-
+- **The flow without PKCE is for a server that has the app's secret.** "Use it for apps with a server that can
+  keep the Client Secret private." The code is exchanged with an `Authorization` header, "the word `Basic`, a
+  space, and the Base64 encoding of `client_id:client_secret`", and "Keep the Client Secret on your server.
+  Never send this request from a browser or mobile app." A refresh token given that way is renewed that way
+  ("The request fails without the secret."), and one given to a PKCE sign-in as before ("Don't send a Client
+  Secret. Add `client_id` to the body instead."). Six months and `invalid_grant` are the same for both.
+- **Without PKCE, a redirect address must be registered to the port.** "The redirect URI you provide in the
+  authorization request must exactly match one of the redirect URIs registered in your app settings. The only
+  exception is the port of a loopback address in a PKCE request"; "Other redirect URIs, and Authorization Code
+  requests without PKCE, must match exactly, including the port."; "If your app gets a different port each
+  time it starts, use the PKCE flow."
+- **A PKCE sign-in always stops at Spotify's page** (seen at 00:00 and 00:02). From a browser signed in to
+  Spotify, on an account that had allowed the app with the same permissions the day before, `/authorize` with
+  a challenge answered with its own page ("Authorize - Spotify", with "Not you?", an Agree and a Cancel), and
+  stood there; in a frame, that page was blocked.
+- **The same sign-in without a challenge comes straight back** (seen at 00:04, and twelve times in all that
+  night). `/authorize` answered 303 to the site's callback with a code and the state, in 0.1 to 0.4 s, in a
+  tab and in a hidden frame of the site's page alike. The account had only ever allowed the app through PKCE
+  sign-ins: what Spotify keeps is that the account allows the app, not by which flow it said so. With
+  `show_dialog=true` it stopped at its page instead (01:37).
+- **Only at a registered port** (seen at 01:36). With the port of the redirect address changed to one the app
+  has not registered (two were tried), the same request was answered 303 to that address with
+  `error=server_error` and no code; with the site's own port, a code. So Spotify does what its page says, and
+  says it as an error at the address, not on a page of its own. With `show_dialog=true` its page stood for an
+  unregistered port too; what a press of Agree brings there was not tried.
+- **Such a code is exchanged with the secret, and the session it makes is renewed with it** (seen at 00:55,
+  01:25 and 03:28: "Seen on Spotify itself on 29 December", under "Staying logged in"). A made-up refresh
+  token presented with the secret is answered `invalid_grant`, as one presented without.
+- **Spotify's sign-in may not be framed, and a redirect asks no frame's leave.** `/authorize`'s page comes
+  with `x-frame-options: deny`; its 303 is followed by a frame before anything is shown. What comes back then
+  is this site's own callback, which the site forbids in a frame as it does every page of its own
+  (`next.config.ts`): Chrome blocks the answer (which is empty), keeps the cookies it set, tells the page that
+  the frame has loaded, and writes one line of error in the console.
+- **Whether Spotify is given its cookies inside a frame of this site's is the browser's to say** (their
+  makers' pages, read on 29 December 2026). Chrome gives them as it comes, and not in an Incognito window ("By
+  default, third-party cookies are blocked in Incognito mode.", Chrome's help; Google wrote on 22 April 2025
+  that it would "maintain our current approach to offering users third-party cookie choice in Chrome"). Safari
+  doesn't ("Cookies for cross-site resources are now blocked by default across the board.", WebKit, 24 March
+  2020). Firefox keeps them apart for each site they are met on (Total Cookie Protection, "a default feature
+  for all Firefox desktop users worldwide": "a separate “cookie jar” for each website you visit"; Mozilla, 14
+  June 2022). Brave "blocks both third-party cookies and third-party storage (e.g. storage in iframes) by
+  default" (its page on Shields). In those the frame finds nobody signed in to Spotify, Spotify answers with a
+  page of its own, and the session ends as it did before. Only Chrome as it comes was tried.
 - **One player to a page** (read in Spotify's script, and seen at 00:56). The script makes one hidden frame
   for a page and one listener for what that frame says. Each `new Spotify.Player` takes the listener for
   itself, so only the newest player hears anything (an older one's `connect()` and `getCurrentState()` never
@@ -590,7 +642,7 @@ what becomes of a tab's player:
   with another session's token 5 and 20 s after, no longer had it. Music playing in the tab was over about a
   second after **Log out** was pressed (the player held nothing 0.9 and 1.1 s after it).
 
-What the site does with it is under "Playing", "The tab's player, over time".
+What the site does with this is under "Signing in", "Staying logged in" and, for the player, "Playing".
 
 ## How the web calls the API
 
@@ -746,10 +798,11 @@ What the browser calls (`SITE_API` in `lib/api/endpoints.ts`, used through `lib/
 
 | Route | Answers | Errors (`code`) | Cache |
 | --- | --- | --- | --- |
-| `GET /api/auth/login?returnTo=/path` | 307 to Spotify's sign-in | 503 `SPOTIFY_NOT_CONFIGURED` | none |
-| `GET /api/auth/callback?code=&state=` | 307 back to `returnTo` with `?spotify=connected`, `denied` or `failed` | (said in `?spotify=`) | none |
+| `GET /api/auth/login?returnTo=/path` | 307 to Spotify's sign-in, with a PKCE challenge | 503 `SPOTIFY_NOT_CONFIGURED` | none |
+| `GET /api/auth/login?quiet=1` | 307 to Spotify's sign-in, made with the app's secret and no PKCE challenge: the sign-in started unseen, in a frame of a page whose session Spotify has just ended ("Staying logged in") | 403 `NOT_AGAIN` (the token route gave this browser no leave, or the leave is used up; the site has no client secret; the request is another site's), 503 `SPOTIFY_NOT_CONFIGURED` | none |
+| `GET /api/auth/callback?code=&state=` | 307 back to `returnTo` with `?spotify=connected`, `denied` or `failed`. For a sign-in started unseen: an empty 200, whatever came of it, which `GET /api/auth/token` then says | (said in `?spotify=`) | none (`no-store` for the 200) |
 | `POST /api/auth/logout` | 204 | 403 `CROSS_SITE` | `no-store` |
-| `GET /api/auth/token` | `SessionToken`: `{ accessToken, expiresAt, lastsMs }`, renewed first when it has under six minutes left; `null` when nobody is signed in, with a 200. `?fresh=1` renews it whatever it has left | 403 `CROSS_SITE`, 502 `SPOTIFY_UNAVAILABLE` (the token has run out and can't be renewed just now; with `Retry-After` when Spotify gave one) | `no-store` |
+| `GET /api/auth/token` | `SessionAnswer`: `{ data, again? }`. `data` is a `SessionToken`, `{ accessToken, expiresAt, lastsMs }`, renewed first when it has under six minutes left; `null` when nobody is signed in, with a 200. `?fresh=1` renews it whatever it has left. `again: true`, beside a `null`: Spotify has just ended the session, and the page may ask for another unseen, once (`GET /api/auth/login?quiet=1`) | 403 `CROSS_SITE`, 502 `SPOTIFY_UNAVAILABLE` (the token has run out and can't be renewed just now; with `Retry-After` when Spotify gave one) | `no-store` |
 | `GET /api/me/library` | `Library`: `{ connected, profile, albums, songs, recent, resume, leftOut? }`. Signed out: `connected: false` and empty lists, with a 200 (the cookies are left as they are) | 403 `SPOTIFY_ACCOUNT_REFUSED` (Spotify refused the account; its cookies are cleared), 403 `OWNER_PREMIUM_REQUIRED` (Spotify refuses the app itself until it sees its owner's Premium; the visitor stays signed in), 429 `RATE_LIMITED` (Spotify asks to be left alone, `Retry-After` saying for how long) and 502 `SPOTIFY_UNAVAILABLE` (it doesn't answer): the visitor stays signed in through both | `private, no-store` |
 | `GET /api/me/albums/{id}/tracks?offset=` | `TracksPage`: `{ tracks, next }`, fifty of an album's tracks at most from `offset` (0 to 499), and where the next page starts (`null`: there are no more) | 400 `BAD_ALBUM_ID` / `BAD_OFFSET`, 401 `SIGNED_OUT`, 404 `ALBUM_NOT_FOUND`, 429 `RATE_LIMITED` (with `Retry-After`), 502 `SPOTIFY_UNAVAILABLE` | `private, no-store` |
 | `GET /api/albums/{id}` | `Release`: an album of the shop's shelf, with its tracks and its copyright lines | 400 `BAD_ALBUM_ID`, 404 `ALBUM_NOT_FOUND`, 502 `SHELF_UNAVAILABLE` | public 1 h (shared caches 1 day) |
@@ -850,7 +903,11 @@ token: `null` there is the end; a token, and the call is made once more ("Signin
 
 ## Signing in
 
-The authorization-code flow with PKCE (`lib/spotify/session.ts`). No client secret is involved.
+The authorization-code flow with PKCE (`lib/spotify/session.ts`). No client secret is involved, whether or not
+the site is given one: Spotify takes a PKCE sign-in at any port of a registered loopback address, which is how
+`npm run dev` signs in on whatever port it finds free, and takes one made with the secret only at an address
+registered to the port ("Spotify's rules this is built to"). The secret serves one sign-in, which no visitor
+starts: the one that asks again for a session Spotify has ended ("Staying logged in").
 
 1. `GET /api/auth/login?returnTo=/songs` makes a verifier, its S256 challenge and a state, keeps them in an
    `httpOnly` cookie for ten minutes (`mc_pkce`, path `/api/auth`), and redirects to Spotify with the scopes
@@ -859,9 +916,11 @@ The authorization-code flow with PKCE (`lib/spotify/session.ts`). No client secr
 2. Spotify sends the visitor back to `GET /api/auth/callback`. The state must be the cookie's. The code and the
    verifier are exchanged for tokens.
 3. The tokens are kept in `httpOnly`, `SameSite=Lax` cookies (`Secure` over https): the access token until a
-   minute before it expires (`mc_at`), the refresh token for 180 days from when it was given (`mc_rt`; 60 days
-   until 27 December 2026). Spotify takes a refresh token for six months from the sign-in, whatever the cookie
-   says.
+   minute before it expires (`mc_at`), the refresh token for 400 days, the longest Chrome keeps any cookie
+   (`mc_rt`; 180 days until 29 December 2026, 60 until the 27th). Spotify takes a refresh token for six months
+   from the sign-in, whatever the cookie says. The cookie outlasts the token so that the end of the six months
+   is Spotify's to say (`invalid_grant`), which the site can act on, and not a cookie's that has gone without
+   a word.
 4. The visitor lands on the page they came from with `?spotify=connected` (or `denied`, `failed`). The page
    removes the parameter from the address and says how it went in a toast: for `connected`, once their library
    has answered, since only that says whether Spotify let the account in.
@@ -897,7 +956,9 @@ then a visitor was taken for logged out whenever their library couldn't be read 
 **Log in**. And a refresh token could be spent twice: a request that had left the browser before a renewal's
 answer set the new cookies arrived with the old one, Spotify refused it, and the cookies the renewal had just
 set were cleared. Now a session lasts for as long as Spotify takes its refresh token, six months from the
-sign-in ("Spotify's rules this is built to"), and nothing else ends it.
+sign-in ("Spotify's rules this is built to"), and nothing else ends it. And since 29 December 2026 its end
+need not be seen either: where the site has the app's client secret, a session that Spotify has ended is asked
+for again without the visitor ("When a session does end", below).
 
 - **Whether somebody is logged in is `GET /api/auth/token`'s to say**: a token, or `null`. It is the first
   thing a page asks (one request, and no error for the visitor who isn't logged in), and the library is asked
@@ -925,7 +986,9 @@ sign-in ("Spotify's rules this is built to"), and nothing else ends it.
 - **Only Spotify ends a session**, by refusing the refresh token (`invalid_grant`: the visitor removed the app
   from their account, or its six months are over), and only the token route acts on that: it clears the
   cookies and answers `null`. Spotify refusing the app itself (`invalid_client`), a rate limit and a fault of
-  Spotify's all leave the session alone.
+  Spotify's all leave the session alone. The refresh token's cookie is kept longer than Spotify takes the
+  token (400 days, since 29 December 2026), so that six months' end comes as that refusal, which the site can
+  answer (below), and not as a cookie that is gone.
 - **A route that finds no session says so and touches nothing** (401 `SIGNED_OUT`; "This site's routes"). The
   page then asks the token route for a fresh token (`?fresh=1`): `null` is the end; given a token, the page
   makes the call once more. Refused again, that is a fault (said as 502), not a sign-out.
@@ -936,11 +999,39 @@ sign-in ("Spotify's rules this is built to"), and nothing else ends it.
   sheet says "Spotify's player lost its connection. Press play to go on.", and the press makes another (for
   which, on Spotify itself, there turned out to be no device until the page is loaded again: "The tab's
   player, over time").
-- **When a session does end** while a page is open, what was Spotify's is put away (the player, which is
-  disconnected; its queue; the visitor's shelves), the header offers **Log in**, and the page says "Your
-  Spotify session has ended. Log in again to see your library and to listen." Signing in again is Spotify's
-  page, gone to and come back from: there is no doing it unseen ("Spotify's rules this is built to"), and it
-  loads the page anew, so music stops there.
+- **When a session does end** while a page is open, and the site has the app's client secret
+  (`SPOTIFY_CLIENT_SECRET`), it is first asked for again, unseen (since 29 December 2026). The token route, as
+  it ends the session, says so (`again: true`) and gives the browser a leave that lasts two minutes and serves
+  once (`mc_again`, an `httpOnly` cookie for `/api/auth`). The page puts a frame nobody sees at `GET
+  /api/auth/login?quiet=1`, which takes the leave and sends the frame on to Spotify's sign-in with the app's
+  id, a state and no PKCE challenge. A browser that is still signed in to Spotify, on an account that still
+  allows the app, is sent straight back to the callback with a code ("Spotify's rules this is built to"); the
+  callback exchanges it with the secret, keeps the new tokens, and answers the frame with nothing. The page
+  gives the frame 8 s, takes it away, and asks the token route once more. A token, and the session goes on:
+  the player, its queue and the music are as they were, nothing is said, and a press that found the session
+  ended is made again and taken. The library is read again, since the session is that of whoever is signed in
+  to Spotify in that browser now: as a rule the same visitor, and if not, the shelves become the other's.
+- **When that can't be done**, the session ends as it always did: what was Spotify's is put away (the player,
+  which is disconnected; its queue; the visitor's shelves), the header offers **Log in**, and the page says
+  "Your Spotify session has ended. Log in again to see your library and to listen." Logging in again is then
+  one press and Spotify's page, gone to and come back from, which loads the page anew, so music stops there.
+  It can't be done where the site has no client secret; where the visitor is no longer signed in to Spotify in
+  that browser, or has removed the app from their account (Spotify then answers with a page of its own, which
+  no frame may show); where the browser doesn't give Spotify its cookies inside another site's frame (Safari,
+  Firefox and Brave as they come, and a private window of Chrome's, by their makers' accounts: only Chrome as
+  it comes was tried); and where the site runs at an address the Spotify app has not registered to the port
+  (Spotify answers `server_error`, which the server's log says).
+- **Only that sign-in is made with the secret.** The one a visitor starts is PKCE, with a secret set or
+  without ("Signing in"). The session that an unseen sign-in makes is renewed with the secret, and its refresh
+  token's cookie says so (it begins `secret.`); one made by **Log in** is renewed without, as before. A site
+  whose secret is taken away ends the sessions made with it, which nothing can renew then, and asks for none
+  again. A secret that Spotify turns away at an exchange (`invalid_client`) is not presented for another by
+  that copy of the server: no session is asked for again until it is put right and the server started again.
+- **Who may start a sign-in unseen.** This site's own page only (`Sec-Fetch-Site: same-origin`), and only with
+  the leave the token route gave as it ended a session: so no other site can have a visitor signed in here,
+  and no page can sign in a visitor who has logged out, or who never logged in. Whatever comes of such a
+  sign-in, its answer is an empty 200, never the page with `?spotify=`; and it leaves the waits Spotify asked
+  for as they are, which a sign-in the visitor makes forgets.
 - **A library that can't be read says nothing of the session.** The visitor stays logged in, with the library
   the page has or, failing one, the shop's shelves, and is told why: "Spotify isn't answering just now. You're
   still logged in: your library is read again as soon as it does."; or, when Spotify asks to be left alone
@@ -956,7 +1047,8 @@ sign-in ("Spotify's rules this is built to"), and nothing else ends it.
 - **The visitor's other tabs** hear of a login and of a logout (a mark in `localStorage`,
   `my-collection:session`, which holds a time and nothing else): each forgets what it kept, and asks the token
   route again. A tab that hears of a logout disconnects its player as the one that was pressed does; one that
-  hears of a login connects the player it has again.
+  hears of a login connects the player it has again. A session asked for again unseen is told to them the same
+  way, and each reads its library again.
 - **What can still cost a session**, short of Spotify ending it. A renewal whose answer never reaches the
   browser (the connection cut in that moment, the tab closed on it) leaves the browser with the refresh token
   that the renewal spent: asked again within the minute at the same copy of the server, it is given that
@@ -1033,10 +1125,29 @@ and 15:09:09 as the server counts them (`README.md`, "Checks", has them whole).
   (Mended the next day: the player is disconnected, and Spotify's list was asked. Below.)
 
 **Seen on Spotify itself on 29 December** (2026, 00:55 to 01:26 and 03:28 to 03:30: the owner's development
-server, their account in the test profile, headless Chrome at 390×844 with touch, muted; nothing typed or
-pressed on a page of Spotify's, and no token, cookie, code or state read). Three walks. The first ran on the
-change as first written, which made a new player after a logout; the second and third on the player as it is.
+server at the address its Spotify app has registered, their account in the test profile, headless Chrome at
+390×844 with touch, muted; nothing typed or pressed on a page of Spotify's, and no token, cookie, code or
+state read). Three walks. A session was ended each time as on the day before: a made-up refresh token put in
+the browser's cookie, which Spotify turned away (`invalid_grant`). The first walk ran on the change as first
+written, which made a new player after a logout; the second on the player as it is; the third on all of the
+code as it is, after the sign-in a visitor starts (which no walk presses) had gone back from the secret to
+PKCE.
 
+- **Logged in unseen as a page loads** (each walk). With a refresh token that Spotify turns away, the token
+  route answered `null` with `again` (0.27 to 0.30 s); the page's frame went to the site's sign-in (307),
+  Spotify answered 303 to the callback in 0.23 to 0.25 s, the callback kept the new session and answered 200,
+  and the token route gave a token: 0.64, 0.50 and 0.54 s from the first answer to the token. The browser held
+  the session's two cookies, the refresh token's for 400 days, and the header named the visitor once the
+  library had been read (4.1 to 4.6 s), as at any load. Asked for a fresh token then, the route renewed it
+  with the secret (0.22 and 0.24 s).
+- **A session ended under the music** (the first and third walks). With a track of the library playing, the
+  refresh cookie was made one that Spotify turns away, the access token's cookie was put away as its end
+  would, and Next was pressed. `PUT /api/player/play` answered 401 `SIGNED_OUT`; the token route, asked for a
+  fresh token, `null` with `again`; the frame was back from Spotify in 0.41 and 0.18 s; the token route then
+  gave a token, and the press, made once more, was taken (204): 0.68 and 0.53 s from the session's end to the
+  new token, 1.9 and 1.6 s from the press to the play taken. In 55 looks over 14 s each time the header never
+  said **Log in**, the player was never silent and nothing was said; the next track played, on the same player
+  and device, and the library was read again behind it (5.1 and 4.5 s).
 - **Log out** (four times on the player as it is: twice with nothing playing, twice under the music).
   `disconnect()` was called 0.4 to 0.6 s after the press; its frame asked Spotify to delete the device
   (`DELETE …/track-playback/v1/devices/{id}`, 204) 0.1 to 0.3 s after that, and the player said that it holds
@@ -1046,20 +1157,25 @@ change as first written, which made a new player after a logout; the second and 
   devices, asked with another session's token from a page with none of the site's code, did not have the tab's
   device.
 - **Logged in again without loading the page** (the second and third walks: the page was told of a log-in
-  elsewhere, as another of the visitor's tabs would tell it). The library was read (4.6 and 3.6 s), and the
-  header then said "Logged in"; the page connected the player it had, which asked for its token and was
-  `ready` 0.34 s later with the same device id, 6.2 and 5.2 s after the page was told. One player had been
-  made in the page in all. Spotify's list of devices had it 3 and 1.7 s later, and still 23 s after it was
-  ready (the third walk). In the second walk the shelf's Play then played at the first asking (`PUT
-  /api/player/play` 204), and Spotify's list had the device as the active one.
+  elsewhere, as another of the visitor's tabs would tell it). The session was made anew in the frame (0.50 and
+  0.36 s), the library read (4.6 and 3.6 s), and the header then said "Logged in"; the page connected the
+  player it had, which asked for its token and was `ready` 0.34 s later with the same device id, 6.2 and 5.2 s
+  after the page was told. One player had been made in the page in all. Spotify's list of devices had it 3 and
+  1.7 s later, and still 23 s after it was ready (the third walk). In the second walk the shelf's Play then
+  played at the first asking (`PUT /api/player/play` 204), and Spotify's list had the device as the active
+  one.
 - **What the first walk showed of a second player.** With a new player made at the log-in that followed a
   logout, that player was `ready` with an id Spotify's list never had, while the device of the player
   disconnected before it was listed again, 19, 25 and 40 s after the logout: Spotify's frame had registered
   the first device anew ("Spotify's rules this is built to", "One player to a page"). Hence the one player,
   kept and connected again.
+- **The console**, for each session asked for again: the page's own `[api] Spotify has ended the session: it
+  is asked for again, unseen`, and Chrome's error for the callback's answer, which no frame may show ("Framing
+  '…' violates the following Content Security Policy directive: "frame-ancestors 'none'". The request has been
+  blocked."); and for the press that found the session ended, the 401 of its first try.
 
-What these walks cost the owner's account: nine sessions, eight reads of the library, and some 70 s of its
-music played with the sound off.
+What these walks cost the owner's account: nine sessions made unseen, eight reads of the library, and some
+70 s of its music played with the sound off.
 
 **Not tried against Spotify itself**: a sign-in that Spotify ends (the app removed from the account, or its
 six months over), which can't be made without removing the app and was watched against a stand-in for
@@ -1068,7 +1184,15 @@ browser and to an access token already handed out, nor that it answers `invalid_
 or a timeout of the account service's own (a renewal not sent stood for them); a renewal that brings another
 refresh token; a track that ends with nothing handed over before it (the queue's last, a track set to repeat,
 Spotify's own picks) while the player's token has run out; a track that has to start with no token to be had;
-a second tab; or more than one copy of the server.
+a second tab; or more than one copy of the server. Of asking again unseen: any browser but Chrome as it comes;
+a visitor who is no longer signed in to Spotify, or who has removed the app (Spotify's own page in a frame was
+seen for a PKCE sign-in only); a browser signed in to Spotify as somebody else by then; the deployed site,
+over https at its own registered address; and a second tab open as the session ends (the page was told of a
+log-in elsewhere by an event made for it). Those were walked against the stand-ins. And one thing nobody can
+try in a night: whether a session made unseen has six months of its own. Spotify's page counts them "from when
+the user authorizes your app" and doesn't say whether a sign-in that it sends straight back is one. If it is
+not, such a session would be ended at its first renewal, an hour on, and asked for again each time: the
+visitor would stay logged in, and their library be read once an hour.
 
 ## Playing
 
@@ -1112,7 +1236,8 @@ visitor's devices list it once; and one is all a page can have that plays, as Sp
   not taken for the music having moved to another device. A logout that comes while the player is still
   connecting for the first time puts it away all the same, and whoever waited for it is told that nobody is
   logged in. Until then a logout only paused the player, and the tab stayed among the visitor's devices until
-  it was closed.
+  it was closed. Nothing of this happens while a session is asked for again unseen ("Staying logged in"): the
+  player is put away only once that has come to nothing.
 - **A player that drops** (`not_ready`) is asked on the next press to connect again, and its `ready` is waited
   for, 8 s at most; one that comes back by itself is used as it is. Failing that it is disconnected and a new
   one is made (20 s for its first `ready`, as when the page made the first). A player put away at a logout is

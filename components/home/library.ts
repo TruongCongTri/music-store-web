@@ -1,6 +1,6 @@
 "use client";
 
-import { endSession, fetchLibrary, forgetSession, onSessionEnded, sessionToken, signOut, TIMER_AT_MOST_MS } from "@/lib/api/browser";
+import { endSession, fetchLibrary, forgetSession, onSessionAnew, onSessionEnded, sessionToken, signOut, TIMER_AT_MOST_MS } from "@/lib/api/browser";
 import { isApiError } from "@/lib/api/errors";
 import type { ArtistRef, Library, LibraryPart, Listen, Release, Resume, TrackRow } from "@/lib/music/types";
 
@@ -17,7 +17,8 @@ import type { ArtistRef, Library, LibraryPart, Listen, Release, Resume, TrackRow
  * ask Spotify again for what it gave minutes ago: every read is up to eleven requests against the app's quota.
  * For five minutes a copy is taken as it is; older, it is shown while Spotify is asked again; after a day it is
  * thrown away. Spotify lets what it gives be cached for a while, for performance, and no longer (docs/api.md,
- * "The cache"). Logging out, the session's end, and anybody logging in or out in another tab all forget it.
+ * "The cache"). Logging out, the session's end, a session made anew after Spotify had ended it, and anybody logging
+ * in or out in another tab all forget it.
  */
 
 /** Why the library on show may not be what Spotify has now: it doesn't answer, it asked to be left alone, or it refuses the app itself. */
@@ -405,6 +406,14 @@ export const visitorLibrary = {
     }
     // The site saying that nobody is signed in (any more), whenever it does: at the first asking, or hours in.
     onSessionEnded(() => nobody(!quiet && (state.library?.connected || hasCopy()) ? "lapsed" : null));
+    // A session that Spotify had ended, made anew without the visitor (lib/api/browser.ts): it is whoever is signed
+    // in to Spotify in this browser now. What the tab kept is of the session before, so the library is read again,
+    // here and in the visitor's other tabs; what is as it was stays where it is (`settle`).
+    onSessionAnew(() => {
+      forgetCopy();
+      remark();
+      void ask();
+    });
     void ask();
   },
   /** Resolves once the first asking has been answered, one way or another: the first load waits for it. */

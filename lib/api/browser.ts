@@ -11,7 +11,7 @@ import type {
   QueueRequest,
   RepeatRequest,
   SeekRequest,
-  SessionToken,
+  SessionAnswer,
   ShuffleRequest,
   TracksPage,
   Trailer,
@@ -32,7 +32,8 @@ import type { Artist, Library, Release } from "@/lib/music/types";
  * request at a time, in this tab and across the visitor's others, and before anything else that needs a token
  * which is running out. The token is asked for again minutes before its end, while the one in hand still works;
  * if that can't be done (offline, Spotify not answering) it is tried again, and nothing is taken to be over. Only
- * the route answering that nobody is signed in ends the session here.
+ * the route answering that nobody is signed in ends the session here; and where it says that the session Spotify
+ * has just ended may be asked for again, that is tried first, in a frame nobody sees (`signInUnseen`).
  */
 
 const TIMEOUT_MS = 15_000;
@@ -76,6 +77,8 @@ const RENEW_RETRY_MS = [5000, 10_000, 20_000, 40_000, 60_000];
 /** The lock the visitor's tabs take turns at the token route with, and how long a tab waits for its turn. */
 const TOKEN_LOCK = "my-collection:token";
 const TURN_WAIT_MS = 20_000;
+/** How long a sign-in started unseen is given to come back, before what the token route says is taken as it is. */
+const UNSEEN_WAIT_MS = 8000;
 /**
  * The longest a timer is set for. A browser counts a wait in 32 bits of milliseconds (some 24 days) and takes a
  * longer one for none at all: a token said to last for months would be asked for again at once, over and over.
@@ -92,6 +95,9 @@ let renewFailures = 0;
 let quietUntil = 0;
 let onlineHeard = false;
 const endings = new Set<() => void>();
+const beginnings = new Set<() => void>();
+/** A session has been asked for again unseen (`signInUnseen`), and no token has come since: one that does is a new session's. */
+let askedAnew = false;
 
 const signedOut = (endpoint: string) => new ApiError(endpoint, { status: 401, title: "Unauthorized", detail: "Not signed in with Spotify", code: "SIGNED_OUT" });
 const saysSignedOut = (e: unknown): e is ApiError => e instanceof ApiError && e.code === "SIGNED_OUT";
@@ -146,6 +152,7 @@ function renewLater(e: unknown) {
 export function endSession() {
   token = null;
   nobody = true;
+  askedAnew = false;
   window.clearTimeout(renewTimer);
   renewFailures = 0;
   quietUntil = 0;
@@ -163,18 +170,66 @@ export function onSessionEnded(listener: () => void): () => void {
   return () => void endings.delete(listener);
 }
 
-/** Asks the token route, and keeps what it says: a token and when to ask again, or that nobody is signed in. */
-async function readToken(fresh: boolean): Promise<Held | null> {
-  let data: SessionToken | null | undefined;
+/**
+ * Tells `listener` when a session that Spotify had ended has been made anew without the visitor (`signInUnseen`).
+ * It is whoever is signed in to Spotify in this browser now: as a rule the same visitor, but they may have changed
+ * accounts there since. Returns how to stop listening.
+ */
+export function onSessionAnew(listener: () => void): () => void {
+  beginnings.add(listener);
+  return () => void beginnings.delete(listener);
+}
+
+/**
+ * Signs in again where nobody sees it: a frame goes to the site's sign-in, and Spotify sends a browser that is
+ * still signed in to it, and still allows the app, straight back with a code, which the site's callback turns into
+ * a new session (docs/api.md, "Staying logged in"). Whatever Spotify would ask the visitor instead is its own page,
+ * which no frame may show: the attempt then ends there, with nothing seen. Resolves once the frame has loaded
+ * something, or has taken too long; what came of it is the token route's to say.
+ */
+function signInUnseen(): Promise<void> {
+  return new Promise((resolve) => {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    let timer = 0;
+    const done = () => {
+      window.clearTimeout(timer);
+      frame.remove();
+      resolve();
+    };
+    timer = window.setTimeout(done, UNSEEN_WAIT_MS);
+    frame.addEventListener("load", done);
+    frame.addEventListener("error", done);
+    frame.src = SITE_API.loginAgain;
+    document.body.append(frame);
+  });
+}
+
+/** What the token route says; a refusal for want of a session is its saying that nobody is signed in. */
+async function tokenAnswer(fresh: boolean): Promise<SessionAnswer | null> {
   try {
-    data = (await request<ApiItem<SessionToken | null>>("GET", fresh ? `${SITE_API.token}?fresh=1` : SITE_API.token))?.data;
+    return await request<SessionAnswer>("GET", fresh ? `${SITE_API.token}?fresh=1` : SITE_API.token);
   } catch (e) {
     if (!saysSignedOut(e)) {
       renewLater(e);
       throw e;
     }
-    data = null;
+    return { data: null };
   }
+}
+
+/** Asks the token route, and keeps what it says: a token and when to ask again, or that nobody is signed in. */
+async function readToken(fresh: boolean): Promise<Held | null> {
+  let answer = await tokenAnswer(fresh);
+  if (answer?.data === null && answer.again === true) {
+    // Spotify has ended the session, and the site lets the page ask for another: unseen, and before anything of the
+    // visitor's is put away. The route is then asked again, and its word is the last.
+    console.warn("[api] Spotify has ended the session: it is asked for again, unseen");
+    askedAnew = true;
+    await signInUnseen();
+    answer = await tokenAnswer(false);
+  }
+  const data = answer?.data;
   if (data === null) {
     endSession();
     endings.forEach((l) => l());
@@ -196,6 +251,10 @@ async function readToken(fresh: boolean): Promise<Held | null> {
   } else {
     // Little left to run: the route could not renew it just now, and handed it out as it was.
     renewLater(null);
+  }
+  if (askedAnew) {
+    askedAnew = false;
+    beginnings.forEach((l) => l());
   }
   return token;
 }

@@ -253,6 +253,15 @@ export interface SessionToken {
 }
 
 /**
+ * GET /api/auth/token's answer. `again`: the session that was here has just been ended by Spotify, and the page may
+ * ask to be signed in again unseen (GET /api/auth/login?quiet=1), once: said only where the site has the app's
+ * secret, since it is from a sign-in made with it that Spotify sends a visitor straight back.
+ */
+export interface SessionAnswer extends ApiItem<SessionToken | null> {
+  again?: true;
+}
+
+/**
  * GET /api/me/albums/{id}/tracks: a page of an album's tracks, and where the next page starts (counted in Spotify's
  * tracks, which may be more than the ones listed here: a local file is left out); null when there are no more.
  */

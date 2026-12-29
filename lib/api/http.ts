@@ -192,14 +192,18 @@ export const apiPut = (path: string, caller: Caller, query: Query, body?: unknow
 /** POST a command: a track for the queue, named in the address. */
 export const apiPost = (path: string, caller: Caller, query: Query, body?: unknown) => command("POST", path, caller, query, body);
 
-/** POSTs a form to Spotify's account service: a code or a refresh token for tokens (PKCE: no client secret). */
-export async function tokenRequest(form: Record<string, string>): Promise<SpotifyTokens> {
+/**
+ * POSTs a form to Spotify's account service: a code or a refresh token for tokens. `basic`: the app's own
+ * credentials for the `Authorization` header, for a sign-in made with the app's secret (one started unseen) and
+ * the renewals of its session; a PKCE sign-in sends none, and names the app in the form.
+ */
+export async function tokenRequest(form: Record<string, string>, basic?: string): Promise<SpotifyTokens> {
   const endpoint = "POST /api/token";
   let res: Response;
   try {
     res = await fetch(ACCOUNTS.token, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", ...(basic ? { Authorization: `Basic ${basic}` } : {}) },
       body: new URLSearchParams(form),
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",

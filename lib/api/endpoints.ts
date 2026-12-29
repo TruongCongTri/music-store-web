@@ -144,16 +144,23 @@ export const TOKEN_RENEWED_AHEAD_MS = 6 * 60_000;
 export const SITE_API = {
   /** GET `?returnTo=/path`: starts the sign-in (redirects to Spotify). */
   login: (returnTo: string) => `/api/auth/login?returnTo=${seg(returnTo)}`,
+  /**
+   * GET, in a frame nobody sees: a sign-in started unseen, with the app's secret, by a page whose session Spotify has
+   * just ended and which `token` has given leave (`again`). Nothing is shown; `token` says what came of it. 403
+   * `NOT_AGAIN` at any other time, and from any other site.
+   */
+  loginAgain: "/api/auth/login?quiet=1",
   /** GET: where Spotify sends the visitor back, with `code` and `state`. */
   callback: "/api/auth/callback",
   /** POST: forgets the visitor's tokens. */
   logout: "/api/auth/logout",
   /**
-   * GET → `ApiItem<SessionToken | null>`: the visitor's short-lived access token, for the Web Playback SDK, and
-   * the page's way of knowing that they are signed in; `null` when nobody is. It renews a token that has less than
+   * GET → `SessionAnswer`: the visitor's short-lived access token, for the Web Playback SDK, and the page's way of
+   * knowing that they are signed in; `null` when nobody is. It renews a token that has less than
    * `TOKEN_RENEWED_AHEAD_MS` left, and `?fresh=1` has it renew whatever is left. The one route that ends a session:
-   * Spotify refusing the refresh token clears the cookies here. 502 `SPOTIFY_UNAVAILABLE` when a token that has run
-   * out can't be renewed just now (the session stands).
+   * Spotify refusing the refresh token clears the cookies here, and `again` then says, where the site has the app's
+   * secret, that the page may ask for another session unseen (`loginAgain`). 502 `SPOTIFY_UNAVAILABLE` when a token
+   * that has run out can't be renewed just now (the session stands).
    */
   token: "/api/auth/token",
   /**
