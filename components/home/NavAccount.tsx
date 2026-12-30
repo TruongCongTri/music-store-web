@@ -56,12 +56,15 @@ export function NavAccount() {
   );
 }
 
-/** Whose account, and how it stands. */
+/**
+ * Whose account, and how it stands. The words are right-aligned, so new words of another width would move in place
+ * (Spotify, then the visitor's name): each is keyed by what it says, and comes in as new text instead.
+ */
 function Who({ name, note }: { name: string; note: string }) {
   return (
     <p className="nav_account-who">
-      <b>{name}</b>
-      <span>{note}</span>
+      <b key={`name:${name}`}>{name}</b>
+      <span key={`note:${note}`}>{note}</span>
     </p>
   );
 }

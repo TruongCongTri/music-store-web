@@ -342,7 +342,8 @@ The shop's name, its two shelves, the Index and the Spotify account (`components
   "Not logged in" with **Log in**, or the visitor's name with **Log out** (plain "Spotify", "Logged in", while
   their library can't be read). Its words have a set width (a long
   name ends in an ellipsis) and its button one size, and the button's room is kept while the page asks, so
-  nothing in the header moves when the answer comes. On a wide
+  nothing in the header moves when the answer comes; new words come in as new text, not as the old ones
+  changing width in place. On a wide
   screen it is the row's last item, as clear as the rest of the header, and the header's plate drops behind it
   as it does behind the Index: while the pointer rests on it, while a key is on its button, and while the Index
   is open, beside whose plate it then hangs. The name and the shelves stay in the middle whatever it says.
@@ -2771,7 +2772,7 @@ keeps its one line and its width, and long artists are cut short. On this code a
 (390×844, touch) and with reduced motion; at 1440×900 all but one: on **Next** the sheet's "Next in queue" loses
 the track that begins, and the rows under it rise by one (Back puts it back): left here, mended in the next
 entry. Also recorded, at the page's load: the visitor's name taking the place of "Spotify" in the header (Chrome
-counts a shift of 0.0001; nothing moves), and the preloader's cells moving as its intro plays (0.0001). The
+counts a shift of 0.0001; mended below), and the preloader's cells moving as its intro plays (0.0001). The
 typecheck, the lint and the build (293 pages) passed. Not run: any browser but Chrome.
 
 **The sheet's queue holds still** (30 December 2026). "Next in queue" was a list of albums, each a list of its
@@ -2794,6 +2795,13 @@ recoveries (113), the session's (107), the devices' (277) and the sheet's (140 a
 two lines (the random tag again), and passed when run again. The typecheck, the lint and the build (293 pages)
 passed. Not run: a screen reader (an album's tracks are no longer a list of their own under its name), and any
 browser but Chrome.
+
+**The header's name holds still** (31 December 2026). The account's words are right-aligned: as the visitor's
+name took the place of "Spotify", the new words of another width moved in place, and Chrome counted a shift of
+0.0001 at the page's load on Spotify itself, at a phone's size. The name and the note under it are now each
+known by what they say, so new words come in as new text. On Spotify itself, the walk of the entries above at a
+phone's size (390×844, touch) passed with no shift at all, at the load or after. The typecheck, the lint and the
+build (293 pages) passed. Not run: the walk at 1440×900 or with reduced motion, and any browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
