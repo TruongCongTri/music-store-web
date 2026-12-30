@@ -448,7 +448,8 @@ list, each with the number of records it stands for.
 - **Continue listening**: what the player holds now; failing that, what Spotify says the account was playing;
   failing that, where this browser left off (kept in `localStorage`, noted every five seconds while it plays).
   A title has room for two lines, from the first (a short one leaves the second empty), and the button is as
-  wide whether it says **Resume**, **Play** or **Pause**.
+  wide whether it says **Resume**, **Play** or **Pause**. The line under the title is one line: the time keeps
+  its width, and long artists are cut short.
 - **Recently played**: the account's last listens from Spotify, each song once, with what was played here since
   the page loaded in front. Without an account: what was played in this browser. A song that begins goes in
   front by changing what the cards show: none of them moves. Its count is as wide whether it says "—" or a
@@ -2754,6 +2755,21 @@ one line (the pitfall met before); run again, all 140 passed.
 
 The typecheck, the lint and the build (293 pages) passed. Not run: anything on Spotify itself, and any browser
 but Chrome.
+
+**The layout checks on Spotify itself** (30 December 2026). The checks of the three entries above, run on the
+owner's account (the test profile logged in unseen on a `next start` of the build at port 3001, headless Chrome,
+sound muted): the shelf's **Play** and **Pause**, two more records from "Recently added", the second pressed
+after the session was ended (refused, asked for again unseen, played), the sheet's **Next** and **Back**, and a
+release's **Play** and **Listen**, every shift recorded. At a phone's size "Continue listening" grew 16 px as a
+record by three artists began, and shrank back with the next, moving everything under it: the time beside the
+artists ("0:02 / 6:50") shrank to make room for them and broke onto a second line. Set into the block one by
+one, 24 of the library's 344 records made it 16 or 32 px taller; the demo's names are all short. Now the time
+keeps its one line and its width, and long artists are cut short. On this code all passed at a phone's size
+(390×844, touch) and with reduced motion; at 1440×900 all but one: on **Next** the sheet's "Next in queue" loses
+the track that begins, and the rows under it rise by one (Back puts it back), which this entry leaves as it is.
+Also recorded, at the page's load: the visitor's name taking the place of "Spotify" in the header (Chrome
+counts a shift of 0.0001; nothing moves), and the preloader's cells moving as its intro plays (0.0001). The
+typecheck, the lint and the build (293 pages) passed. Not run: any browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

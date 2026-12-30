@@ -2629,6 +2629,11 @@ span[data-button] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The time keeps its one line: long artists are cut short instead, and the record's block stays as tall. */
+.resume_meta > :last-child {
+  flex: none;
+  white-space: nowrap;
+}
 .resume_bar {
   position: relative;
   height: 2px;
