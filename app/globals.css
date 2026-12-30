@@ -2364,6 +2364,17 @@ span[data-button] {
   align-items: center;
   gap: 1rem;
 }
+/* Play and Pause lie in the one place, and the word not said is unseen: the button is as wide as the wider. */
+.shelf_play {
+  display: inline-grid;
+  justify-items: center;
+}
+.shelf_play > * {
+  grid-area: 1 / 1;
+}
+.shelf_play > :not([data-said]) {
+  visibility: hidden;
+}
 /* The small round way to add what is in front to the queue, beside its button. */
 .queue-button {
   display: grid;
@@ -2450,7 +2461,7 @@ span[data-button] {
   align-items: flex-start;
   gap: 0.3rem;
   color: var(--theme-soft);
-  /* Beside a wider button (Pause) it takes two lines on a phone: evenly, not with one word left over. */
+  /* Beside the button, as wide as Pause whatever it says, it takes two lines on a phone: evenly, not with one word left over. */
   text-wrap: balance;
   pointer-events: none;
 }
@@ -2537,10 +2548,34 @@ span[data-button] {
   padding: 0 0.5rem 1.1rem;
   color: var(--theme-soft);
 }
+/* The count over an unseen "00", ranged right in a box as wide whether it says "—" or a number. */
+.highlights_count {
+  display: grid;
+  text-align: right;
+}
+.highlights_count > * {
+  grid-area: 1 / 1;
+}
+.highlights_count > [aria-hidden] {
+  visibility: hidden;
+}
 .highlights_empty {
   padding: 0.25rem 0.5rem 0;
   max-width: 24rem;
   color: var(--theme-soft);
+}
+/*
+ * A block with nothing in it yet: its words over the room of what it will hold, kept unseen. The first thing
+ * played takes that room, and nothing under the block moves.
+ */
+.highlights_room {
+  display: grid;
+}
+.highlights_room > * {
+  grid-area: 1 / 1;
+}
+.highlights_room > [data-room] {
+  visibility: hidden;
 }
 
 /* Continue listening. */
@@ -2561,14 +2596,28 @@ span[data-button] {
   gap: 0.6rem;
   min-width: 0;
 }
+/* Room for two lines, whatever the title (the words stand on the second, by the artist): the block keeps its height. */
 .resume_title {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 1.88em;
+  height: 2lh;
   font-size: 1.75rem;
   overflow-wrap: anywhere;
+}
+.resume_title > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .resume_meta {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
+  min-height: 1lh;
   font-size: 0.875rem;
   color: var(--theme-soft);
 }
@@ -2680,11 +2729,16 @@ span[data-button] {
   height: 0.7rem;
   fill: currentColor;
 }
+/*
+ * Room for a title of two lines and two lines under it (1rem and 0.875rem, below), whatever a card says: a row is
+ * as tall when what its cards show changes.
+ */
 .card_text {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
   min-width: 0;
+  min-height: calc((2 * 1rem + 2 * 0.875rem) * 1.25 + 2 * 0.1rem);
   line-height: 1.25;
 }
 .card_title {

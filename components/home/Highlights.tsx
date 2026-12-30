@@ -219,16 +219,19 @@ export function Highlights() {
             <span data-line>Continue listening</span>
           </span>
         </p>
+        {/* Keyed apart, the room and the record: one comes in as the other goes, not one box turned into the other. */}
         {current ? (
-          <div className="resume" data-fade>
+          <div key="record" className="resume" data-fade>
             <Cd className="resume_cd" cover={current.cover} spinning={live ? (p.status === "playing" ? true : "paused") : false} />
             <div className="resume_body">
               {current.href ? (
                 <PageLink href={current.href} className="resume_title heading-s">
-                  {current.title}
+                  <span>{current.title}</span>
                 </PageLink>
               ) : (
-                <p className="resume_title heading-s">{current.title}</p>
+                <p className="resume_title heading-s">
+                  <span>{current.title}</span>
+                </p>
               )}
               <p className="resume_meta">
                 <span>{current.by}</span>
@@ -243,9 +246,23 @@ export function Highlights() {
             </div>
           </div>
         ) : (
-          <p className="highlights_empty paragraph-m" data-fade>
-            Nothing on the go. Press play on a disc and it will wait for you here.
-          </p>
+          <div key="room" className="highlights_room">
+            <p className="highlights_empty paragraph-m" data-fade>
+              Nothing on the go. Press play on a disc and it will wait for you here.
+            </p>
+            {/* A record's room, unseen: what is played first takes it, and nothing under it moves. */}
+            <div className="resume" data-room aria-hidden inert>
+              <Cd className="resume_cd" cover="" />
+              <div className="resume_body">
+                <p className="resume_title heading-s" />
+                <p className="resume_meta">
+                  <span>&nbsp;</span>
+                </p>
+                <span className="resume_bar" />
+                <Button>Resume</Button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
 
@@ -255,14 +272,19 @@ export function Highlights() {
           <span className="mask">
             <span data-line>Recently played</span>
           </span>
-          <span className="mask">
+          {/* As wide as two digits, whatever it says; and the dash and the count are two things, not one text
+              growing leftwards: the count comes in where the dash was, and nothing moves along. */}
+          <span className="mask highlights_count">
             <span data-line className="tabular">
-              {recent.length ? String(recent.length).padStart(2, "0") : "—"}
+              {recent.length ? <span key="count">{String(recent.length).padStart(2, "0")}</span> : <span key="none">—</span>}
+            </span>
+            <span className="tabular" aria-hidden>
+              00
             </span>
           </span>
         </p>
         {recent.length ? (
-          <div className="strip">
+          <div key="row" className="strip">
             {/* Keyed by place, not by song: a song begun here goes in front by changing what each card shows, where
                 keyed by song it would push every card along under the visitor's eyes. */}
             {recent.map((item, place) => (
@@ -270,9 +292,18 @@ export function Highlights() {
             ))}
           </div>
         ) : (
-          <p className="highlights_empty paragraph-m" data-fade>
-            {connected ? "Spotify has no recent listening for this account yet." : "What you play here will line up in this row."}
-          </p>
+          <div key="room" className="highlights_room">
+            <p className="highlights_empty paragraph-m" data-fade>
+              {connected ? "Spotify has no recent listening for this account yet." : "What you play here will line up in this row."}
+            </p>
+            {/* A row's room, unseen: the first song played here takes it, and nothing under it moves. */}
+            <div className="strip" data-room aria-hidden inert>
+              <span className="card">
+                <span className="card_art" />
+                <span className="card_text" />
+              </span>
+            </div>
+          </div>
         )}
       </div>
 

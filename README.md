@@ -365,7 +365,8 @@ The shop's name, its two shelves, the Index and the Spotify account (`components
 - **What is playing** has a plate of its own: on the dock (it steps aside while the Index is open), or alone
   at the foot of a wide screen. The shelf's foot (the hint, the queue button and **Play**) keeps its line
   whether or not something plays: on the dock it always stands clear of where the plate comes up, and on a wide
-  screen the plate, in the middle, never reaches it.
+  screen the plate, in the middle, never reaches it. **Play** is as wide as **Pause** whichever it says, so
+  nothing beside it moves as one turns to the other (on a phone the hint beside it takes two lines).
 
 ### Shelves and their order
 
@@ -446,11 +447,18 @@ list, each with the number of records it stands for.
 
 - **Continue listening**: what the player holds now; failing that, what Spotify says the account was playing;
   failing that, where this browser left off (kept in `localStorage`, noted every five seconds while it plays).
+  A title has room for two lines, and a short one stands on the second, by the artist.
 - **Recently played**: the account's last listens from Spotify, each song once, with what was played here since
   the page loaded in front. Without an account: what was played in this browser. A song that begins goes in
-  front by changing what the cards show: none of them moves.
+  front by changing what the cards show: none of them moves. Its count is as wide whether it says "—" or a
+  number.
 - **Recently added**: the shelf's last-saved releases (a library's `added_at`). A shelf with no such dates
   shows its first dozen as "New on the shelf".
+
+The highlights' blocks keep their height whatever they show. With nothing in them yet, "Continue listening" and
+"Recently played" keep the room of a record and of a row, empty, under their words: the first song played takes
+it. Every card has room for a title of two lines and two lines under it, so a row is as tall whatever its cards
+show (inside a card, the artist's line stands under the title: a line lower under a title of two).
 
 ### A release's page
 
@@ -2626,12 +2634,62 @@ of Chrome's count, as they come within a tenth of a second of the tap. **Play** 
 shelf's buttons, by 13 px on a phone and by 20 px at 1440×900: on a phone the hint beside them then takes two
 lines, as the stylesheet means it to, and its first line goes up 10 px; at 1440×900 the queue's button moves
 20 px to the left. And at 1440×900 the first record played fills "Continue listening", which grows by 67 px
-and takes the rows under it down. Not changed here: keeping them still would change the page when nothing
-plays (on a phone the hint on two lines at all times; room kept in "Continue listening" for a record it doesn't
-have).
+and takes the rows under it down. Not changed here, but in the next entry, as the owner chose: keeping them
+still changes the page when nothing plays (on a phone the hint on two lines at all times; room kept in
+"Continue listening" for a record it doesn't have).
 
 The typecheck, the lint and the build (293 pages) passed. Not run: anything on Spotify itself (how the row is
 laid out is the page's alone), and any browser but Chrome.
+
+**The shelf's Play and the highlights keep their room** (30 December 2026). The two shifts the entry before left
+open, mended as the owner chose:
+
+- **The shelf's button** holds **Play** and **Pause** in one place, the word not said unseen (each with its
+  roll-over), so it is as wide as **Pause** whichever it says: the hint and the queue's button beside it stay
+  where they are as one turns to the other. On a phone the hint takes its two lines at all times (the button is
+  62 px wide there where **Play** alone was 49, and 93 px at 1440×900 where it was 73).
+- **The highlights**, with nothing in them yet, keep the room of what they will hold, unseen under their words:
+  "Continue listening" a record's (its disc, a title of two lines, the artist, the bar, the button), "Recently
+  played" a row of one card. The first song played takes that room, and the rows under them stay where they
+  are. A record's title has room for two lines, a short one on the second (as in the player's sheet), and every
+  card has room for a title of two lines and two lines under it, so neither block changes height with what it
+  shows. The cost is before anything is played: the two blocks are 77 and 191 px taller than their words on a
+  phone, and 86 and 227 px at 1440×900.
+
+Found on the way, in the same moment, and mended with it: the count beside "Recently played" going from "—" to
+"01" grew 2 px leftwards (it now has two digits' room, and the dash and the number are two things, not one text
+that grows); React turned the room's box into the row's instead of replacing it (a `div` both, in one place),
+which Chrome counted as a move though nothing was seen to move (they are keyed apart); and on a phone the room's
+line for the artist, without words, was 0.03 px shorter than a line with words (`1lh` rounds down; it now holds
+a space).
+
+Against my own `next start` of the site:
+
+- **A new probe**, signed out on the demo shelf (its synthesiser playing, nothing asked of another host), at a
+  phone's size (390×844, touch), at that size with reduced motion, and at 1440×900, recorded every shift (those
+  Chrome leaves out after a tap too) while it pressed the shelf's **Play**, pressed it again, and pressed a
+  record of "Recently added" with the highlights in sight. Nothing moved from the page's opening to the last
+  press. The foot's three boxes and the blocks' heights and places held to a hundredth of a pixel, the count's
+  box too, and a long title and a short one left a record and a card as tall.
+- **The walk of a session Spotify ends under a press** (`back`), signed in on a pretend Spotify, recording every
+  shift, in seven runs (at a phone's size slow and at speed, with reduced motion, and at 1440×900 slow and at
+  speed): all passed, and nothing in the shelf's foot or the highlights moved at any time. On the code before,
+  the same walk had recorded both shifts at its first press.
+- **The older walks**: that of a session asked for again unseen and of **Log out** (110 checks at each of the
+  three settings with a secret, 37 without), and at a phone's size the player's recoveries (113), the session's
+  (107), the page left idle (40), the signed-out shelf (29), the sign-in's (26 of 27), the queue's (125), the
+  devices' (277) and the sheet's (140). All passed but the check that expects the refresh token's cookie to last
+  180 days, as before.
+
+Left as it is: a thing's own words changing in place. A record's title going from one line to two moves its
+first line up (the words stand on the second); inside a card, the artist's line stands under the title, a line
+lower under a title of two, so in "Recently played", where a song that begins changes what each card says, that
+line moves with it. Chrome counts both (0.0013 together on a phone, a long title against a short one). Keeping
+them still means changing how every card looks: a title's two lines kept under a short one, or titles of one
+line.
+
+The typecheck, the lint and the build (293 pages) passed. Not run: anything on Spotify itself (the layout is the
+page's own), and any browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
