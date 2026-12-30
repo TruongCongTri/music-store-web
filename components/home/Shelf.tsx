@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueueChoice } from "@/components/player/QueueChoice";
 import { PageLink } from "@/components/transitions/PageLink";
-import { Button, HoverText } from "@/components/ui/Button";
+import { Button, OneOf } from "@/components/ui/Button";
 import { Cd } from "@/components/ui/Cd";
 import { AddIcon, CloseIcon } from "@/components/ui/icons";
 import { artistNames, clock, pad2, releaseDay, runtime } from "@/lib/format";
@@ -192,16 +192,8 @@ export function Shelf() {
             {choice.menu}
             <span data-pop>
               <Button onClick={() => (here ? player.toggle() : player.play(target))} aria-label={going ? `Pause ${target.title}` : `Play ${target.title}`}>
-                {/* Both words lie in the one place, the one not said unseen: the button is as wide as Pause whichever
-                    it says, so that the hint and the queue's button beside it stay where they are. */}
-                <span className="shelf_play">
-                  <span data-said={going ? undefined : ""}>
-                    <HoverText>Play</HoverText>
-                  </span>
-                  <span data-said={going ? "" : undefined}>
-                    <HoverText>Pause</HoverText>
-                  </span>
-                </span>
+                {/* As wide as Pause whichever it says: the hint and the queue's button beside it stay where they are. */}
+                <OneOf words={["Play", "Pause"]} said={going ? "Pause" : "Play"} />
               </Button>
             </span>
           </span>

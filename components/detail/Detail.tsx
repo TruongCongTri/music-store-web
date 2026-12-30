@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { useShop } from "@/components/home/store";
 import { PageLink } from "@/components/transitions/PageLink";
-import { Button, ButtonLink, HoverText } from "@/components/ui/Button";
+import { Button, ButtonLink, HoverText, OneOf } from "@/components/ui/Button";
 import { Cd } from "@/components/ui/Cd";
 import { artistNames, availability, pad2, releaseDay, releaseType, runtime, trackPlace } from "@/lib/format";
 import { gsap, reducedMotion, useGSAP } from "@/lib/gsap";
@@ -94,6 +94,7 @@ export function Detail({ release, next }: { release: Release; next: Release | nu
 
   const here = p.release?.id === release.id;
   const going = here && (p.status === "playing" || p.status === "loading");
+  const playWords = release.kind === "album" ? "Play album" : "Play song";
   const real = !release.uri.startsWith("demo:");
   const album = release.album ? shop.find("album", release.album.id) : null;
   const place = trackPlace(release);
@@ -153,7 +154,8 @@ export function Detail({ release, next }: { release: Release; next: Release | nu
           <div className="release-hero_actions">
             <span data-button>
               <Button onClick={() => (here ? player.toggle() : player.play(release))} aria-label={going ? `Pause ${release.title}` : `Play ${release.title}`}>
-                {going ? "Pause" : release.kind === "album" ? "Play album" : "Play song"}
+                {/* As wide as its widest words whichever it says: the Spotify button beside it stays where it is. */}
+                <OneOf words={[playWords, "Pause"]} said={going ? "Pause" : playWords} />
               </Button>
             </span>
             {real ? (

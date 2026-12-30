@@ -511,6 +511,17 @@ body {
   gap: 0.4em;
   white-space: nowrap;
 }
+/* Words that take turns (Play, Pause) lie in the one place, those not said unseen: as wide as the widest. */
+.button_words {
+  display: inline-grid;
+  justify-items: center;
+}
+.button_words > * {
+  grid-area: 1 / 1;
+}
+.button_words > :not([data-said]) {
+  visibility: hidden;
+}
 .button:active {
   transform: scaleX(0.955) scaleY(0.954);
 }
@@ -2364,17 +2375,6 @@ span[data-button] {
   align-items: center;
   gap: 1rem;
 }
-/* Play and Pause lie in the one place, and the word not said is unseen: the button is as wide as the wider. */
-.shelf_play {
-  display: inline-grid;
-  justify-items: center;
-}
-.shelf_play > * {
-  grid-area: 1 / 1;
-}
-.shelf_play > :not([data-said]) {
-  visibility: hidden;
-}
 /* The small round way to add what is in front to the queue, beside its button. */
 .queue-button {
   display: grid;
@@ -2596,11 +2596,13 @@ span[data-button] {
   gap: 0.6rem;
   min-width: 0;
 }
-/* Room for two lines, whatever the title (the words stand on the second, by the artist): the block keeps its height. */
+/*
+ * Room for two lines, whatever the title, the words from the first: neither they nor the artist under them move
+ * when the title changes (a short one leaves its second line empty).
+ */
 .resume_title {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   height: 1.88em;
   height: 2lh;
   font-size: 1.75rem;
@@ -2741,7 +2743,11 @@ span[data-button] {
   min-height: calc((2 * 1rem + 2 * 0.875rem) * 1.25 + 2 * 0.1rem);
   line-height: 1.25;
 }
+/* Two lines of room whatever it says (a short title leaves the second empty): the lines under it never move. */
 .card_title {
+  flex: none;
+  height: 2.5em;
+  height: 2lh;
   font-size: 1rem;
   display: -webkit-box;
   -webkit-box-orient: vertical;

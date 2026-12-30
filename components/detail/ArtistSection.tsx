@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import { useLenis } from "@/components/home/SmoothScroll";
 import { useShop } from "@/components/home/store";
 import { PageLink } from "@/components/transitions/PageLink";
-import { Button, ButtonLink, HoverText } from "@/components/ui/Button";
+import { Button, ButtonLink, HoverText, OneOf } from "@/components/ui/Button";
 import { fetchArtist, fetchTrailer } from "@/lib/api/browser";
 import type { Trailer } from "@/lib/api/contracts";
 import { YOUTUBE } from "@/lib/api/endpoints";
@@ -309,7 +309,8 @@ export function ArtistSection({ release }: { release: Release }) {
           </h2>
           <span className="ruled_button release-artist_listen" data-ruled-button>
             <Button onClick={() => (here ? player.toggle() : player.play(release))} aria-label={going ? `Pause ${release.title}` : `Listen to ${release.title}`}>
-              {going ? "Pause" : "Listen"}
+              {/* As wide as Listen whichever it says: the trailer's button beside it stays where it is. */}
+              <OneOf words={["Listen", "Pause"]} said={going ? "Pause" : "Listen"} />
             </Button>
           </span>
           {trailer ? (

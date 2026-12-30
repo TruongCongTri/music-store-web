@@ -447,7 +447,8 @@ list, each with the number of records it stands for.
 
 - **Continue listening**: what the player holds now; failing that, what Spotify says the account was playing;
   failing that, where this browser left off (kept in `localStorage`, noted every five seconds while it plays).
-  A title has room for two lines, and a short one stands on the second, by the artist.
+  A title has room for two lines, from the first (a short one leaves the second empty), and the button is as
+  wide whether it says **Resume**, **Play** or **Pause**.
 - **Recently played**: the account's last listens from Spotify, each song once, with what was played here since
   the page loaded in front. Without an account: what was played in this browser. A song that begins goes in
   front by changing what the cards show: none of them moves. Its count is as wide whether it says "—" or a
@@ -458,7 +459,8 @@ list, each with the number of records it stands for.
 The highlights' blocks keep their height whatever they show. With nothing in them yet, "Continue listening" and
 "Recently played" keep the room of a record and of a row, empty, under their words: the first song played takes
 it. Every card has room for a title of two lines and two lines under it, so a row is as tall whatever its cards
-show (inside a card, the artist's line stands under the title: a line lower under a title of two).
+show; and a card's title has two lines of its own (a short one leaves the second empty), so the lines under it
+stand in one place whatever the title.
 
 ### A release's page
 
@@ -471,18 +473,20 @@ Four parts, set and sized after the reference's page for a film (both pages were
   "2 of 16", and what Spotify says when it won't play the release); then the disc. On a phone the head has two thirds of
   the screen, more when it needs it (a title of several lines), and the disc stands at its foot. On a wide
   screen it has the whole screen, and the disc stands in a frame marked by four plus signs, over **Play** and,
-  for a release from Spotify, **Spotify**.
+  for a release from Spotify, **Spotify**. **Play** is as wide whether it says **Play album** (or **Play song**)
+  or **Pause**, so **Spotify** beside it stays where it is.
 - **The artist's picture**, about a screen long (0.96 of one on a phone, 1.24 on a wide screen). The head is a
   sheet of paper lying on it, and the sheet's lower edge is not cut straight (see Motion), so a little of the
   picture already shows at the foot of the first screen. The picture is ruled across five times at even steps,
   and the artist's name stands on the rules in the display capitals: a line to a rule, each line somewhere else
   along its rule (`components/detail/ruled.ts`; the places are drawn from the name itself, so a name is always
   set the same way, and a name too long for its rules is set smaller). **Listen** hangs from one of the rules,
-  the first on a phone and the third on a wide screen, and reads **Pause** while this release plays; on a phone
-  it is the page's play button. The lines keep clear of it whatever it says. The picture comes from Spotify and
-  is dimmed under the words, which are the paper's white. An artist without one gets the release's cover
-  instead, and so does every artist of the demo shelf, which has no pictures of them: the sleeve as it is, or
-  out of focus when its scan is under 360 px across. Where there is neither, the name stands on a shorter, dark
+  the first on a phone and the third on a wide screen, and reads **Pause** while this release plays, as wide
+  either way (**Trailer** beside it stays where it is); on a phone it is the page's play button. The lines keep
+  clear of it whatever it says. The picture comes from Spotify and is dimmed under the words, which are the
+  paper's white. An artist without one gets the release's cover instead, and so does every artist of the demo
+  shelf, which has no pictures of them: the sleeve as it is, or out of focus when its scan is under 360 px
+  across. Where there is neither, the name stands on a shorter, dark
   frame. A soundtrack of a visitor's (a title such as "Interstellar (Original Motion Picture Soundtrack)" or
   "Arrival (Original Score)") shows its film's trailer instead, on a site with a YouTube key: the first teaser or
   trailer of the film's studio's own channel, found by the server ("A soundtrack's trailer" in `docs/api.md`).
@@ -2681,15 +2685,54 @@ Against my own `next start` of the site:
   devices' (277) and the sheet's (140). All passed but the check that expects the refresh token's cookie to last
   180 days, as before.
 
-Left as it is: a thing's own words changing in place. A record's title going from one line to two moves its
-first line up (the words stand on the second); inside a card, the artist's line stands under the title, a line
-lower under a title of two, so in "Recently played", where a song that begins changes what each card says, that
-line moves with it. Chrome counts both (0.0013 together on a phone, a long title against a short one). Keeping
-them still means changing how every card looks: a title's two lines kept under a short one, or titles of one
-line.
+Left as it is here, and mended in the next entry as the owner chose: a thing's own words changing in place. A
+record's title going from one line to two moves its first line up (the words stand on the second); inside a
+card, the artist's line stands under the title, a line lower under a title of two, so in "Recently played",
+where a song that begins changes what each card says, that line moves with it. Chrome counts both (0.0013
+together on a phone, a long title against a short one). Keeping them still means changing how every card
+looks: a title's two lines kept under a short one, or titles of one line.
 
 The typecheck, the lint and the build (293 pages) passed. Not run: anything on Spotify itself (the layout is the
 page's own), and any browser but Chrome.
+
+**Titles' lines and every Play button stay in place** (30 December 2026). What the entry before left, mended as
+the owner chose, with the other buttons whose words change:
+
+- **Buttons whose words take turns** lay all of them in one place, those not said unseen (`OneOf` in
+  `components/ui/Button.tsx`, which the shelf's **Play** now uses too): a release's head says **Play album**
+  (or **Play song**) and **Pause** at one width, so **Spotify** beside it stays put; the artist's picture says
+  **Listen** and **Pause** at one width, so **Trailer** stays put; "Continue listening" is as wide saying
+  **Resume**, **Play** or **Pause**. The player's own controls were already icons of one size.
+- **Titles**: a record's title in "Continue listening" starts on the first of its two lines (a short one leaves
+  the second empty), and a card's title has two lines of room, so neither the title's first line nor the lines
+  under it move when a title of one line gives way to one of two. On a phone a card with a short title shows a
+  line's gap between the title and the artist.
+
+Against my own `next start` of the site, the probes ran first on the code before and failed where they should:
+"Continue listening"'s button 62 px wide saying **Pause** and 49 saying **Play** on a phone (93 and 73 at
+1440×900), a long title against a short one moving the record's first line and a card's lines (two shifts),
+and at 1440×900 the head's button shrinking from 179 px to 93 as it turned to **Pause**, **Spotify**'s place
+with it (a shift Chrome left out after the click). On this code, at a phone's size (390×844, touch), with
+reduced motion, and at 1440×900:
+
+- **The home page's probe** (signed out, the demo shelf, every shift recorded, counted or not): nothing moved
+  from the page's opening to the last press, a long title and a short one moved nothing, and "Continue
+  listening"'s button was as wide saying **Pause** as **Play**.
+- **A release's page**: its record played from the head (on a phone, whose head hides its buttons, from
+  **Listen**) and paused from **Listen**; both buttons and their neighbours kept their boxes to the hundredth
+  of a pixel, and nothing moved.
+- **The walk of a session Spotify ends under a press** (`back`, slow, at a phone's size and at 1440×900): passed,
+  and nothing in the shelf's foot or the highlights moved at any time.
+- **The older walks**: the session asked for again unseen and **Log out** (110 at each of three settings with a
+  secret, 37 without), the player's recoveries (113), the session's (107), the page left idle (40), the
+  sign-in's (26 of 27, the 180-day cookie check as before), the queue's (125), the devices' (277) and the
+  sheet's (140). The signed-out shelf's walk read **Listen**'s whole text, which now holds the unseen **Pause**
+  too, and failed twice on that; read as the word said (a copy of it), it passed, 29 of 29 at a phone's size
+  and at 1440×900. Screen readers hear the button's own label, which says one thing.
+
+The typecheck, the lint and the build (293 pages) passed. Not run: anything on Spotify itself, a trailer's button
+beside **Listen** (the pretend site has no YouTube; its box is **Listen**'s neighbour, and **Listen** kept
+its own), and any browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

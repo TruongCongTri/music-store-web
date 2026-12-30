@@ -16,6 +16,22 @@ export function HoverText({ children }: { children: string }) {
   );
 }
 
+/**
+ * Words that take turns on one button (Play and Pause), all in the one place and the ones not said unseen: the
+ * button is as wide as the widest whichever it says, so that nothing beside it moves when they change.
+ */
+export function OneOf({ words, said }: { words: readonly string[]; said: string }) {
+  return (
+    <span className="button_words">
+      {words.map((word) => (
+        <span key={word} data-said={word === said ? "" : undefined}>
+          <HoverText>{word}</HoverText>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 const face = (children: ReactNode) => (
   <>
     <span className="button_rule" />

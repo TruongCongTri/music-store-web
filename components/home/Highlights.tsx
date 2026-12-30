@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { PageLink } from "@/components/transitions/PageLink";
-import { Button } from "@/components/ui/Button";
+import { Button, OneOf } from "@/components/ui/Button";
 import { Cd } from "@/components/ui/Cd";
 import { PauseIcon, PlayIcon } from "@/components/ui/icons";
 import { ago, artistNames, clock } from "@/lib/format";
@@ -242,7 +242,10 @@ export function Highlights() {
               <span className="resume_bar">
                 <i ref={bar} style={live ? undefined : { transform: `scaleX(${ratio})` }} />
               </span>
-              <Button onClick={() => (live ? player.toggle() : unfinished?.resume())}>{live ? (going ? "Pause" : "Play") : "Resume"}</Button>
+              <Button onClick={() => (live ? player.toggle() : unfinished?.resume())}>
+                {/* As wide as Resume whichever it says. */}
+                <OneOf words={["Resume", "Play", "Pause"]} said={live ? (going ? "Pause" : "Play") : "Resume"} />
+              </Button>
             </div>
           </div>
         ) : (
@@ -259,7 +262,9 @@ export function Highlights() {
                   <span>&nbsp;</span>
                 </p>
                 <span className="resume_bar" />
-                <Button>Resume</Button>
+                <Button>
+                  <OneOf words={["Resume", "Play", "Pause"]} said="Resume" />
+                </Button>
               </div>
             </div>
           </div>
