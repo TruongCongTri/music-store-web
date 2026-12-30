@@ -552,10 +552,14 @@ export function PlayerSheet() {
             <Notice p={p} signIn={shop.signIn} path={shop.path} />
 
             <div className="sheet_track" data-ui>
+              {/* Keyed by what they say: a song's title and artist come in new, where one text changed in place would
+                  move its start as it changed width (centred, on a wide screen). */}
               <h2 className="sheet_title heading-m">
-                <span>{shown.title}</span>
+                <span key={shown.title}>{shown.title}</span>
               </h2>
-              <p className="sheet_artist">{shown.artists}</p>
+              <p className="sheet_artist">
+                <span key={shown.artists}>{shown.artists}</span>
+              </p>
             </div>
 
             <div data-ui>

@@ -654,9 +654,10 @@ head fills as the track goes. That small player is a likeness drawn in CSS, to t
 
 **The sheet** (`components/player/PlayerSheet.tsx`) is the player in full: five black strips rise over the
 page, and the CD player stands on them in 3D. Under it are the track (a title takes two lines at most, and the
-room for two is kept for a short one too, so that the player, or a song's words, keeps its height from one song
-to the next), the timeline (to drag, or to step with the arrow keys), and what a player has on its face:
-shuffle, back, play, next, repeat. At the sheet's foot:
+room for two is kept for a short one too, which starts on the first: the player, or a song's words, keeps its
+height from one song to the next, and neither the title's first line nor the artist under it moves), the timeline
+(to drag, or to step with the arrow keys), and what a player has on its face: shuffle, back, play, next, repeat.
+At the sheet's foot:
 the queue, the sound (mute, and on a wide screen how loud; a phone has buttons of its own for that), the device
 it plays on, a song's words, the release's page, and **Eject**, which takes the disc out and puts the player
 away. The queue is the sheet's
@@ -2733,6 +2734,26 @@ reduced motion, and at 1440×900:
 The typecheck, the lint and the build (293 pages) passed. Not run: anything on Spotify itself, a trailer's button
 beside **Listen** (the pretend site has no YouTube; its box is **Listen**'s neighbour, and **Listen** kept
 its own), and any browser but Chrome.
+
+**The sheet's title starts on its first line** (30 December 2026). The player's sheet still keeps two lines for
+every title, but a short one now starts on the first and leaves the second empty, as in "Continue listening"
+and the cards, so neither the title's first line nor the artist under it moves between songs. On a wide screen
+the two were centred in boxes as wide as their words, which moved sideways as the words changed width: they
+are now centred in boxes as wide as the column (which looks the same), and their words are keyed by what they
+say, so a song's come in new rather than one centred text growing or shrinking in place, which Chrome counts.
+
+A new probe (signed out on the demo shelf: the sheet opened over a record, a long title and a short one put in
+as React puts a new song's, then **Next**, every shift recorded) failed on the code before: the first line moved
+24 px on a phone and 39 px at 1440×900, where the title's box also moved sideways (three shifts). On this code
+it passed at a phone's size (390×844, touch), with reduced motion, and at 1440×900: the first line and the artist
+stayed to the hundredth of a pixel, and nothing moved. The walks that use the sheet passed: the player's
+recoveries (113), the session's (107), the queue's (125), the devices' (277), and the sheet's at a phone's size
+(140) and at 1440×900 (136), in a copy that expects a short title on the first line. Its first run at a phone's
+size failed only its check that two of its titles take two lines: under that run's random tag one fitted on
+one line (the pitfall met before); run again, all 140 passed.
+
+The typecheck, the lint and the build (293 pages) passed. Not run: anything on Spotify itself, and any browser
+but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

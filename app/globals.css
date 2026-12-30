@@ -4009,12 +4009,12 @@ button.lyrics_line[aria-disabled="true"] {
   gap: 0.45rem;
   padding-bottom: 0.9rem;
 }
-/* A long title takes two lines, and no more; the room for two is kept for a short one too, which stands on the
-   second, by the artist. So the stage over it (the player, or a song's words) keeps its height from song to song. */
+/* A long title takes two lines, and no more; the room for two is kept for a short one too, which starts on the
+   first and leaves the second empty. So the stage over it (the player, or a song's words) keeps its height from
+   song to song, and neither the title's first line nor the artist under it moves when the song changes. */
 .sheet_title {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   height: 1.88em;
   height: 2lh;
 }
@@ -4594,8 +4594,8 @@ button.queue-row_main[aria-disabled="true"] {
   .sheet_now > .sheet_stage {
     max-width: none;
   }
+  /* Centred in boxes as wide as the column, not boxes as wide as the words: they don't move with the song. */
   .sheet_track {
-    align-items: center;
     text-align: center;
   }
   /* The light is the player's: it stops at the rule the queue begins at (the queue's width in from the sheet's edge). */
