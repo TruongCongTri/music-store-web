@@ -760,7 +760,8 @@ Every ease and duration is in `lib/motion.ts`, mirrored as CSS tokens in `app/gl
   which the count keeps moving. Where the browser can't, they are compiled as the stage is made, before
   anything moves. Until its first beat the count does not run while the page is stopped (a frame a quarter of a
   second late or more, and four seconds of that at most), so the nought is seen to come up whatever held the
-  page.
+  page. Its cells keep their full width as laid out throughout: one opens and folds by a clip, and the others
+  close up beside it by a slide, so nothing of it is moved by layout.
   A release's page opened directly has no count: the header's word and spinner stand for the wait. Then its
   disc comes up from under the screen's foot (from behind the dock, on a phone), small and tipped right back,
   and flies to its place with one full turn, its data side flashing past, over 1.35 s
@@ -2772,7 +2773,8 @@ keeps its one line and its width, and long artists are cut short. On this code a
 (390×844, touch) and with reduced motion; at 1440×900 all but one: on **Next** the sheet's "Next in queue" loses
 the track that begins, and the rows under it rise by one (Back puts it back): left here, mended in the next
 entry. Also recorded, at the page's load: the visitor's name taking the place of "Spotify" in the header (Chrome
-counts a shift of 0.0001; mended below), and the preloader's cells moving as its intro plays (0.0001). The
+counts a shift of 0.0001; mended below), and the preloader's cells moving as its intro plays (0.0001; mended
+below). The
 typecheck, the lint and the build (293 pages) passed. Not run: any browser but Chrome.
 
 **The sheet's queue holds still** (30 December 2026). "Next in queue" was a list of albums, each a list of its
@@ -2802,6 +2804,19 @@ name took the place of "Spotify", the new words of another width moved in place,
 known by what they say, so new words come in as new text. On Spotify itself, the walk of the entries above at a
 phone's size (390×844, touch) passed with no shift at all, at the load or after. The typecheck, the lint and the
 build (293 pages) passed. Not run: the walk at 1440×900 or with reduced motion, and any browser but Chrome.
+
+**The first load's count holds still** (31 December 2026). The count is a centred row of cells, and each one
+opened and folded by its width, so on every frame the cells beside it moved as laid out. Most frames moved them
+less than Chrome's 3 px and were not counted; a late frame moved them more (0.0001 at the load on Spotify
+itself, at 1440×900). Each cell now keeps its full width in the row: its mask is a clip, and the cells close up
+beside it by a slide. A new probe (signed out on the demo shelf, the first load, every cell's place as laid out
+and as drawn on every frame, and every shift) failed on the code before in 3 runs of 3 at a phone's size
+(390×844, touch) and at 1440×900: every cell moved as laid out, and Chrome counted 3 to 14 shifts of the count
+in each load. On this code it passed in 3 runs of 3 at each: no cell moved as laid out, no shift at all, and the
+cells drawn stood edge to edge as before (stills of the count, the mark and the figures, look right). On Spotify
+itself, the walk of the entries above passed at 1440×900 with no shift at all, the header's name included. The
+typecheck, the lint and the build (293 pages) passed. Reduced motion has no count, so nothing there changed.
+Not run: any browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

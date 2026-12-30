@@ -48,8 +48,10 @@ interface Cell {
   cell: HTMLElement;
   shell: HTMLElement;
   inner: HTMLElement;
-  /** As wide as what it holds, in pixels. */
+  /** As wide as what it holds, in pixels: always its width as laid out. */
   width: number;
+  /** How far it has unfolded (0 to 1): its mask and its place in the row, drawn by `lay`, never laid out. */
+  open: number;
   shown: boolean;
   /** A drum: the place on it of the figure it shows (0 to 19). */
   pos: number;
@@ -60,7 +62,7 @@ function cellsIn(root: HTMLElement, selector: string): Cell[] {
   for (const cell of root.querySelectorAll<HTMLElement>(selector)) {
     const shell = cell.querySelector<HTMLElement>(".preloader_shell");
     const inner = cell.querySelector<HTMLElement>("[data-inner]");
-    if (shell && inner) found.push({ cell, shell, inner, width: 0, shown: false, pos: 0 });
+    if (shell && inner) found.push({ cell, shell, inner, width: 0, open: 0, shown: false, pos: 0 });
   }
   return found;
 }
@@ -165,10 +167,7 @@ export function Preloader(props: PreloaderProps) {
       /* ---------------------------------------------------------------- how it starts */
 
       // Only the last drum stands open, its nought a step under its mask; the letters wait under theirs.
-      gsap.set(
-        cells.filter((c) => c !== units).map((c) => c.cell),
-        { width: 0 },
-      );
+      units.open = 1;
       gsap.set(
         letters.map((c) => c.inner),
         { yPercent: 100 },
@@ -193,9 +192,24 @@ export function Preloader(props: PreloaderProps) {
       };
       /** The count at its widest and its height; its place as laid out (`top`, `mid`); the room it has (`low` to `high`, `left` to `right`). */
       const box = { wide: 0, tall: 0, top: 0, mid: 0, low: 0, high: 0, left: 0, right: 0 };
+      /**
+       * Every cell keeps its full width in the row as laid out, so nothing in it is moved by layout while it unfolds
+       * (Chrome would count that as a shift): its mask is a clip, and the cells close up to the left of it, round the
+       * row's middle, by a slide.
+       */
+      const lay = () => {
+        const full = cells.reduce((sum, c) => sum + c.width, 0);
+        const shown = cells.reduce((sum, c) => sum + c.width * c.open, 0);
+        let closed = 0;
+        for (const c of cells) {
+          gsap.set(c.cell, { x: (full - shown) / 2 - closed, clipPath: `inset(0 ${c.width * (1 - c.open)}px 0 0)` });
+          closed += c.width * (1 - c.open);
+        }
+      };
       const measure = () => {
         const em = Number.parseFloat(getComputedStyle(count).fontSize) || 16;
         for (const c of cells) c.width = natural(c.inner);
+        lay();
         box.wide = Math.max(
           letters.reduce((sum, c) => sum + c.width, 0),
           units.width * drums.length,
@@ -257,12 +271,12 @@ export function Preloader(props: PreloaderProps) {
       const unfold = (c: Cell) => {
         if (c.shown) return;
         c.shown = true;
-        gsap.to(c.cell, { width: c.width, duration: m.letter, ease: m.ease.unfold, overwrite: true, onComplete: () => gsap.set(c.cell, { clearProps: "width" }) });
+        gsap.to(c, { open: 1, duration: m.letter, ease: m.ease.unfold, overwrite: true, onUpdate: lay });
       };
       const fold = (c: Cell) => {
         if (!c.shown) return;
         c.shown = false;
-        gsap.to(c.cell, { width: 0, duration: m.letter, ease: m.ease.fold, overwrite: true });
+        gsap.to(c, { open: 0, duration: m.letter, ease: m.ease.fold, overwrite: true, onUpdate: lay });
       };
       /** Writes the mark (no figures) or a number: cells unfold for what is new, and fold on what leaves upward. */
       const write = (figures: string | null, roll: number) => {
@@ -312,7 +326,7 @@ export function Preloader(props: PreloaderProps) {
       let pushing = false;
       let pushed = false;
       const startPush = () => {
-        const seen = cells.filter((c) => c.cell.getBoundingClientRect().width > 0.5);
+        const seen = cells.filter((c) => c.width * c.open > 0.5);
         const steps = Math.max(1, seen.length - 1);
         const spread = clamp(m.pushStagger, 0, 0.8);
         turns = cells.map((c) => {
@@ -481,7 +495,7 @@ export function Preloader(props: PreloaderProps) {
         gsap.ticker.remove(tick);
         window.removeEventListener("resize", measure);
         for (const call of calls) call.kill();
-        gsap.killTweensOf([orbit, joined, count, ...sides, ...sideTexts, ...[...cells, ...years].flatMap((c) => [c.cell, c.shell, c.inner])]);
+        gsap.killTweensOf([orbit, joined, count, ...sides, ...sideTexts, ...cells, ...[...cells, ...years].flatMap((c) => [c.cell, c.shell, c.inner])]);
         root.removeAttribute("data-live");
       };
     },
