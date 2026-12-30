@@ -447,7 +447,8 @@ list, each with the number of records it stands for.
 - **Continue listening**: what the player holds now; failing that, what Spotify says the account was playing;
   failing that, where this browser left off (kept in `localStorage`, noted every five seconds while it plays).
 - **Recently played**: the account's last listens from Spotify, each song once, with what was played here since
-  the page loaded in front. Without an account: what was played in this browser.
+  the page loaded in front. Without an account: what was played in this browser. A song that begins goes in
+  front by changing what the cards show: none of them moves.
 - **Recently added**: the shelf's last-saved releases (a library's `added_at`). A shelf with no such dates
   shows its first dozen as "New on the shelf".
 
@@ -2496,7 +2497,8 @@ the page's layout shifted once (by 0.0084), 0.6 s after the session's end and 0.
 token; what moved was not recorded. That walk had passed at that size in both its earlier runs, and the scenario,
 run four times more at that size recording what moved, saw nothing move after the page's opening. It takes
 neither path changed here: the player connected once and was never disconnected, and the session never ended in
-the page's eyes. It is left open. The typecheck, the lint and the build (293 pages) passed.
+the page's eyes. It is left open (found the next morning, two entries on: "Recently played" making room). The
+typecheck, the lint and the build (293 pages) passed.
 
 Not run: either corner on Spotify itself. A frame's own token can't be made to run out there short of an hour's
 wait, and the connects that go through late were seen there only before this change (12:32), not with the page
@@ -2556,8 +2558,8 @@ It now waits for the disconnect and checks that it came within those 5 s: it pas
 in the scenario of a session that Spotify ends under a press (`back`), the page's layout shifted, by 0.0298,
 0.24 s after the new session's token, as it had at 1440×900 in the afternoon (the entry before). Run six times
 more at that size, recording what moved, it saw nothing move after the page's opening. The scenario takes no path
-changed here: the player connected once and was never disconnected. It is left open. The typecheck, the lint and
-the build (293 pages) passed.
+changed here: the player connected once and was never disconnected. It was left open, and found the next morning
+(the next entry). The typecheck, the lint and the build (293 pages) passed.
 
 **On Spotify itself** (22:51 to 22:53 on the afternoon's code, 23:24 to 23:26 on this one: the owner's account
 in their test profile, headless Chrome at 390×844 with touch, muted; logged in unseen at each walk's start and
@@ -2587,6 +2589,49 @@ the callback in a frame.
 
 Not run: a frame whose own token has run out, on Spotify itself (it takes an hour's wait); a refusal for the
 account's plan there; and any browser but Chrome.
+
+**"Recently played" moves no card to make room** (30 December 2026). The layout shift that the walk of a session
+Spotify ends under a press (`back`) saw twice, left open in the two entries before, was "Recently played" making
+room. A song that begins goes in front of that row, and every card already in it moved along by one: 145 px on a
+phone, 185 px at 1440×900. The walk presses a record of "Recently added", the row under it, so the row was in
+sight. It moved at every such press, but Chrome leaves out of its count what moves within half a second of a
+tap, and so did the walk: the row moved inside that time unless the session took longer to be made anew, as in
+those two runs (0.63 and 0.31 s from its end to the new token; 0.07 to 0.2 s in the other runs but one, which
+stalled for 1.7 s and passed, what moved in it not recorded). The reruns that recorded what moved kept only what
+Chrome counts, and so saw nothing.
+
+The row's cards are now keyed by their place in it, not by song: a song that begins goes in front by changing
+what the cards show (one new to the row adds a card at its end), and no card moves.
+
+Against my own `next start` of the site, with a pretend Spotify, the walk ran recording every shift, those
+Chrome leaves out after a tap too, with what moved, the taps, and the row's cards as they changed:
+
+- **On the code before**: at speed, the row's first card, with its sleeve and its disc, moved along as the
+  pressed record began, 0.29 and 0.30 s after the tap at a phone's size (390×844, touch) and 0.39 s at
+  1440×900: not counted. With the pretend account service made to take 0.6 s over each request, the new token
+  came 0.75 to 0.80 s after the session's end, the row moved 2.2 to 2.3 s after the tap, and the walk failed:
+  by 0.0298 at a phone's size (both runs) and by 0.0084 at 1440×900, the two values seen before.
+- **On this code**, in nine runs (at a phone's size, at that size with reduced motion, and at 1440×900, slow and
+  at speed), nothing moved as the pressed record began, counted or not, and the walk passed. In the five that
+  noted it, the row's first card was the song begun, shown as playing, and the second the one before it.
+
+The older walks ran again, on a build of this code: that of a session asked for again unseen and of **Log out**
+(110 checks at each of the three settings with a secret, 37 without), and at a phone's size the player's
+recoveries (113), the session's (107), the sign-in's (26 of 27), the page left idle (40), the signed-out shelf
+(29), the queue's (125), the devices' (277) and the sheet's (140). All passed but the check that expects the
+refresh token's cookie to last 180 days, as before.
+
+Recording every shift found two more in the same walk, at its first press, older than this change and left out
+of Chrome's count, as they come within a tenth of a second of the tap. **Play** turning to **Pause** widens the
+shelf's buttons, by 13 px on a phone and by 20 px at 1440×900: on a phone the hint beside them then takes two
+lines, as the stylesheet means it to, and its first line goes up 10 px; at 1440×900 the queue's button moves
+20 px to the left. And at 1440×900 the first record played fills "Continue listening", which grows by 67 px
+and takes the rows under it down. Not changed here: keeping them still would change the page when nothing
+plays (on a phone the hint on two lines at all times; room kept in "Continue listening" for a record it doesn't
+have).
+
+The typecheck, the lint and the build (293 pages) passed. Not run: anything on Spotify itself (how the row is
+laid out is the page's alone), and any browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

@@ -263,8 +263,10 @@ export function Highlights() {
         </p>
         {recent.length ? (
           <div className="strip">
-            {recent.map((item) => (
-              <Card key={item.key} item={{ ...item, note: when(item.note) }} playingId={p.release?.id ?? null} going={going} />
+            {/* Keyed by place, not by song: a song begun here goes in front by changing what each card shows, where
+                keyed by song it would push every card along under the visitor's eyes. */}
+            {recent.map((item, place) => (
+              <Card key={place} item={{ ...item, note: when(item.note) }} playingId={p.release?.id ?? null} going={going} />
             ))}
           </div>
         ) : (
