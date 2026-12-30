@@ -594,7 +594,10 @@ that track on and queues the tracks that follow it on the release, under the rel
 press to queue adds to the same queue. What was queued before stays: another album played over a queue goes
 first, and what was there follows it (only the rest of that same release, from an earlier press of **Play**, is
 replaced). So the sheet's "Next in queue" is all that is to come, in the order it will play, and any of it can be
-taken out: a track, an album's tracks together, or all of it with **Clear**. It is kept in the page
+taken out: a track, an album's tracks together, or all of it with **Clear**. As it moves on, nothing in the list
+moves: its lines (an album's name, a track) keep their places, each line saying what follows it once a track
+begins, and the list keeps its tallest room while the sheet is open, so what stands under it stays put too. It is
+kept in the page
 (`lib/player/sequence.ts`), for Spotify's tracks and the demo shelf's alike. Shuffle puts each album in the
 queue in a random order where it stands, and back in its own; repeat goes round nothing, everything, this track.
 Everything: when the queue runs out, what has played since the last press of **Play** comes round again. A
@@ -2766,10 +2769,31 @@ artists ("0:02 / 6:50") shrank to make room for them and broke onto a second lin
 one, 24 of the library's 344 records made it 16 or 32 px taller; the demo's names are all short. Now the time
 keeps its one line and its width, and long artists are cut short. On this code all passed at a phone's size
 (390×844, touch) and with reduced motion; at 1440×900 all but one: on **Next** the sheet's "Next in queue" loses
-the track that begins, and the rows under it rise by one (Back puts it back), which this entry leaves as it is.
-Also recorded, at the page's load: the visitor's name taking the place of "Spotify" in the header (Chrome
+the track that begins, and the rows under it rise by one (Back puts it back): left here, mended in the next
+entry. Also recorded, at the page's load: the visitor's name taking the place of "Spotify" in the header (Chrome
 counts a shift of 0.0001; nothing moves), and the preloader's cells moving as its intro plays (0.0001). The
 typecheck, the lint and the build (293 pages) passed. Not run: any browser but Chrome.
+
+**The sheet's queue holds still** (30 December 2026). "Next in queue" was a list of albums, each a list of its
+tracks, every row known by its track: as a track began, its row went, and the rows under it rose by one; with
+several albums queued, all those after the first rose with it (on Spotify itself, three albums queued: two shifts
+at 1440×900, on **Next** and on **Back**). It is now one list of lines, an album's name and its tracks' lines
+after it, kept by their place: a track that begins takes its words out of the list, not its line, and each line
+says what follows it where it stood. A line's number and time come in new when they change (centred and
+right-aligned words that change width in place count as a move). The list keeps the tallest room it has had
+while the sheet is open, so its foot, and Spotify's picks under it, stay put as its last lines go; opened again,
+the room is measured anew. A new probe (signed out on the demo shelf: an album of 24 tracks played from its page,
+the queue in sight, **Next**, **Next**, **Back**, every shift recorded) failed on the code before at a phone's
+size and at 1440×900: the list's foot rose 48 px at each **Next**. On this code it passed at a phone's size
+(390×844, touch) and at 1440×900, each with reduced motion too: nothing moved, the foot stayed, and the sheet
+opened again had a room as tall as its list. On Spotify itself, the walk of the entry above passed at 1440×900
+with three albums queued: nothing moved. The walks that read the queue were given copies that read the new
+list: the queue's (125 at a phone's size, 125 at 1440×900) and the long album's (55 at each). The player's
+recoveries (113), the session's (107), the devices' (277) and the sheet's (140 at a phone's size, 136 at
+1440×900) passed; the sheet's at a phone's size failed once at first on its check that two of its titles take
+two lines (the random tag again), and passed when run again. The typecheck, the lint and the build (293 pages)
+passed. Not run: a screen reader (an album's tracks are no longer a list of their own under its name), and any
+browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

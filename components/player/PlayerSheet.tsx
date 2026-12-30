@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLenis } from "@/components/home/SmoothScroll";
 import { useShop } from "@/components/home/store";
 import { PageLink } from "@/components/transitions/PageLink";
@@ -219,7 +219,15 @@ function Listed({
 }) {
   const face = (
     <>
-      {numbered && item.number !== undefined ? <span className="queue-row_no tabular">{item.number}</span> : <Cd className="queue-row_cd" cover={item.cover} />}
+      {/* The number and the time keyed by what they say: one that changes comes in new, rather than centred or
+          right-aligned words growing or shrinking in place, which Chrome counts as a move. */}
+      {numbered && item.number !== undefined ? (
+        <span key={`no:${item.number}`} className="queue-row_no tabular">
+          {item.number}
+        </span>
+      ) : (
+        <Cd className="queue-row_cd" cover={item.cover} />
+      )}
       <span className="queue-row_text">
         <span className="queue-row_title">{item.title}</span>
         <span className="queue-row_artists">{item.artists}</span>
@@ -231,12 +239,14 @@ function Listed({
           <i />
         </span>
       ) : (
-        <span className="queue-row_time tabular">{clock(item.durationMs)}</span>
+        <span key={`time:${clock(item.durationMs)}`} className="queue-row_time tabular">
+          {clock(item.durationMs)}
+        </span>
       )}
     </>
   );
   return (
-    <li className="queue-row" aria-current={on ? "true" : undefined} data-chosen={chosen ? "" : undefined}>
+    <li className="queue-row" aria-current={on ? "true" : undefined} data-chosen={chosen ? "" : undefined} data-in-album={numbered ? "" : undefined}>
       {onPlay ? (
         <button type="button" className="queue-row_main" onClick={onPlay} aria-label={`Play ${item.title}, ${item.artists}`}>
           {face}
@@ -257,15 +267,24 @@ function Listed({
   );
 }
 
-/** The queue in runs: tracks one press queued, one after another (an album's), stand together. */
-function runsOf(queue: readonly UpNext[]): { key: string; group: UpNext["group"]; items: UpNext[] }[] {
-  const runs: { key: string; group: UpNext["group"]; items: UpNext[] }[] = [];
+/** A line of the queue: an album's name over the tracks of it that are to come, or a track. */
+type Line = { album: NonNullable<UpNext["group"]>; cover: string; count: number } | { item: UpNext; numbered: boolean };
+
+/**
+ * The queue line by line. Tracks one press queued, one after another (an album's), stand together: a line with the
+ * album's name and then a line for each, numbered; any other track is a line of its own. One list of lines, not a
+ * list in a list, so that a line keeps its place whatever happens in the album before it.
+ */
+function linesOf(queue: readonly UpNext[]): Line[] {
+  const runs: { group: UpNext["group"]; items: UpNext[] }[] = [];
   for (const item of queue) {
     const last = runs.at(-1);
     if (last?.group && item.group?.key === last.group.key) last.items.push(item);
-    else runs.push({ key: `${item.group?.key ?? "one"}:${item.key}`, group: item.group, items: [item] });
+    else runs.push({ group: item.group, items: [item] });
   }
-  return runs;
+  return runs.flatMap(({ group, items }): Line[] =>
+    group && items.length > 1 ? [{ album: group, cover: items[0].cover, count: items.length }, ...items.map((item) => ({ item, numbered: true }))] : items.map((item) => ({ item, numbered: false })),
+  );
 }
 
 /**
@@ -279,6 +298,11 @@ function runsOf(queue: readonly UpNext[]): { key: string; group: UpNext["group"]
  * for, and are the visitor's to leave unplayed. Where it will, a heading under the queue says so and has the switch
  * (`player.setGoOn`); a line under it says where that leaves the music. Where Spotify plays what wasn't asked for
  * here (begun in another of the visitor's apps), what it has next is listed as it gives it.
+ *
+ * As the queue moves on, nothing in it moves: its lines are kept by their place, so a track that begins takes its
+ * words out of the list rather than its line, and each line below says what follows it where it stood. The list
+ * keeps the tallest room it has had since the sheet opened (`open`), so what stands under it doesn't rise as its
+ * last lines go; opened again, it is measured anew before it is seen.
  */
 const Upcoming = memo(function Upcoming({
   queue,
@@ -288,11 +312,24 @@ const Upcoming = memo(function Upcoming({
   goOn,
   spotify,
   repeat,
+  open,
   onChoose,
-}: Pick<PlayerState, "queue" | "upNext" | "picks" | "asked" | "goOn" | "repeat"> & { spotify: boolean; onChoose: (item: UpNext) => void }) {
-  const row = (item: UpNext, numbered = false) => (
+}: Pick<PlayerState, "queue" | "upNext" | "picks" | "asked" | "goOn" | "repeat"> & { spotify: boolean; open: boolean; onChoose: (item: UpNext) => void }) {
+  const roomRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const room = roomRef.current;
+    if (!room || !open) return;
+    room.style.minHeight = "";
+    // Its floor rises as it grows, and holds as it shrinks.
+    const watch = new ResizeObserver(([entry]) => {
+      room.style.minHeight = `${entry?.borderBoxSize[0]?.blockSize ?? room.offsetHeight}px`;
+    });
+    watch.observe(room);
+    return () => watch.disconnect();
+  }, [open]);
+  const row = (item: UpNext, place: number, numbered = false) => (
     <Listed
-      key={item.key}
+      key={`line:${place}`}
       item={item}
       numbered={numbered}
       onPlay={item.elsewhere ? undefined : () => onChoose(item)}
@@ -310,38 +347,35 @@ const Upcoming = memo(function Upcoming({
           </button>
         ) : null}
       </div>
-      {queue.length ? (
-        <ol>
-          {runsOf(queue).map(({ key, group, items }) =>
-            group && items.length > 1 ? (
-              <li key={key} className="queue-group">
-                <div className="queue-row">
+      <div ref={roomRef}>
+        {queue.length ? (
+          <ol>
+            {linesOf(queue).map((line, place) =>
+              "album" in line ? (
+                <li key={`line:${place}`} className="queue-row" data-album>
                   <div className="queue-row_main">
-                    <Cd className="queue-row_cd" cover={items[0].cover} />
+                    <Cd className="queue-row_cd" cover={line.cover} />
                     <span className="queue-row_text">
-                      <span className="queue-row_title">{group.title}</span>
+                      <span className="queue-row_title">{line.album.title}</span>
                       <span className="queue-row_artists">
-                        {group.artists ? `${group.artists} · ` : ""}
-                        {items.length} tracks
+                        {line.album.artists ? `${line.album.artists} · ` : ""}
+                        {line.count} tracks
                       </span>
                     </span>
                   </div>
-                  <button type="button" className="queue-row_remove" onClick={() => player.removeQueued(group.key)} aria-label={`Take ${group.title} out of the queue`}>
+                  <button type="button" className="queue-row_remove" onClick={() => player.removeQueued(line.album.key)} aria-label={`Take ${line.album.title} out of the queue`}>
                     <CloseIcon />
                   </button>
-                </div>
-                <ol className="queue-group_tracks" aria-label={group.title}>
-                  {items.map((item) => row(item, true))}
-                </ol>
-              </li>
-            ) : (
-              <Fragment key={key}>{items.map((item) => row(item))}</Fragment>
-            ),
-          )}
-        </ol>
-      ) : (
-        <p className="sheet_list-empty">Nothing queued. Add a song or an album from its page, and it plays after this track.</p>
-      )}
+                </li>
+              ) : (
+                row(line.item, place, line.numbered)
+              ),
+            )}
+          </ol>
+        ) : (
+          <p className="sheet_list-empty">Nothing queued. Add a song or an album from its page, and it plays after this track.</p>
+        )}
+      </div>
 
       {!spotify ? null : asked ? (
         picks ? (
@@ -373,8 +407,8 @@ const Upcoming = memo(function Upcoming({
         <>
           <h3 className="sheet_list-head eyebrow">Next from Spotify</h3>
           <ol>
-            {upNext.map((item) => (
-              <Listed key={item.key} item={item} onRefuse={player.explainListed} />
+            {upNext.map((item, place) => (
+              <Listed key={`line:${place}`} item={item} onRefuse={player.explainListed} />
             ))}
           </ol>
         </>
@@ -610,6 +644,7 @@ export function PlayerSheet() {
                 goOn={p.goOn}
                 spotify={p.engine === "spotify"}
                 repeat={p.repeat}
+                open={open}
                 onChoose={choose}
               />
             </div>
