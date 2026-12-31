@@ -603,8 +603,9 @@ first, and what was there follows it (only the rest of that same release, from a
 replaced). So the sheet's "Next in queue" is all that is to come, in the order it will play, and any of it can be
 taken out: a track, an album's tracks together, or all of it with **Clear**. As it moves on, nothing in the list
 moves: its lines (an album's name, a track) keep their places, each line saying what follows it once a track
-begins, and the list keeps its tallest room while the sheet is open, so what stands under it stays put too. It is
-kept in the page
+begins, and the list keeps its tallest room while the sheet is open, so what stands under it stays put too.
+Being one list, it ties no track to its album's line for a screen reader: each of an album's tracks says it,
+after its title and artists ("3 of 23 from" and the album's name). It is kept in the page
 (`lib/player/sequence.ts`), for Spotify's tracks and the demo shelf's alike. Shuffle puts each album in the
 queue in a random order where it stands, and back in its own; repeat goes round nothing, everything, this track.
 Everything: when the queue runs out, what has played since the last press of **Play** comes round again. A
@@ -2837,6 +2838,19 @@ missed its own count of the replayed press once). Against the pretend Spotify, t
 the session's (107), the queue's (125 at a phone's size, 125 at 1440×900), the devices' (277), the sheet's
 (140, 136) and the long album's (55, 55) passed. The typecheck, the lint and the build (293 pages) passed. Not
 run: a pause on another device that is followed (told once, as before), and any browser but Chrome.
+
+**The sheet's queue to a screen reader** (31 December 2026). Chrome's accessibility tree of the sheet's "Queue"
+region (what a screen reader is given; no screen reader was run), on the demo shelf: an album's first track
+played from its page and one song of another album added at the queue's end. Before the queue was made one list
+(the old markup rebuilt in the page), "Next in queue" was a list of 2: the album's line, holding a list named
+for the album with its tracks "1 of 23" to "23 of 23", and the song. As one list it was a list of 25, the
+album's line and then its tracks as "2 of 25" to "24 of 25", and nothing tied a track to its album: the song
+from the other album read as the album's tracks did. Now each of an album's tracks says it: "Play", its title
+and artists, then "1 of 23 from" and the album's name (before "plays in its turn" where Spotify plays it in its
+turn); a track on its own says what it said. The same at a phone's size and at 1440×900. The queue's probe
+(Next, Next, Back, every shift recorded) passed at both. The typecheck, the lint and the build (293 pages)
+passed. Not run: a screen reader, and the walks against the pretend Spotify (the copy they need would not build
+this afternoon; the queue's and the sheet's find rows by the start of a label, which is as it was).
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the

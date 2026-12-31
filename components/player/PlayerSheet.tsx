@@ -198,7 +198,9 @@ function Notice({ p, signIn, path }: { p: PlayerState; signIn: boolean; path: st
  * `onRefuse` it can't be gone to, and a press says why, so that no press goes unanswered; with `onRemove` a cross
  * takes it out of the queue. `on`: it is the one that is playing (`"paused"`: and holds still; `"loading"`: and is
  * on its way). `chosen`: it was just pressed in this list, and is lit for a moment to say so. `numbered`: it stands
- * under its album, so its place on the disc stands for its cover.
+ * under its album, so its place on the disc stands for its cover. `from`: that album, and its place among the
+ * album's tracks to come, which its name says to a screen reader (the list is one list, so nothing else ties it to
+ * the album's line above it).
  */
 function Listed({
   item,
@@ -208,6 +210,7 @@ function Listed({
   onRefuse,
   onRemove,
   numbered,
+  from,
 }: {
   item: UpNext;
   on?: boolean | "paused" | "loading";
@@ -216,7 +219,9 @@ function Listed({
   onRefuse?: () => void;
   onRemove?: () => void;
   numbered?: boolean;
+  from?: AlbumPlace;
 }) {
+  const of = from ? `: ${from.place} of ${from.count} from ${from.album}` : "";
   const face = (
     <>
       {/* The number and the time keyed by what they say: one that changes comes in new, rather than centred or
@@ -248,11 +253,11 @@ function Listed({
   return (
     <li className="queue-row" aria-current={on ? "true" : undefined} data-chosen={chosen ? "" : undefined} data-in-album={numbered ? "" : undefined}>
       {onPlay ? (
-        <button type="button" className="queue-row_main" onClick={onPlay} aria-label={`Play ${item.title}, ${item.artists}`}>
+        <button type="button" className="queue-row_main" onClick={onPlay} aria-label={`Play ${item.title}, ${item.artists}${of}`}>
           {face}
         </button>
       ) : onRefuse ? (
-        <button type="button" className="queue-row_main" aria-disabled="true" onClick={onRefuse} aria-label={`${item.title}, ${item.artists}: plays in its turn`}>
+        <button type="button" className="queue-row_main" aria-disabled="true" onClick={onRefuse} aria-label={`${item.title}, ${item.artists}${of}: plays in its turn`}>
           {face}
         </button>
       ) : (
@@ -267,8 +272,11 @@ function Listed({
   );
 }
 
+/** A track's place among the tracks of its album that are to come. */
+type AlbumPlace = { album: string; place: number; count: number };
+
 /** A line of the queue: an album's name over the tracks of it that are to come, or a track. */
-type Line = { album: NonNullable<UpNext["group"]>; cover: string; count: number } | { item: UpNext; numbered: boolean };
+type Line = { album: NonNullable<UpNext["group"]>; cover: string; count: number } | { item: UpNext; from?: AlbumPlace };
 
 /**
  * The queue line by line. Tracks one press queued, one after another (an album's), stand together: a line with the
@@ -283,7 +291,9 @@ function linesOf(queue: readonly UpNext[]): Line[] {
     else runs.push({ group: item.group, items: [item] });
   }
   return runs.flatMap(({ group, items }): Line[] =>
-    group && items.length > 1 ? [{ album: group, cover: items[0].cover, count: items.length }, ...items.map((item) => ({ item, numbered: true }))] : items.map((item) => ({ item, numbered: false })),
+    group && items.length > 1
+      ? [{ album: group, cover: items[0].cover, count: items.length }, ...items.map((item, i) => ({ item, from: { album: group.title, place: i + 1, count: items.length } }))]
+      : items.map((item) => ({ item })),
   );
 }
 
@@ -327,11 +337,12 @@ const Upcoming = memo(function Upcoming({
     watch.observe(room);
     return () => watch.disconnect();
   }, [open]);
-  const row = (item: UpNext, place: number, numbered = false) => (
+  const row = (item: UpNext, place: number, from?: AlbumPlace) => (
     <Listed
       key={`line:${place}`}
       item={item}
-      numbered={numbered}
+      numbered={from !== undefined}
+      from={from}
       onPlay={item.elsewhere ? undefined : () => onChoose(item)}
       onRefuse={item.elsewhere ? player.explainListed : undefined}
       onRemove={() => player.removeQueued(item.key)}
@@ -368,7 +379,7 @@ const Upcoming = memo(function Upcoming({
                   </button>
                 </li>
               ) : (
-                row(line.item, place, line.numbered)
+                row(line.item, place, line.from)
               ),
             )}
           </ol>
