@@ -2849,8 +2849,9 @@ from the other album read as the album's tracks did. Now each of an album's trac
 and artists, then "1 of 23 from" and the album's name (before "plays in its turn" where Spotify plays it in its
 turn); a track on its own says what it said. The same at a phone's size and at 1440×900. The queue's probe
 (Next, Next, Back, every shift recorded) passed at both. The typecheck, the lint and the build (293 pages)
-passed. Not run: a screen reader, and the walks against the pretend Spotify (the copy they need would not build
-this afternoon; the queue's and the sheet's find rows by the start of a label, which is as it was).
+passed. Against the pretend Spotify (its copy built again the same day), the player's recoveries (113), the
+session's (107), the queue's (125 at a phone's size, 125 at 1440×900), the devices' (277), the sheet's (140,
+136) and the long album's (55, 55) passed. Not run: a screen reader.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
