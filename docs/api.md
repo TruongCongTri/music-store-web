@@ -346,7 +346,10 @@ operation; no list was loaded." after the page had sat open unused:
   Spotify.
 - **"Cannot perform operation; no list was loaded."** is not in the reference. It is what the SDK's player said
   in this site's tab when told to resume after the page had sat unused, while a reload played at once: the
-  player no longer held what it had played. What the site does about it is under "Playing".
+  player no longer held what it had played. What the site does about it is under "Playing". It said the same,
+  seen on 31 December 2026, to a pause told while a track asked for through `PUT /api/player/play` was still on
+  its way, and the track then played all the same; a pause told as that track came on (its first state that
+  plays and has loaded) was taken without a word and did nothing.
 
 Read on 26 December 2026 (the Client Credentials tutorial, the December 2026 changelog and the page on the
 access tiers), when the shop's shelf stopped being read from Spotify (see "Status"):
@@ -1274,6 +1277,13 @@ open, so the visitor's devices list it once, and never makes a second: one is al
 as Spotify's own script showed on 29 December 2026 ("Spotify's rules this is built to", "One player to a
 page"). Whatever becomes of it, it is that player that is connected again:
 
+- **A pause is told until it is taken** (`lib/player/store.ts`, `pausing`). The track is shown paused at once,
+  and the SDK's `pause()` is told again every 0.4 s, eight times at most, until the SDK says it is paused: told
+  as a track comes on, it was taken without a word and did nothing. One pressed while the track is still on its
+  way is not told then (the SDK would refuse it, "no list was loaded", and play the track anyway), but once the
+  SDK says it plays it. A press of play before that lets the track come on as asked; pressed while an album's
+  tracks are still being read, nothing is asked of Spotify at all. Another device that is followed is told
+  once, through `PUT /api/player/pause`, as before. All seen to work on 31 December 2026.
 - **Before a resume, the SDK is asked what it holds** (`getCurrentState`, given 1.5 s). After a while unused, or
   once playing has moved to another device (which the SDK says with a null state), it may hold nothing, and a
   resume would end in "no list was loaded": the record is then started again from where it was, through

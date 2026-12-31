@@ -215,6 +215,12 @@ const ASKED_WAIT_MS = 3000;
 const HALT_MS = 2000;
 /** How far back a track must be from where it was, for it to have begun again by itself. */
 const AGAIN_MS = 1000;
+/**
+ * A pause is told to Spotify's player again this often until it says it is paused, and this many times at most:
+ * told as a track comes on, it goes on playing without a word (seen on 31 December 2026).
+ */
+const PAUSE_AGAIN_MS = 400;
+const PAUSE_TRIES = 8;
 /** How long before the end of a track the music may stop at, Spotify's list is read once more: what was queued meanwhile plays first. */
 const LOOK_AHEAD_MS = 5000;
 /** What the visitor is told when the music stops where it would have gone on, had they not said that it is not to. */
@@ -373,6 +379,16 @@ class PlayerController {
    * nothing of it is shown, for as long as it stays there. `until`: until when it may still say that it plays.
    */
   private halted: { uri: string; until: number } | null = null;
+  /**
+   * Pause, pressed while Spotify's player plays in this tab or is on its way to a track (the `run` it was pressed
+   * in): the track is shown paused at once, and its player is told until it says it is paused (`tellPause`). On its
+   * way, its player refuses a pause with nothing loaded yet ("no list was loaded") and then plays all the same; told
+   * as the track comes on, it plays on without a word (both seen on 31 December 2026). So a pause pressed on the way
+   * is told once the track has come on, and one pressed as it comes on is told again.
+   */
+  private pausing: number | null = null;
+  private pauseTries = 0;
+  private pauseTimer = 0;
 
   // Spotify's tracks on another of the visitor's devices.
   /** How loud the page was set, kept while a device that has a volume of its own is followed. */
@@ -677,8 +693,29 @@ class PlayerController {
   toggle = () => {
     const { status, release, index } = this.state;
     if (!release) return;
-    if (!this.active) return this.restart(release, index, this.position());
+    if (!this.active) {
+      // Its tracks are still being read (`playFromShelf`): nothing is asked of a player yet, and nothing will be.
+      if (status === "loading") {
+        this.run += 1;
+        return this.set({ status: "paused" });
+      }
+      return this.restart(release, index, this.position());
+    }
     this.active.unlock();
+    if (this.pausing === this.run) {
+      const told = this.pauseTries > 0;
+      this.letPauseGo();
+      // Played again before the track paused on its way had come on: it is on its way still. Told already to pause,
+      // its player may have: it is told to go on.
+      if (!told) return this.set({ status: "loading" });
+    } else if (this.active.id === "spotify" && !this.state.device && (status === "playing" || status === "loading")) {
+      this.pausing = this.run;
+      this.clock = { ...this.clock, positionMs: this.position(), playing: false };
+      this.set({ status: "paused" });
+      // On its way, its player is told once the track has come on (`onState`).
+      if (status === "playing") this.tellPause(this.run);
+      return;
+    }
     if (status === "playing" || status === "loading") {
       this.active.pause().catch((e: unknown) => this.refused(e));
       return;
@@ -1541,6 +1578,7 @@ class PlayerController {
     if (e instanceof PlayerFailure && this.lapsed(e.error)) return;
     const error: PlayerError = e instanceof PlayerFailure ? e.error : { code: "FAILED", message: "That couldn't be played. Try again in a moment." };
     if (!(e instanceof PlayerFailure)) console.error("[player]", e);
+    this.letPauseGo();
     this.clock = { ...this.clock, positionMs: this.position(), playing: false };
     this.set({ status: this.state.release ? "paused" : "idle", error, sheet: true });
   }
@@ -1587,6 +1625,14 @@ class PlayerController {
     }
     this.clock = { positionMs: s.positionMs, at: s.at, playing: s.playing && !s.loading };
     const patch: Partial<PlayerState> = { status: s.loading ? "loading" : s.playing ? "playing" : "paused" };
+    // Paused: so it stays while its player is being told (on its way, it is told below, once the track has come on).
+    const pausing = this.pausing === this.run;
+    // Told to pause, it says it is: what it says is shown from now on.
+    if (pausing && this.pauseTries > 0 && !s.playing && !s.loading) this.letPauseGo();
+    else if (pausing) {
+      this.clock = { ...this.clock, playing: false };
+      patch.status = "paused";
+    }
     if (s.playing) patch.error = null;
     if (spotify && uri) {
       // Spotify names an album or a list as what it plays from: begun in another of the visitor's apps (on this
@@ -1633,9 +1679,38 @@ class PlayerController {
       }
       Object.assign(patch, this.order(id));
     }
+    // Asked here, after the track's coming on (`arrive`) has been reckoned: that is when `askedUri` lets go.
+    if (this.pausing === this.run && !this.pauseTimer && s.playing && !s.loading && uri === this.playedUri && this.askedUri === null) this.tellPause(this.run);
     this.set(patch);
     this.remember(s);
     if (spotify) this.armHush(s);
+  }
+
+  /** A pause pressed (`pausing`), told to Spotify's player until it says it is paused. */
+  private tellPause(run: number) {
+    const engine = this.active;
+    if (this.pausing !== run) return;
+    // Something else has been played since, or nothing plays: that is no longer what to pause.
+    if (run !== this.run || !engine) return this.letPauseGo();
+    // It would not: what its player says is shown from now on.
+    if (this.pauseTries >= PAUSE_TRIES) {
+      console.warn("[player] Spotify's player went on playing, though told to pause", PAUSE_TRIES, "times");
+      this.letPauseGo();
+      return this.engines.spotify?.sync();
+    }
+    this.pauseTries += 1;
+    engine.pause().catch((e: unknown) => this.refused(e));
+    this.pauseTimer = window.setTimeout(() => {
+      this.pauseTimer = 0;
+      this.tellPause(run);
+    }, PAUSE_AGAIN_MS);
+  }
+
+  private letPauseGo() {
+    window.clearTimeout(this.pauseTimer);
+    this.pauseTimer = 0;
+    this.pauseTries = 0;
+    this.pausing = null;
   }
 
   /**
@@ -1894,6 +1969,7 @@ class PlayerController {
     if (id === "spotify" && (!this.connected || this.lapsed(error))) return;
     // A refusal before anything was asked for (the device being made ahead of time) waits for a tap to matter.
     if (this.active?.id !== id) return;
+    this.letPauseGo();
     this.clock = { ...this.clock, positionMs: this.position(), playing: false };
     this.set({ status: this.state.release ? "paused" : "idle", error, sheet: true });
   }

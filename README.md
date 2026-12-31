@@ -574,7 +574,13 @@ outside itself.
   minute after the session's end for that alone. One still connecting is disconnected once its device is
   registered (its `ready`): a disconnect before that can't stop it. After the page has sat unused, or once
   playing has moved to another device, Spotify's player may no longer hold what it played: play then starts the
-  record again from where it was, rather than resume and fail. A player that drops (offline, the tab asleep) is
+  record again from where it was, rather than resume and fail. **Pause** shows at once, and Spotify's player is
+  told until it says it is paused: again every 0.4 s, eight times at most. Told as a track comes on, it plays on
+  without a word; told while the track is still on its way, it refuses ("no list was loaded") and then plays all
+  the same. So a pause pressed on the way is told once the track has come on, and **Play** pressed before then
+  lets it come on as asked; pressed while an album's tracks are still being read, nothing is asked of Spotify at
+  all. (On another device that is followed, a pause is told once, as before.) A player that drops (offline, the
+  tab asleep) is
   asked at the next press to connect again; one that then says nothing for 8 s is disconnected and asked once
   more, for up to 20 s, before the sheet says "Spotify's player did not answer." One that can't connect, one
   that Spotify no longer knows ("Spotify lost sight of this tab. Press play again.") and one that refuses its
@@ -2817,6 +2823,20 @@ cells drawn stood edge to edge as before (stills of the count, the mark and the 
 itself, the walk of the entries above passed at 1440×900 with no shift at all, the header's name included. The
 typecheck, the lint and the build (293 pages) passed. Reduced motion has no count, so nothing there changed.
 Not run: any browser but Chrome.
+
+**Pause holds on Spotify** (31 December 2026). The walk of the layout entries above, with reduced motion,
+stopped at a phone's size and at 1440×900: it presses **Pause** 1.5 s after **Play**, and Spotify's player took
+1.3 to 2.6 s to start the track. Pressed 0.4 s after **Play** on purpose, the pause was refused ("no list was
+loaded"), the sheet opened with a notice and said **Play**, and a second later the track played all the same;
+pressed as the track came on, it was taken without a word and the track played on. Now the track is shown
+paused at once and Spotify's player is told until it says it is paused (above). On Spotify itself, **Pause**
+pressed 0.05, 0.4, 1, 1.5 and 2.5 s after **Play** ended paused each time, with no sheet and no notice;
+**Play** pressed 0.3 s after such a **Pause** ended playing; the layout walk with reduced motion passed at a
+phone's size and at 1440×900 (24 checks each, no shift at all; at 1440×900 the second run, the first having
+missed its own count of the replayed press once). Against the pretend Spotify, the player's recoveries (113),
+the session's (107), the queue's (125 at a phone's size, 125 at 1440×900), the devices' (277), the sheet's
+(140, 136) and the long album's (55, 55) passed. The typecheck, the lint and the build (293 pages) passed. Not
+run: a pause on another device that is followed (told once, as before), and any browser but Chrome.
 
 **What needs an app's credentials and a Premium account has been seen only in part.** On 25 December 2026 the
 app's owner signed in for real on the
